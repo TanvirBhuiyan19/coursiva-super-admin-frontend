@@ -13,6 +13,7 @@ import { createRouter } from '@/app/router';
 import { useUi } from '@/store/ui';
 import { whenIdle } from '@/lib/lazy';
 import { initErrorReporting, reportError } from '@/lib/reportError';
+import { reloadForNewBuild } from '@/lib/staleBuild';
 import { createQueryClient, setActiveQueryClient } from '@/lib/queryClient';
 import { applyTokens } from '@/theme/themes';
 import { applyDocumentLocale } from '@/lib/i18n';
@@ -47,6 +48,10 @@ async function bootstrap() {
 
   // Error reporting (Sentry, only when a DSN is configured) — loaded right after first paint.
   void initErrorReporting();
+  // Vite fires this when a lazily loaded file of an older build is gone (after a deploy): load the current build.
+  window.addEventListener('vite:preloadError', (e) => {
+    if (reloadForNewBuild()) e.preventDefault();
+  });
   window.addEventListener('unhandledrejection', (e) => reportError(e.reason, { source: 'unhandledrejection' }));
 
   // Real-user Web Vitals, loaded once the app is idle (separate chunk, off the critical path).
