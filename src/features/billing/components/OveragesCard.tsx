@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
-import { money, moneyFine, monthName, num } from '@/lib/format';
+import { money, moneyExact, moneyFine, monthName, num } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useBillOverage, useOverages } from '../api';
 import { useT } from '../i18n';
@@ -20,7 +20,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
   const d = list.data?.data;
 
   const addToInvoice = (o: Overage) =>
-    bill.mutate(o.id, { onSuccess: () => toast(t('overages.toasts.added', { amount: money(o.amount), tenant: o.tenantName })) });
+    bill.mutate(o.id, { onSuccess: () => toast(t('overages.toasts.added', { amount: moneyExact(o.amount), tenant: o.tenantName })) });
 
   return (
     <Card
@@ -70,7 +70,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
                 {t('overages.rate', { price: moneyFine(o.rate), per: num(o.per) })}
               </div>
               <div role="cell" style={{ fontWeight: 700 }}>
-                {money(o.amount)}
+                {moneyExact(o.amount)}
               </div>
               <div role="cell" style={{ textAlign: 'right' }}>
                 {o.billedAt ? (

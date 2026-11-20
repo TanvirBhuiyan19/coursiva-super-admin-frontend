@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { cx } from '@/lib/cx';
-import { formatDate, money } from '@/lib/format';
+import { formatDate, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { toast } from '@/store/ui';
 import { useInvoices, useSettleInvoice } from '../api';
@@ -57,7 +57,7 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
         // A declined card answers 200 with the invoice still past due — only a Paid invoice means money came in.
         onSuccess: (inv) =>
           inv.status === 'Paid'
-            ? toast(t('invoices.toasts.retried', { amount: money(v.amount), tenant: v.tenantName }))
+            ? toast(t('invoices.toasts.retried', { amount: moneyExact(v.amount), tenant: v.tenantName }))
             : toast(t('invoices.toasts.declined', { tenant: v.tenantName }), 'error'),
       },
     );
@@ -121,7 +121,7 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
                   {tc(`enums.plan.${v.plan}`)}
                 </div>
                 <div role="cell" style={{ fontWeight: 700 }}>
-                  {money(v.amount)}
+                  {moneyExact(v.amount)}
                 </div>
                 <div role="cell" className="muted nowrap">
                   {formatDate(v.issuedAt)}

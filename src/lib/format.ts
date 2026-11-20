@@ -28,6 +28,16 @@ export const num = (n: number) => numberFormat().format(n);
 /** $1,234 (whole dollars). */
 export const money = (n: number) => numberFormat({ style: 'currency', currency: CURRENCY, maximumFractionDigits: 0 }).format(Math.round(n));
 
+/**
+ * $1,234 for whole dollars, $1,234.56 with cents — never rounded. Use it wherever an amount is billed, collected,
+ * waived or confirmed (invoice rows, toasts), so the figure shown is the one that moves; `money` is for KPIs.
+ */
+export const moneyExact = (n: number) => {
+  const v = Math.round(n * 100) / 100;
+  const digits = Number.isInteger(v) ? 0 : 2;
+  return numberFormat({ style: 'currency', currency: CURRENCY, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+};
+
 /** Two decimals under $100, whole dollars above: $4.20 · $1,234. */
 export const moneyFine = (n: number) =>
   numberFormat(

@@ -1,6 +1,6 @@
 import { Card, ConfirmButton, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
-import { formatDate, formatDateTime, money } from '@/lib/format';
+import { formatDate, formatDateTime, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { toast } from '@/store/ui';
 import { useDunning, usePauseDunning, useSettleInvoice } from '../api';
@@ -36,14 +36,14 @@ export function DunningCard({ page, onPage }: { page: number; onPage: (page: num
         // A declined card answers 200 with the invoice still past due — only a Paid invoice means money came in.
         onSuccess: (inv) =>
           inv.status === 'Paid'
-            ? toast(t('dunning.toasts.collected', { amount: money(v.amount), tenant: v.tenantName }))
+            ? toast(t('dunning.toasts.collected', { amount: moneyExact(v.amount), tenant: v.tenantName }))
             : toast(t('invoices.toasts.declined', { tenant: v.tenantName }), 'error'),
       },
     );
   const waive = (v: Invoice) =>
     settle.mutate(
       { id: v.id, action: 'waive' },
-      { onSuccess: () => toast(t('dunning.toasts.waived', { tenant: v.tenantName, amount: money(v.amount) })) },
+      { onSuccess: () => toast(t('dunning.toasts.waived', { tenant: v.tenantName, amount: moneyExact(v.amount) })) },
     );
   const togglePause = (v: Invoice) =>
     pause.mutate(
@@ -96,7 +96,7 @@ export function DunningCard({ page, onPage }: { page: number; onPage: (page: num
                   {v.provider && <ProviderTag provider={v.provider} />}
                 </div>
                 <div role="cell" className="muted">
-                  {tc(`enums.plan.${v.plan}`)} · {money(v.amount)}
+                  {tc(`enums.plan.${v.plan}`)} · {moneyExact(v.amount)}
                 </div>
                 <div role="cell">{t('dunning.attempt', { attempt: v.attempts, max: queue.data.data.maxAttempts })}</div>
                 <div role="cell" style={{ fontWeight: 600, color: v.dunningPaused ? 'var(--aFg)' : 'var(--tx3)' }}>

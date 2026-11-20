@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { daysUntil, formatDate, initials, money, moneyCompact, moneyFine, scoreTone, shortDuration, timeAgo, utilTone } from './format';
+import {
+  daysUntil,
+  formatDate,
+  initials,
+  money,
+  moneyCompact,
+  moneyExact,
+  moneyFine,
+  scoreTone,
+  shortDuration,
+  timeAgo,
+  utilTone,
+} from './format';
 
 const NOW = new Date('2026-09-25T12:00:00Z').getTime();
 const minus = (ms: number) => new Date(NOW - ms).toISOString();
@@ -8,6 +20,10 @@ describe('money', () => {
   it('formats whole dollars with separators', () => {
     expect(money(4491.4)).toBe('$4,491');
     expect(moneyFine(4.2)).toBe('$4.20');
+    // Billed/collected/waived figures are exact (audit F6).
+    expect(moneyExact(1234.56)).toBe('$1,234.56');
+    expect(moneyExact(399)).toBe('$399');
+    expect(moneyExact(4.2)).toBe('$4.20');
     expect(moneyFine(1234.56)).toBe('$1,235');
     expect(moneyCompact(53_892)).toBe('$53.9K');
   });
