@@ -28,6 +28,7 @@ import {
   UsageSection,
 } from './TenantDrawerSections';
 import { TenantStatusBadge } from './TenantStatusBadge';
+import { TrialEndAction } from './TrialEndDialog';
 
 const INVOICE_TONE = { Paid: 'good', 'Past due': 'bad', Waived: 'flat', Void: 'flat', Open: 'info' } as const;
 
@@ -153,6 +154,7 @@ function TenantDrawerBody({ t: tn, onClose }: { t: TenantDetail; onClose: () => 
           </div>
         )}
         {canExtendTrial(tn) && <TrialExtend t={tn} />}
+        <TrialEndAction t={tn} />
       </Section>
 
       <Section title={t('drawer.residency')}>

@@ -17,6 +17,7 @@ import type {
   TenantListParams,
   TenantSummary,
   TenantUpdate,
+  TrialEndInput,
 } from './types';
 
 export const tenantKeys = {
@@ -243,6 +244,24 @@ export function useExtendTrial(id: string) {
       invalidateTenantData(qc, id);
     },
     // `days` / `trial` 422s show inline.
+    meta: { errorToast: false },
+  });
+}
+
+/**
+ * `POST /tenants/{id}/trial-end` with `{ ends_at }` (`now` or an earlier date-time): ends the trial now or shortens it.
+ * Re-confirms the password (423 → the shell's prompt, then one retry).
+ */
+export function useChangeTrialEnd(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (endsAt: TrialEndInput['endsAt']) =>
+      api.post<Resource<TenantDetail>>(`/tenants/${id}/trial-end`, { endsAt } satisfies TrialEndInput).then((r) => r.data),
+    onSuccess: (detail) => {
+      qc.setQueryData(tenantKeys.detail(id), detail);
+      invalidateTenantData(qc, id);
+    },
+    // `ends_at` / `trial` 422s show inline.
     meta: { errorToast: false },
   });
 }

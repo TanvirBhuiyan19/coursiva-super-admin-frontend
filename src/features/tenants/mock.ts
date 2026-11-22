@@ -70,7 +70,48 @@ function trialOf(t: TenantRow): TenantDetail['trial'] {
     requiresCard: (trialing || paused) && !cardVerified,
     paused,
     trialEndsAt: trialing || paused ? t.trialEndsAt : null,
+    // What the first paid period costs (the mock bills monthly).
+    ...(trialing || paused ? { firstCharge: t.monthlyPrice, cycle: 'monthly' as const } : {}),
   };
+}
+
+/**
+ * `POST /tenants/{id}/trial-end` (Go platformtenants.EndTrial): `ends_at` "now" (default) converts at once — a saved card
+ * is charged and the school goes Active; without one it is paused — or an RFC 3339 time in the future, before the
+ * current end, shortens the trial.
+ */
+function changeTrialEnd(t: TenantRow, raw: unknown) {
+  authorize('tenants.manage');
+  requireRecentPassword();
+  const value = raw === undefined || raw === null ? 'now' : raw;
+  if (typeof value !== 'string') throw invalid({ ends_at: 'Send "now" or a date and time (RFC 3339).' });
+  const now = value.trim() === '' || value.trim().toLowerCase() === 'now';
+  const at = now ? Date.now() : Date.parse(value);
+  if (!now && (Number.isNaN(at) || !/^\d{4}-\d{2}-\d{2}T/.test(value)))
+    throw invalid({ ends_at: 'Send "now" or a date and time (RFC 3339).' });
+  if (t.status !== 'Trial' || !t.trialEndsAt) throw invalid({ trial: `${t.name} is not on a trial.` });
+  const current = new Date(t.trialEndsAt).getTime();
+  if (!now && at <= Date.now()) throw invalid({ ends_at: 'The new trial end must be in the future. To end the trial now, send "now".' });
+  if (!now && at >= current)
+    throw invalid({ ends_at: 'The new trial end must be before the current one. To give more days, extend the trial.' });
+  if (now) {
+    const card = t.cardVerified ?? false;
+    tenants.update(
+      t.id,
+      card
+        ? { status: 'Active', trialEndsAt: null, suspensionReason: null }
+        : { status: 'Suspended', suspensionReason: PAUSED_FOR_CARD, trialEndsAt: new Date(at).toISOString() },
+    );
+    recordAudit(`Ended ${t.name}'s trial early (converts now)`, 'Billing', t.id);
+    return;
+  }
+  const date = new Date(at);
+  tenants.update(t.id, { trialEndsAt: date.toISOString() });
+  recordAudit(
+    `Shortened ${t.name}'s trial to ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`,
+    'Billing',
+    t.id,
+  );
 }
 
 function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
@@ -652,6 +693,16 @@ export const handlers = [
         url: `https://app.example.com/auth/handoff?token=${id('hof')}`,
         expiresAt: new Date(Date.now() + impersonationMaxMinutes * 60_000).toISOString(),
       });
+    }),
+  ),
+
+  http.post<Params>(
+    route('/tenants/:id/trial-end'),
+    handle<Params>(async ({ params, request }) => {
+      const t = findTenant(params.id);
+      const body: { endsAt?: unknown } = await readBody<{ endsAt?: unknown }>(request).catch(() => ({}));
+      changeTrialEnd(t, body.endsAt);
+      return ok(toDetail(tenants.find(t.id)!, authorize()));
     }),
   ),
 

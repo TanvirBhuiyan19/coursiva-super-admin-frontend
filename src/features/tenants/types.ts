@@ -32,6 +32,13 @@ export interface TenantTrial {
   paused: boolean;
   /** While trialing or paused, else null. */
   trialEndsAt: string | null;
+  /**
+   * What the first paid period costs when the trial converts, in USD before tax (plan + add-ons for one cycle, less a
+   * promo). Only while trialing or paused.
+   */
+  firstCharge?: number;
+  /** The length of that first period. Only while trialing or paused. */
+  cycle?: 'monthly' | 'annual';
 }
 
 /** Row in the tenant directory. */
@@ -152,6 +159,16 @@ export interface ExtendTrialInput {
    * @maximum 90
    */
   days?: number;
+}
+
+/** `POST /tenants/{id}/trial-end` body. */
+export interface TrialEndInput {
+  /**
+   * `now` (the default) ends the trial at once: the school's renewal runs within about a minute (a saved card is
+   * charged; without one the school is paused). An RFC 3339 date-time in the future and before the current trial end
+   * shortens it; the billing run converts the school then.
+   */
+  endsAt?: 'now' | (string & {});
 }
 
 export type BulkTenantAction = 'suspend' | 'watch' | 'export';

@@ -282,6 +282,19 @@ export const spec = defineSpec({
         example: { params: { id: 'tn_ledger' }, body: { days: 30 } },
       },
     ),
+    action(
+      'trial-end',
+      'End the trial now or shorten it',
+      'tenants.manage',
+      { text: "Ended {name}'s trial early (converts now) | Shortened {name}'s trial to {date}", category: 'Billing' },
+      {
+        description:
+          '`ends_at` `now` (or omitted) ends the trial at once and queues the school’s renewal right away: a saved card is invoiced and charged within about a minute; a school without one is paused, exactly as at a trial’s natural end. An RFC 3339 date-time in the future and before the current trial end shortens it (422 `ends_at` otherwise); the billing run converts the school then. A Paddle / Lemon Squeezy school moves there first (Lemon Squeezy can’t end a trial now: 422 `ends_at`; 502/503 `provider_error`: nothing changed). 422 `trial` unless the tenant is trialing. The owners are emailed. Requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`).',
+        body: ref('TrialEndInput'),
+        errors: [422, 423],
+        example: { params: { id: 'tn_ledger' }, body: { ends_at: 'now' } },
+      },
+    ),
     action('export', 'Queue a full data export', 'tenants.manage', { text: 'Queued full data export for {name}', category: 'Security' }),
     action(
       'purge',

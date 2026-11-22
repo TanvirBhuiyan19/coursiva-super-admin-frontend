@@ -13300,6 +13300,75 @@ paths:
       x-audit:
         text: Started ownership transfer of {name} to {email}
         category: Security
+  /tenants/{id}/trial-end:
+    post:
+      operationId: postTenantsByIdTrialEnd
+      tags:
+        - Tenants
+      summary: End the trial now or shorten it
+      description: "`ends_at` `now` (or omitted) ends the trial at once and queues the school’s renewal right away: a saved card is invoiced and charged within about a minute; a school without one is paused, exactly as at a trial’s natural end. An RFC 3339 date-time in the future and before the current trial end shortens it (422 `ends_at` otherwise); the billing run converts the school then. A Paddle / Lemon Squeezy school moves there first (Lemon Squeezy can’t end a trial now: 422 `ends_at`; 502/503 `provider_error`: nothing changed). 422 `trial` unless the tenant is trialing. The owners are emailed. Requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Tenant id, e.g. `tn_amplify`.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrialEndInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TenantDetail"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `tenants.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "423":
+          description: "Confirm the password first: `code` is `password_confirmation_required` (POST /auth/confirm-password, then retry)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: tenants.manage
+      x-audit:
+        text: Ended {name}'s trial early (converts now) | Shortened {name}'s trial to {date}
+        category: Billing
   /tenants/{id}/watch:
     post:
       operationId: postTenantsByIdWatch
@@ -21392,6 +21461,15 @@ components:
             - string
             - "null"
           description: While trialing or paused, else null.
+        first_charge:
+          type: number
+          description: What the first paid period costs when the trial converts, in USD before tax (plan + add-ons for one cycle, less a promo). Only while trialing or paused.
+        cycle:
+          type: string
+          enum:
+            - monthly
+            - annual
+          description: The length of that first period. Only while trialing or paused.
       required:
         - card_verified
         - requires_card
@@ -21662,6 +21740,17 @@ components:
         - info
         - flat
         - accent
+    TrialEndInput:
+      type: object
+      properties:
+        ends_at:
+          anyOf:
+            - type: string
+            - type: string
+              const: now
+          description: "`now` (the default) ends the trial at once: the school's renewal runs within about a minute (a saved card is charged; without one the school is paused). An RFC 3339 date-time in the future and before the current trial end shortens it; the billing run converts the school then."
+      additionalProperties: false
+      description: "`POST /tenants/{id}/trial-end` body."
     TwoFactorSetup:
       type: object
       properties:
