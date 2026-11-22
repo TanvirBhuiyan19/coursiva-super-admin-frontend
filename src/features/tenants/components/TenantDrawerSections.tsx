@@ -270,48 +270,58 @@ export function ExtensionsSection({ t: tn }: { t: TenantDetail }) {
   return (
     <div className="card" style={{ padding: 14, marginTop: 16, borderRadius: 11 }}>
       <h3 style={{ fontWeight: 700, fontSize: 13 }}>{t('extensions.title')}</h3>
-      {tn.extensions.map((x) => (
-        <div key={x.key} className="row t-sm" style={{ gap: 10, padding: '9px 0' }}>
-          <div className="min0" style={{ flex: 1 }}>
-            <div className="ellipsis" style={{ fontWeight: 600 }}>
-              {x.name}
+      {tn.extensions.map((x) => {
+        // Added while the platform can't deliver it: paused, not billed (docs/api/tenants.md).
+        const paused = x.state === 'paying' && x.available === false;
+        return (
+          <div key={x.key} className="row t-sm" style={{ gap: 10, padding: '9px 0' }}>
+            <div className="min0" style={{ flex: 1 }}>
+              <div className="ellipsis" style={{ fontWeight: 600 }}>
+                {x.name}
+              </div>
+              <div className="faint" style={{ fontSize: 10.5 }}>
+                {t('extensions.listPrice', { price: money(x.price) })}
+              </div>
             </div>
-            <div className="faint" style={{ fontSize: 10.5 }}>
-              {t('extensions.listPrice', { price: money(x.price) })}
-            </div>
-          </div>
-          <Badge xs tone={x.state === 'comped' ? 'warn' : x.state === 'paying' ? 'good' : 'flat'}>
-            {x.state === 'comped'
-              ? t('extensions.comped')
-              : x.state === 'paying'
-                ? t('extensions.paying', { price: money(x.price) })
-                : t('extensions.notAdded')}
-          </Badge>
-          {can('billing.manage') && x.state !== 'paying' && (
-            <button
-              type="button"
-              className={x.state === 'comped' ? 'link link--muted' : 'link'}
-              style={{ fontSize: 11 }}
-              disabled={comp.isPending}
-              onClick={() =>
-                comp.mutate(
-                  { key: x.key, comped: x.state !== 'comped' },
-                  {
-                    onSuccess: () =>
-                      toast(
-                        x.state === 'comped'
-                          ? t('extensions.compRevoked', { name: x.name })
-                          : t('extensions.compGranted', { name: x.name, tenant: tn.name }),
-                      ),
-                  },
-                )
-              }
+            <Badge
+              xs
+              tone={x.state === 'comped' || paused ? 'warn' : x.state === 'paying' ? 'good' : 'flat'}
+              title={paused ? t('extensions.pausedHint') : undefined}
             >
-              {x.state === 'comped' ? t('extensions.revoke') : t('extensions.comp')}
-            </button>
-          )}
-        </div>
-      ))}
+              {x.state === 'comped'
+                ? t('extensions.comped')
+                : paused
+                  ? t('extensions.paused')
+                  : x.state === 'paying'
+                    ? t('extensions.paying', { price: money(x.price) })
+                    : t('extensions.notAdded')}
+            </Badge>
+            {can('billing.manage') && x.state !== 'paying' && (
+              <button
+                type="button"
+                className={x.state === 'comped' ? 'link link--muted' : 'link'}
+                style={{ fontSize: 11 }}
+                disabled={comp.isPending}
+                onClick={() =>
+                  comp.mutate(
+                    { key: x.key, comped: x.state !== 'comped' },
+                    {
+                      onSuccess: () =>
+                        toast(
+                          x.state === 'comped'
+                            ? t('extensions.compRevoked', { name: x.name })
+                            : t('extensions.compGranted', { name: x.name, tenant: tn.name }),
+                        ),
+                    },
+                  )
+                }
+              >
+                {x.state === 'comped' ? t('extensions.revoke') : t('extensions.comp')}
+              </button>
+            )}
+          </div>
+        );
+      })}
       <p className="faint" style={{ fontSize: 11, lineHeight: 1.5, margin: '9px 0 0' }}>
         {t('extensions.note')}
       </p>

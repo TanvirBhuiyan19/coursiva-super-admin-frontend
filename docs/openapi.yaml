@@ -21121,6 +21121,14 @@ components:
                   - comped
                   - paying
                   - none
+              available:
+                type: boolean
+                description: "False while platform availability hides the extension: a school paying for it is paused and not billed until it is available again. Absent (a server that predates it) means available."
+              unavailable_reason:
+                type:
+                  - string
+                  - "null"
+                description: Why it is unavailable, e.g. "Not available on Coursiva right now — not billed"; null when available.
             required:
               - key
               - name

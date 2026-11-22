@@ -120,7 +120,19 @@ export interface TenantDetail extends Tenant {
   };
   limits: TenantLimit[];
   modules: TenantModule[];
-  extensions: { key: string; name: string; price: number; state: 'comped' | 'paying' | 'none' }[];
+  extensions: {
+    key: string;
+    name: string;
+    price: number;
+    state: 'comped' | 'paying' | 'none';
+    /**
+     * False while platform availability hides the extension: a school paying for it is paused and not billed until
+     * it is available again. Absent (a server that predates it) means available.
+     */
+    available?: boolean;
+    /** Why it is unavailable, e.g. "Not available on Coursiva right now — not billed"; null when available. */
+    unavailableReason?: string | null;
+  }[];
   flags: { key: string; name: string; enabled: boolean; overridden: boolean }[];
   invoices: { id: string; issuedAt: string; amount: number; status: 'Paid' | 'Past due' | 'Waived' | 'Void' | 'Open' }[];
   /** The newest 20 entries; older ones via `GET /tenants/{id}/activity`. */

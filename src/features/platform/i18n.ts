@@ -164,10 +164,10 @@ export const { t, useT } = defineMessages('platform', {
       usedUnknown: 'How many schools use it isn’t counted.',
       unused: 'No school uses it now.',
       paying: {
-        one: '{count} school pays for {ext}; their billing is unchanged — comp or cancel them from',
-        other: '{count} schools pay for {ext}; their billing is unchanged — comp or cancel them from',
+        one: '{count} school pays for {ext}; it is paused and not billed until it is available again — see',
+        other: '{count} schools pay for {ext}; it is paused and not billed until it is available again — see',
       },
-      billingLink: 'Billing if needed.',
+      billingLink: 'Billing.',
       reversible: 'Turning it back on restores everything; nothing is deleted.',
     },
   },

@@ -395,7 +395,9 @@ app — above plans, extensions and per-school overrides. A capability is **avai
 switch is on) and its `requires` connections are connected (all of them; any one when `requires_any`). An unavailable
 capability is hidden everywhere — dashboard nav and screens, student site (404), API (`403 feature_unavailable`,
 `reason: platform_disabled`, `capability`), jobs — never shown disabled. Extensions in `extensions[]` leave the store,
-trials and marketing pricing; schools already paying keep their billing (comp or cancel them from Billing).
+trials and marketing pricing, and **nobody is billed for them while unavailable**: a school that added one keeps it,
+paused (not on renewals, previews, prorations, MRR or a merchant of record's price), and is billed again from its next
+invoice once it is available — no back-charge. The all-access bundle's price is unchanged.
 Schools learn it from `/auth/me` `unavailable: string[]` (dashboard) and the public site payload `unavailable`.
 Storage: `platform_settings` `availability.switches` (`{key: bool}`), cached and shared by both backends. Mock:
 `CAPABILITIES` in `src/features/platform/mock.ts` (per-network, per-provider and per-app entries are generated from

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from '@/config/env';
+import { availabilityStore } from '@/features/platform/mock';
 import { api } from '@/lib/api/client';
 import { audit, invoices, platformSettings, tenants } from '@/mocks/collections';
 import { route } from '@/mocks/http';
@@ -59,6 +60,16 @@ describe('tenant directory', () => {
 });
 
 describe('tenant drawer', () => {
+  it('shows an extension the platform can no longer deliver as paused and not billed', async () => {
+    signInAs('Owner');
+    availabilityStore.set({ off: ['drm'] });
+    renderApp('/tenants/tn_amplify');
+    const drawer = await screen.findByRole('dialog', { name: 'Amplify Coaching' });
+    const row = (await within(drawer).findByText('Video protection')).closest('.row') as HTMLElement;
+    expect(within(row).getByText('Paused: not available right now · not billed')).toBeInTheDocument();
+    expect(within(row).queryByText(/Paying/)).not.toBeInTheDocument();
+  });
+
   it('opens from the directory and deep-links by id', async () => {
     signInAs('Owner');
     const { user, router } = renderApp('/tenants');

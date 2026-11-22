@@ -59,8 +59,10 @@ describe('feature availability', () => {
     await user.click(await screen.findByRole('switch', { name: 'SCORM & xAPI available to schools' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn off SCORM & xAPI for every school?' });
     expect(within(dialog).getByText('SCORM import')).toBeInTheDocument();
-    expect(within(dialog).getByText(/2 schools pay for SCORM & xAPI; their billing is unchanged/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Billing if needed.' })).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/2 schools pay for SCORM & xAPI; it is paused and not billed until it is available again/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Billing.' })).toBeInTheDocument();
     const confirm = within(dialog).getByRole('button', { name: 'Turn off for all schools' });
     expect(confirm).toBeDisabled();
     await user.type(within(dialog).getByRole('textbox'), 'SCORM & xAPI');

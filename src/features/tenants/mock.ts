@@ -30,6 +30,7 @@ import {
   sortRows,
 } from '@/mocks/http';
 import { EXTENSIONS, FEATURE_FLAGS, TENANT_OVERRIDABLE_FLAGS } from '@/mocks/reference';
+import { CAPABILITIES, unavailableCapabilities } from '@/features/platform/mock';
 import { LIMIT_KEYS, LIMIT_WIRE_KEYS, PLANS, REGIONS, type LimitKey, type TenantStatus } from '@/lib/domain';
 import type { BulkTenantAction, ProvisionTenantInput, Tenant, TenantDetail, TenantSegment, TenantUpdate } from './types';
 import { isTimezone } from '@/features/settings/validation';
@@ -135,12 +136,19 @@ function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
       overridden: t.limitOverrides[key] != null,
     })),
     modules: tenantModules(t),
-    extensions: EXTENSIONS.filter((e) => ['ai', 'app', 'drm', 'scorm', 'exam'].includes(e.key)).map((e) => ({
-      key: e.key,
-      name: e.name,
-      price: extensionPrice(e),
-      state: t.compedExtensions.includes(e.key) ? 'comped' : t.paidExtensions.includes(e.key) ? 'paying' : 'none',
-    })),
+    extensions: EXTENSIONS.filter((e) => ['ai', 'app', 'drm', 'scorm', 'exam'].includes(e.key)).map((e) => {
+      // An extension whose capability is unavailable is not billed: a paying school is paused (docs/api/tenants.md).
+      const off = unavailableCapabilities();
+      const available = !CAPABILITIES.some((c) => off.includes(c.key) && c.extensions?.includes(e.key));
+      return {
+        key: e.key,
+        name: e.name,
+        price: extensionPrice(e),
+        state: t.compedExtensions.includes(e.key) ? 'comped' : t.paidExtensions.includes(e.key) ? 'paying' : 'none',
+        available,
+        unavailableReason: available ? null : 'Not available on Coursiva right now — not billed',
+      };
+    }),
     flags: FEATURE_FLAGS.filter((f) => TENANT_OVERRIDABLE_FLAGS.includes(f.key)).map((f) => ({
       key: f.key,
       name: f.name,

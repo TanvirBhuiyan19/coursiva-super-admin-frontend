@@ -11,7 +11,7 @@ import type { Capability } from '../types';
 
 const LIST = { margin: '8px 0 10px', paddingLeft: 18, display: 'grid', gap: 3 } as const;
 
-/** "N schools pay for {ext}; their billing is unchanged" — with the extensions' names when the viewer can read them. */
+/** "N schools pay for {ext}; it is paused and not billed …" — with the extensions' names when the viewer can read them. */
 function PayingNote({ count, ext }: { count: number; ext: string }) {
   const t = useT();
   return (

@@ -231,6 +231,9 @@ export const { t, useT } = defineMessages('tenants', {
     listPrice: '{price}/mo list',
     comped: 'Comped by staff',
     paying: 'Paying {price}/mo',
+    paused: 'Paused: not available right now · not billed',
+    pausedHint:
+      'Coursiva can’t deliver this extension right now, so the school isn’t billed for it. Billing resumes from its next invoice once it’s available.',
     notAdded: 'Not added',
     revoke: 'Revoke',
     comp: 'Comp',
