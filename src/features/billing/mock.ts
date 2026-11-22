@@ -21,6 +21,7 @@ import {
   route,
 } from '@/mocks/http';
 import { PLAN_LIMITS } from '@/mocks/reference';
+import { creditNotes, creditSummary } from './creditNotes/mock';
 import {
   PROMO_DURATIONS,
   ROLLOUTS,
@@ -110,6 +111,7 @@ const monthStart = (offset: number) => {
 const platformMrr = () => tenants.all().reduce((s, t) => s + tenantMrr(t), 0);
 
 const toInvoice = (v: InvoiceRow): Invoice => ({
+  ...creditSummary(v),
   id: v.id,
   number: v.number,
   tenantId: v.tenantId,
@@ -117,7 +119,6 @@ const toInvoice = (v: InvoiceRow): Invoice => ({
   plan: v.plan,
   amount: v.amount,
   issuedAt: v.issuedAt,
-  status: v.status,
   attempts: v.attempts,
   nextRetryAt: v.dunningPaused ? null : v.nextRetryAt,
   dunningPaused: v.dunningPaused,
@@ -245,10 +246,14 @@ export const handlers = [
       authorize('billing.view');
       const q = query(request);
       const status = q.get('status') as InvoiceStatus | undefined;
-      if (status && !['Paid', 'Past due', 'Waived'].includes(status)) throw invalid({ status: 'The selected status is invalid.' });
+      if (status && !['Paid', 'Past due', 'Waived', 'Credited'].includes(status))
+        throw invalid({ status: 'The selected status is invalid.' });
       const tenant = q.get('tenant');
+      // `Credited`: any paid invoice with an issued credit note.
+      const credited = (v: InvoiceRow) =>
+        v.status === 'Paid' && creditNotes.where((n) => n.invoiceId === v.id && n.status === 'issued').length > 0;
       const rows = sortedInvoices()
-        .filter((v) => (!status || v.status === status) && (!tenant || v.tenantId === tenant))
+        .filter((v) => (!status || (status === 'Credited' ? credited(v) : v.status === status)) && (!tenant || v.tenantId === tenant))
         .map(toInvoice);
       const focus = q.get('focus');
       const idx = focus && !q.get('page') ? rows.findIndex((v) => v.id === focus) : -1;

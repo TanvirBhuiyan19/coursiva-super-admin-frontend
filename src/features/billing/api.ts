@@ -4,8 +4,11 @@ import { api } from '@/lib/api/client';
 import type { Paginated, PaginationMeta, Resource } from '@/lib/api/types';
 import type { Plan } from '@/lib/domain';
 import type {
+  CreditInvoiceInput,
+  CreditInvoiceResult,
   DunningQueue,
   Invoice,
+  InvoiceDetail,
   InvoiceListParams,
   Overage,
   OverageList,
@@ -22,6 +25,7 @@ export const billingKeys = {
   revenue: () => [...billingKeys.all, 'revenue'] as const,
   invoices: () => [...billingKeys.all, 'invoices'] as const,
   invoiceList: (params: InvoiceListParams) => [...billingKeys.invoices(), params] as const,
+  invoiceDetail: (id: string) => [...billingKeys.invoices(), 'detail', id] as const,
   dunning: () => [...billingKeys.all, 'dunning'] as const,
   dunningPage: (page: number) => [...billingKeys.dunning(), page] as const,
   overages: () => [...billingKeys.all, 'overages'] as const,
@@ -55,6 +59,41 @@ export const useInvoices = (params: InvoiceListParams) =>
     queryFn: ({ signal }) => api.get<Paginated<Invoice>>('/billing/invoices', { query: { ...params }, signal }),
     placeholderData: keepPreviousData,
   });
+
+/** GET /billing/invoices/{id}: lines, credit notes and what can still be credited. */
+export const useInvoice = (id: string | null) =>
+  useQuery({
+    queryKey: billingKeys.invoiceDetail(id ?? ''),
+    queryFn: ({ signal }) => api.get<Resource<InvoiceDetail>>(`/billing/invoices/${id!}`, { signal }).then((r) => r.data),
+    enabled: !!id,
+  });
+
+/** What POST /billing/invoices/{id}/credit answered: 201 issued, or 202 with `message` while Stripe confirms a refund. */
+export type CreditOutcome = CreditInvoiceResult & { message: string | null };
+
+/**
+ * Issue a credit note (account credit) or refund on a paid invoice. Amounts are integer cents. The API client handles
+ * 423 (password step-up) and retries once; 422/409 come back to the dialog, which shows them inline.
+ */
+export function useCreditInvoice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: CreditInvoiceInput }) =>
+      api
+        .post<Resource<CreditInvoiceResult> & { message?: string }>(`/billing/invoices/${id}/credit`, input)
+        .then((r): CreditOutcome => ({ ...r.data, message: r.message ?? null })),
+    onSuccess: (res, { id }) => {
+      qc.setQueryData(billingKeys.invoiceDetail(id), res.invoice);
+      invalidateBilling(qc);
+      invalidateTenantData(qc);
+    },
+    meta: { errorToast: false },
+  });
+}
+
+/** Saves an issued credit note's PDF (`CN-1001.pdf`). */
+export const downloadCreditNotePdf = (invoiceId: string, noteId: string, number: string | null) =>
+  api.download(`/billing/invoices/${invoiceId}/credit-notes/${noteId}/pdf`, undefined, `${number ?? 'credit-note'}.pdf`);
 
 /** A resource whose list part (`items`) is one page; `meta` pages it. */
 export type PagedResource<T> = Resource<T> & { meta: PaginationMeta };

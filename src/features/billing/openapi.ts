@@ -1,5 +1,6 @@
 import { PLANS } from '@/lib/domain';
 import { arrayOf, defineSpec, noContent, paginated, pagedResource, ref, resource, type EndpointDef, type ParamDef } from '@/openapi/dsl';
+import { creditNoteEndpoints } from './creditNotes.openapi';
 
 const invoiceId: Record<string, ParamDef> = { id: { type: 'string', description: 'Invoice id, e.g. `in_20260818`.' } };
 const pastDue = { params: { id: 'in_20260818' } };
@@ -38,7 +39,11 @@ export const spec = defineSpec({
       query: {
         page: { type: 'integer', description: 'Page number (1-based).' },
         per_page: { type: 'integer', description: 'Items per page (max 100, default 25).' },
-        status: { type: 'string', enum: ['Paid', 'Past due', 'Waived'] },
+        status: {
+          type: 'string',
+          enum: ['Paid', 'Past due', 'Waived', 'Credited'],
+          description: '`Credited`: any paid invoice with an issued credit note.',
+        },
         focus: { type: 'string', description: 'Invoice id; when `page` is omitted, returns the page containing it.' },
         tenant: { type: 'string', description: 'Tenant id: only that school’s invoices (the tenant drawer’s “View all invoices”).' },
       },
@@ -71,6 +76,7 @@ export const spec = defineSpec({
       'Waived ${amount} invoice {number} for {tenant}',
       'Marks the invoice Waived; the tenant leaves Past due once it has no past-due invoices left. 422 unless the invoice is Past due, or when a merchant of record (`provider`) bills it.',
     ),
+    ...creditNoteEndpoints,
     {
       method: 'PUT',
       path: '/billing/invoices/{id}/dunning',

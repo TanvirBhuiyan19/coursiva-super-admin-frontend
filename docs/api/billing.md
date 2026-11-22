@@ -31,12 +31,18 @@ Paginated `Invoice[]`, newest first.
 
 | Param              | Values                                                                                                                                  |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`           | `Paid` · `Past due` · `Waived` · `Void` (cancelled) · `Open` (issued, not charged yet). The `status` list filter takes the first three. |
+| `status`           | `Paid` · `Past due` · `Waived` · `Credited` (any paid invoice with an issued credit note). Other values → 422 `status`.                 |
 | `focus`            | Invoice id. When `page` is absent, returns the page that contains it (deep links from global search: `/revenue?invoice={id}`).          |
 | `tenant`           | Tenant id: only that school's invoices (the tenant drawer's "View all invoices" opens `/revenue?tenant={id}`). Unknown id → empty page. |
 | `page`, `per_page` | Standard                                                                                                                                |
 
-`Invoice`: `id, number, tenant_id, tenant_name, plan, amount, issued_at, status, attempts, next_retry_at (null when paused or settled), dunning_paused, provider`.
+`Invoice`: `id, number, tenant_id, tenant_name, plan, amount, issued_at, status, attempts, next_retry_at (null when paused or settled), dunning_paused, provider, credited, creditable`.
+
+`status`: `Paid` · `Past due` · `Waived` · `Void` (cancelled) · `Open` (issued, not charged yet) · and, for a paid invoice
+with issued credit notes, `Partially credited` · `Credited` · `Partially refunded` · `Refunded` (`Refunded` = every note
+was a refund and the invoice is fully credited; `Partially refunded` = only refunds so far). `credited` = dollars of
+issued credit notes; `creditable` = dollars that can still be credited or refunded (`0` unless paid; a pending refund
+holds its amount). The same `Invoice` shape comes back from retry / waive / dunning.
 
 `provider`: `paddle` · `lemon_squeezy` · `null`. Non-null when a merchant of record billed the invoice (schools that
 checked out while `billing_provider` pointed at it — see [settings.md](settings.md#billing_provider)); `null` for
@@ -62,6 +68,71 @@ failure first, one page at a time: `page`, `per_page` (max 100, default 25); `me
 All three return `{ data: Invoice }`, 404 for an unknown id, and `422 { status }` unless the invoice is `Past due`.
 For a provider invoice they answer `422 { status }`: `{number} is billed by Paddle, which retries it on its own schedule. Manage it in Paddle.`
 (`Lemon Squeezy` likewise).
+
+### Credit notes and refunds
+
+Money: every response amount is dollars (a JSON number, `399` or `79.2`). The only minor-unit (cent) fields are the
+request's `amount` / `lines[].amount` and the response's `creditable_minor`.
+
+#### `GET /billing/invoices/{id}` (`billing.view`)
+
+`{ data: InvoiceDetail }` — `Invoice` plus:
+
+| Field                        | Notes                                                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `currency`, `tax`            | `USD`; tax in dollars                                                                                                                        |
+| `period_start`, `period_end` | ISO or null                                                                                                                                  |
+| `paid_at`                    | ISO or null                                                                                                                                  |
+| `lines`                      | `[{ kind, label, extension (extension key or null), amount }]`                                                                               |
+| `creditable_minor`           | Integer cents: the exact maximum a credit or refund may be                                                                                   |
+| `credit_notes`               | `CreditNote[]`, oldest first, pending and failed included                                                                                    |
+| `credit_options`             | `{ credit: { available, reason }, refund: { available, reason } }` — `reason` is `""` when available, otherwise a sentence the console shows |
+
+`credit_options` reasons: a merchant-of-record school — refund `Lemon Squeezy billed INV-1003: refund it in the Lemon
+Squeezy dashboard. The refund is recorded here when Lemon Squeezy reports it.`, credit `Lemon Squeezy bills this school,
+so account credit wouldn’t be used. Refund it in Lemon Squeezy instead.` (Paddle likewise); paid with account credit
+only — refund unavailable; not paid or nothing left — both unavailable. 404 for an unknown id.
+
+`CreditNote`: `{ id: "icn_…", number: "CN-1001" | null (null while a refund is pending or when it failed), invoice_id,
+status: issued | pending | failed, method: credit | refund, source: staff | stripe | paddle | lemon_squeezy, amount
+(dollars, includes tax), tax, currency, reason (shown to the school on the credit note), lines: [{ label, amount }]
+(sum = amount), issued_at | null, created_at, has_pdf (true only when issued), issued_by?, failure_reason? }`.
+`source: stripe` = recorded from a refund made in Stripe's dashboard. The console labels the method `Account credit`,
+`Refund to card` (source staff/stripe) or `Refunded by Paddle` / `Refunded by Lemon Squeezy`.
+
+#### `POST /billing/invoices/{id}/credit` (`billing.manage`, password confirmed in the last 15 min)
+
+```json
+{ "amount": 12000, "reason": "Service credit for the August outage.", "method": "credit" }
+```
+
+`amount`: integer cents, > 0 and ≤ `creditable_minor`. `reason`: required, ≤ 500 characters, shown to the school on the
+credit note. `method`: `credit` (account credit — the school's next invoices use it first) or `refund` (back to the card).
+Optional `lines: [{ label (≤ 200), amount (cents > 0) }]`, at most 20, summing to `amount`.
+
+- **201** `{ data: { credit_note, invoice: InvoiceDetail } }` — issued.
+- **202** `{ data: { credit_note (status pending), invoice }, message }` — Stripe hasn't confirmed the refund yet; it's
+  retried automatically and never refunded twice. The console shows `message`.
+- **409** `conflict` — the invoice isn't paid: `INV-1002 isn’t paid: only a paid invoice can be credited or refunded.`
+- **422** `validation_failed`: `errors.amount` (≤ 0, over the remaining — `You can credit at most $120 on INV-1002.` — or
+  nothing left), `errors.reason`, `errors.method` (an unavailable method with its reason, or `Stripe didn’t refund it: …
+Nothing was changed.`), `errors.lines`.
+- **423** `password_confirmation_required` — the console's password step-up, then the request is retried once.
+- **429** more than 10 a minute per staff member.
+- **503** card payments aren't connected (nothing refunded).
+
+Audit (`Billing`): `Credited ${amount} on {number} to {tenant}’s account` / `Refunded ${amount} of {number} to {tenant}’s card`.
+
+#### `GET /billing/invoices/{id}/credit-notes/{note}/pdf` (`billing.view`)
+
+`application/pdf`, saved as `CN-1001.pdf`. 404 unless the note is issued and belongs to the invoice.
+
+**Console:** the Revenue screen's invoice rows have **Details** (a drawer with the lines, the credit notes — number,
+amount, method, date, status, PDF — and what's left to credit) and, for `billing.manage` staff on a `Paid` /
+`Partially credited` / `Partially refunded` invoice with something left, **Credit or refund**. The dialog prefills the
+amount with what's left, reads it strictly as dollars (`12.345`, `1e3`, `-1` and letters are refused) and sends cents;
+an option the invoice can't use is disabled with its reason; the confirm button names the amount and method
+(`Credit $120.00` / `Refund $120.00`).
 
 ## Metered overages
 

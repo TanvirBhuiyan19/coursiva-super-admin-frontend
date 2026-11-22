@@ -2509,12 +2509,14 @@ paths:
         - name: status
           in: query
           required: false
+          description: "`Credited`: any paid invoice with an issued credit note."
           schema:
             type: string
             enum:
               - Paid
               - Past due
               - Waived
+              - Credited
         - name: focus
           in: query
           required: false
@@ -2554,6 +2556,187 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.view
+  /billing/invoices/{id}:
+    get:
+      operationId: getBillingInvoicesById
+      tags:
+        - Billing
+      summary: One invoice with its lines, credit notes and credit options
+      description: "`creditable_minor` is the exact maximum (integer cents) a credit or refund may be. `credit_notes` are oldest first, pending and failed ones included. `credit_options.{credit|refund}`: `{ available, reason }` — `reason` is empty when available, otherwise a sentence to show (a merchant-of-record school: refund it in Paddle / Lemon Squeezy; not paid or nothing left: neither)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Invoice id, e.g. `in_20260728`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/InvoiceDetail"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.view
+  /billing/invoices/{id}/credit:
+    post:
+      operationId: postBillingInvoicesByIdCredit
+      tags:
+        - Billing
+      summary: Issue a credit note (account credit) or a card refund on a paid invoice
+      description: "Body amounts are integer MINOR units (cents): `amount` > 0 and ≤ `creditable_minor`; `reason` required, ≤ 500 characters, shown to the school on the credit note; `method`: `credit` | `refund`; optional `lines: [{ label (≤ 200), amount (cents > 0) }]` (≤ 20, summing to `amount`). 201 `{ data: { credit_note, invoice } }` when issued. 202 with the same data plus `message` while Stripe hasn’t confirmed a refund (the note is `pending`, retried automatically, never refunded twice). 409 `conflict` when the invoice isn’t paid. 422 `validation_failed` with `errors.amount` / `reason` / `method` (an unavailable method, with its reason) / `lines`. 423 `password_confirmation_required` unless the password was confirmed in the last 15 minutes. 429 after 10 a minute per staff member. 503 when card payments aren’t connected (nothing refunded)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Invoice id, e.g. `in_20260728`.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditInvoiceInput"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CreditInvoiceResult"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Conflict with the current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "423":
+          description: "Confirm the password first: `code` is `password_confirmation_required` (POST /auth/confirm-password, then retry)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Too many attempts — throttled; retry later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Credited ${amount} on {number} to {tenant}’s account · Refunded ${amount} of {number} to {tenant}’s card
+        category: Billing
+  /billing/invoices/{id}/credit-notes/{note}/pdf:
+    get:
+      operationId: getBillingInvoicesByIdCreditNotesByNotePdf
+      tags:
+        - Billing
+      summary: Download an issued credit note as PDF
+      description: 404 unless the note is issued and belongs to the invoice.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Invoice id, e.g. `in_20260728`.
+          schema:
+            type: string
+        - name: note
+          in: path
+          required: true
+          description: Credit note id, e.g. `icn_seed1`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File download (`CN-1001.pdf`).
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
           content:
             application/json:
               schema:
@@ -15002,6 +15185,153 @@ components:
         - credentials
       additionalProperties: false
       description: "PUT body: new values for any fields; omitted fields keep their stored value."
+    CreditInvoiceInput:
+      type: object
+      properties:
+        amount:
+          type: number
+        reason:
+          type: string
+        method:
+          $ref: "#/components/schemas/CreditMethod"
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              amount:
+                type: number
+            required:
+              - label
+              - amount
+            additionalProperties: false
+          description: Optional breakdown (at most 20); must sum to `amount`.
+      required:
+        - amount
+        - reason
+        - method
+      additionalProperties: false
+      description: POST /billing/invoices/{id}/credit. Amounts are integer cents (minor units).
+    CreditInvoiceResult:
+      type: object
+      properties:
+        credit_note:
+          $ref: "#/components/schemas/CreditNote"
+        invoice:
+          $ref: "#/components/schemas/InvoiceDetail"
+      required:
+        - credit_note
+        - invoice
+      additionalProperties: false
+      description: 201 (issued) or 202 (refund pending, with `message`).
+    CreditMethod:
+      type: string
+      enum:
+        - credit
+        - refund
+    CreditNote:
+      type: object
+      properties:
+        id:
+          type: string
+        number:
+          type:
+            - string
+            - "null"
+          description: "`CN-1001`; null while a refund is pending or when it failed."
+        invoice_id:
+          type: string
+        status:
+          $ref: "#/components/schemas/CreditNoteStatus"
+        method:
+          $ref: "#/components/schemas/CreditMethod"
+        source:
+          $ref: "#/components/schemas/CreditNoteSource"
+        amount:
+          type: number
+        tax:
+          type: number
+          description: The invoice tax this note reverses (dollars).
+        currency:
+          type: string
+        reason:
+          type: string
+          description: Shown to the school on the credit note.
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              amount:
+                type: number
+            required:
+              - label
+              - amount
+            additionalProperties: false
+          description: Sum = `amount`.
+        issued_at:
+          type:
+            - string
+            - "null"
+        created_at:
+          type: string
+        has_pdf:
+          type: boolean
+          description: True only when issued.
+        issued_by:
+          type: string
+          description: Staff member who issued it (absent for provider/Stripe-recorded notes).
+        failure_reason:
+          type: string
+          description: Why a refund failed.
+      required:
+        - id
+        - number
+        - invoice_id
+        - status
+        - method
+        - source
+        - amount
+        - tax
+        - currency
+        - reason
+        - lines
+        - issued_at
+        - created_at
+        - has_pdf
+      additionalProperties: false
+      description: A credit or refund against a paid invoice. Amounts are dollars and include tax.
+    CreditNoteSource:
+      type: string
+      enum:
+        - staff
+        - stripe
+        - paddle
+        - lemon_squeezy
+      description: "Who made it: `staff` from the console; `stripe` = a refund made in Stripe's dashboard; a merchant of record's refund."
+    CreditNoteStatus:
+      type: string
+      enum:
+        - issued
+        - pending
+        - failed
+      description: "`issued` (has a number and a PDF), `pending` (Stripe hasn't confirmed the refund yet), `failed` (nothing was refunded)."
+    CreditOption:
+      type: object
+      properties:
+        available:
+          type: boolean
+        reason:
+          type: string
+          description: Empty when available; otherwise a sentence to show next to the option.
+      required:
+        - available
+        - reason
+      additionalProperties: false
     CustomDomainLink:
       type: object
       properties:
@@ -16684,6 +17014,12 @@ components:
             - $ref: "#/components/schemas/InvoiceProvider"
             - type: "null"
           description: "The merchant of record that billed it, or null for Coursiva's own (Stripe) invoices. A provider retries its invoices on its own schedule: retry, waive and pause dunning answer 422 for them — manage them at the provider."
+        credited:
+          type: number
+          description: Dollars credited or refunded by issued credit notes.
+        creditable:
+          type: number
+          description: "Dollars that can still be credited or refunded: 0 unless the invoice is paid."
       required:
         - id
         - number
@@ -16697,6 +17033,132 @@ components:
         - next_retry_at
         - dunning_paused
         - provider
+        - credited
+        - creditable
+      additionalProperties: false
+    InvoiceDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        number:
+          type: string
+        tenant_id:
+          type: string
+        tenant_name:
+          type: string
+        plan:
+          $ref: "#/components/schemas/Plan"
+        amount:
+          type: number
+        issued_at:
+          type: string
+        status:
+          $ref: "#/components/schemas/InvoiceStatus"
+        attempts:
+          type: number
+          description: Charge attempts made so far (the first charge counts as attempt 1).
+        next_retry_at:
+          type:
+            - string
+            - "null"
+        dunning_paused:
+          type: boolean
+        provider:
+          anyOf:
+            - $ref: "#/components/schemas/InvoiceProvider"
+            - type: "null"
+          description: "The merchant of record that billed it, or null for Coursiva's own (Stripe) invoices. A provider retries its invoices on its own schedule: retry, waive and pause dunning answer 422 for them — manage them at the provider."
+        credited:
+          type: number
+          description: Dollars credited or refunded by issued credit notes.
+        creditable:
+          type: number
+          description: "Dollars that can still be credited or refunded: 0 unless the invoice is paid."
+        currency:
+          type: string
+        tax:
+          type: number
+        period_start:
+          type:
+            - string
+            - "null"
+        period_end:
+          type:
+            - string
+            - "null"
+        paid_at:
+          type:
+            - string
+            - "null"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceLine"
+        creditable_minor:
+          type: number
+          description: The exact maximum, in cents, a credit or refund may be.
+        credit_notes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreditNote"
+          description: Oldest first; pending and failed notes included.
+        credit_options:
+          type: object
+          properties:
+            credit:
+              $ref: "#/components/schemas/CreditOption"
+            refund:
+              $ref: "#/components/schemas/CreditOption"
+          required:
+            - credit
+            - refund
+          additionalProperties: false
+      required:
+        - amount
+        - attempts
+        - credit_notes
+        - credit_options
+        - creditable
+        - creditable_minor
+        - credited
+        - currency
+        - dunning_paused
+        - id
+        - issued_at
+        - lines
+        - next_retry_at
+        - number
+        - paid_at
+        - period_end
+        - period_start
+        - plan
+        - provider
+        - status
+        - tax
+        - tenant_id
+        - tenant_name
+      additionalProperties: false
+      description: GET /billing/invoices/{id}
+    InvoiceLine:
+      type: object
+      properties:
+        kind:
+          type: string
+        label:
+          type: string
+        extension:
+          type:
+            - string
+            - "null"
+          description: Extension key for an extension line, else null.
+        amount:
+          type: number
+      required:
+        - kind
+        - label
+        - extension
+        - amount
       additionalProperties: false
     InvoiceProvider:
       type: string
@@ -16712,7 +17174,11 @@ components:
         - Waived
         - Void
         - Open
-      description: Laravel BillingPresenter::adminInvoice. `Open` = issued, not charged yet; `Void` = cancelled.
+        - Partially credited
+        - Credited
+        - Partially refunded
+        - Refunded
+      description: Laravel BillingPresenter::adminInvoice. `Open` = issued, not charged yet; `Void` = cancelled. A paid invoice with issued credit notes reads `Partially credited` / `Credited`, or `Partially refunded` / `Refunded` when every note was a refund.
     JobQueue:
       type: object
       properties:

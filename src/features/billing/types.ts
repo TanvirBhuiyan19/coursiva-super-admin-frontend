@@ -21,8 +21,12 @@ export interface RevenueSummary {
   payouts: { id: string; date: string; amount: number; status: 'Scheduled' | 'Paid' }[];
 }
 
-/** Laravel BillingPresenter::adminInvoice. `Open` = issued, not charged yet; `Void` = cancelled. */
-export type InvoiceStatus = 'Paid' | 'Past due' | 'Waived' | 'Void' | 'Open';
+/**
+ * Laravel BillingPresenter::adminInvoice. `Open` = issued, not charged yet; `Void` = cancelled. A paid invoice with issued
+ * credit notes reads `Partially credited` / `Credited`, or `Partially refunded` / `Refunded` when every note was a refund.
+ */
+export type InvoiceStatus =
+  'Paid' | 'Past due' | 'Waived' | 'Void' | 'Open' | 'Partially credited' | 'Credited' | 'Partially refunded' | 'Refunded';
 
 /** Merchants of record that bill schools themselves (the console's `billing_provider` setting picks one for new checkouts). */
 export type InvoiceProvider = 'paddle' | 'lemon_squeezy';
@@ -45,12 +49,17 @@ export interface Invoice {
    * invoices on its own schedule: retry, waive and pause dunning answer 422 for them — manage them at the provider.
    */
   provider: InvoiceProvider | null;
+  /** Dollars credited or refunded by issued credit notes. */
+  credited: number;
+  /** Dollars that can still be credited or refunded: 0 unless the invoice is paid. */
+  creditable: number;
 }
 
 export interface InvoiceListParams {
   page?: number;
   perPage?: number;
-  status?: InvoiceStatus;
+  /** `Credited` matches any paid invoice with an issued credit note. */
+  status?: 'Paid' | 'Past due' | 'Waived' | 'Credited';
   /** Returns the page that contains this invoice id (deep links from global search). */
   focus?: string;
   /** Only this tenant's invoices (the tenant drawer's "View all invoices"). */
@@ -176,3 +185,81 @@ export interface PromoInput {
 
 /** PUT /billing/pricing request body: every key is optional; only actual changes are applied and audited. */
 export type PricingUpdateInput = Partial<PricingUpdate>;
+
+// ---------- Credit notes ----------
+export type CreditMethod = 'credit' | 'refund';
+/** `issued` (has a number and a PDF), `pending` (Stripe hasn't confirmed the refund yet), `failed` (nothing was refunded). */
+export type CreditNoteStatus = 'issued' | 'pending' | 'failed';
+/** Who made it: `staff` from the console; `stripe` = a refund made in Stripe's dashboard; a merchant of record's refund. */
+export type CreditNoteSource = 'staff' | 'stripe' | 'paddle' | 'lemon_squeezy';
+
+/** A credit or refund against a paid invoice. Amounts are dollars and include tax. */
+export interface CreditNote {
+  id: string;
+  /** `CN-1001`; null while a refund is pending or when it failed. */
+  number: string | null;
+  invoiceId: string;
+  status: CreditNoteStatus;
+  method: CreditMethod;
+  source: CreditNoteSource;
+  amount: number;
+  /** The invoice tax this note reverses (dollars). */
+  tax: number;
+  currency: string;
+  /** Shown to the school on the credit note. */
+  reason: string;
+  /** Sum = `amount`. */
+  lines: { label: string; amount: number }[];
+  issuedAt: string | null;
+  createdAt: string;
+  /** True only when issued. */
+  hasPdf: boolean;
+  /** Staff member who issued it (absent for provider/Stripe-recorded notes). */
+  issuedBy?: string;
+  /** Why a refund failed. */
+  failureReason?: string;
+}
+
+export interface CreditOption {
+  available: boolean;
+  /** Empty when available; otherwise a sentence to show next to the option. */
+  reason: string;
+}
+
+export interface InvoiceLine {
+  kind: string;
+  label: string;
+  /** Extension key for an extension line, else null. */
+  extension: string | null;
+  amount: number;
+}
+
+/** GET /billing/invoices/{id} */
+export interface InvoiceDetail extends Invoice {
+  currency: string;
+  tax: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  lines: InvoiceLine[];
+  /** The exact maximum, in cents, a credit or refund may be. */
+  creditableMinor: number;
+  /** Oldest first; pending and failed notes included. */
+  creditNotes: CreditNote[];
+  creditOptions: { credit: CreditOption; refund: CreditOption };
+}
+
+/** POST /billing/invoices/{id}/credit. Amounts are integer cents (minor units). */
+export interface CreditInvoiceInput {
+  amount: number;
+  reason: string;
+  method: CreditMethod;
+  /** Optional breakdown (at most 20); must sum to `amount`. */
+  lines?: { label: string; amount: number }[];
+}
+
+/** 201 (issued) or 202 (refund pending, with `message`). */
+export interface CreditInvoiceResult {
+  creditNote: CreditNote;
+  invoice: InvoiceDetail;
+}

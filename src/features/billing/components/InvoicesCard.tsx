@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { cx } from '@/lib/cx';
@@ -6,15 +6,18 @@ import { formatDate, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { toast } from '@/store/ui';
 import { useInvoices, useSettleInvoice } from '../api';
+import { isCreditable } from '../creditAmount';
+import { useT as useCreditT } from '../creditI18n';
 import { useT } from '../i18n';
 import type { Invoice, InvoiceListParams } from '../types';
+import { CreditInvoiceDialog } from './CreditInvoiceDialog';
+import { InvoiceDetailDrawer } from './InvoiceDetailDrawer';
+import { INVOICE_STATUS_TONE } from './invoiceStatus';
 import { ProviderTag } from './ProviderTag';
 
-const COLS = 'minmax(0,1.8fr) minmax(0,0.8fr) minmax(0,0.7fr) minmax(0,0.8fr) minmax(0,1.1fr)';
-const MIN = 460;
+const COLS = 'minmax(0,1.8fr) minmax(0,0.8fr) minmax(0,0.7fr) minmax(0,0.8fr) minmax(0,1.1fr) minmax(0,1.3fr)';
+const MIN = 620;
 const PER_PAGE = 10;
-
-const STATUS_TONE = { Paid: 'good', 'Past due': 'bad', Waived: 'flat', Void: 'flat', Open: 'info' } as const;
 
 interface Props {
   /** Invoice id from a deep link (`/revenue?invoice=…`): its page is loaded and the row highlighted. */
@@ -29,6 +32,7 @@ interface Props {
 
 export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, style }: Props) {
   const t = useT();
+  const tcr = useCreditT();
   const tc = useCommonT();
   const can = useCan();
   const canManage = can('billing.manage');
@@ -40,6 +44,9 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
   const list = useInvoices(params);
   const settle = useSettleInvoice();
   const focusRef = useRef<HTMLDivElement>(null);
+  // The invoice open in the detail drawer, and the one the "Issue credit or refund" dialog is open for.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [creditId, setCreditId] = useState<string | null>(null);
   const rows = list.data?.data ?? [];
   const focusVisible = rows.some((v) => v.id === focusId);
 
@@ -92,6 +99,9 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
             <div role="columnheader">{t('columns.amount')}</div>
             <div role="columnheader">{t('columns.date')}</div>
             <div role="columnheader">{t('columns.status')}</div>
+            <div role="columnheader" className="sr-only">
+              {tcr('row.actions')}
+            </div>
           </div>
           {list.isPending && <SkeletonRows rows={6} h={20} />}
           {rows.map((v) => {
@@ -139,7 +149,27 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
                       {pending ? t('invoices.retrying') : t('invoices.retryCharge')}
                     </button>
                   ) : (
-                    <Badge tone={STATUS_TONE[v.status]}>{t(`invoiceStatus.${v.status}`)}</Badge>
+                    <Badge tone={INVOICE_STATUS_TONE[v.status]}>{t(`invoiceStatus.${v.status}`)}</Badge>
+                  )}
+                </div>
+                <div role="cell" className="hstack wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => setDetailId(v.id)}
+                    aria-label={tcr('row.detailsFor', { number: v.number, tenant: v.tenantName })}
+                  >
+                    {tcr('row.details')}
+                  </button>
+                  {canManage && isCreditable(v) && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => setCreditId(v.id)}
+                      aria-label={tcr('row.creditFor', { number: v.number, tenant: v.tenantName })}
+                    >
+                      {tcr('row.credit')}
+                    </button>
                   )}
                 </div>
               </div>
@@ -149,6 +179,10 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
         </div>
       )}
       {list.data && list.data.meta.lastPage > 1 && <Pagination meta={list.data.meta} noun={t('invoices.noun')} onPage={onPage} />}
+      {detailId && (
+        <InvoiceDetailDrawer invoiceId={detailId} canManage={canManage} onCredit={setCreditId} onClose={() => setDetailId(null)} />
+      )}
+      {creditId && <CreditInvoiceDialog invoiceId={creditId} onClose={() => setCreditId(null)} />}
     </Card>
   );
 }

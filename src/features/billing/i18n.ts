@@ -23,7 +23,17 @@ export const { t, useT } = defineMessages('billing', {
     audience: 'Audience',
     feature: 'Feature',
   },
-  invoiceStatus: { Paid: 'Paid', 'Past due': 'Past due', Waived: 'Waived', Void: 'Void', Open: 'Open' },
+  invoiceStatus: {
+    Paid: 'Paid',
+    'Past due': 'Past due',
+    Waived: 'Waived',
+    Void: 'Void',
+    Open: 'Open',
+    'Partially credited': 'Partially credited',
+    Credited: 'Credited',
+    'Partially refunded': 'Partially refunded',
+    Refunded: 'Refunded',
+  },
   payoutStatus: { Scheduled: 'Scheduled', Paid: 'Paid' },
   /** Merchants of record that bill some schools themselves (`Invoice.provider`). */
   provider: {
