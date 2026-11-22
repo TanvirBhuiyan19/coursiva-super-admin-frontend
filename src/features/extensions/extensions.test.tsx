@@ -1,11 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { api } from '@/lib/api/client';
+import type { Resource } from '@/lib/api/types';
+import { money } from '@/lib/format';
 import { audit, extensionInclusions, tenants, staff } from '@/mocks/collections';
 import { moduleOnForPlan, tenantModules } from '@/mocks/derive';
 import { MODULES } from '@/mocks/reference';
 import { renderApp, signInAs } from '@/test/utils';
 import { extensionStore } from './mock';
+import type { ExtensionSettings } from './types';
 
 const table = () => screen.findByRole('table', { name: 'Extension catalogue' });
 const row = async (name: RegExp) => within(await table()).findByRole('row', { name });
@@ -99,6 +102,46 @@ describe('extension catalogue', () => {
     await user.click(within(await row(/Proctored exams/)).getByRole('button', { name: 'Hide Proctored exams' }));
     await waitFor(() => expect(extensionStore.get().hidden).toEqual(['exam']));
     expect(await within(await row(/Proctored exams/)).findByText('Hidden')).toBeInTheDocument();
+  });
+
+  it('shows the bundle value per plan and warns where the bundle saves nothing', async () => {
+    signInAs('Owner');
+    const settings = (await api.get<Resource<ExtensionSettings>>('/extensions/settings')).data;
+    expect(settings.byPlan.map((v) => v.plan)).toEqual(['Launch', 'Growth', 'Scale']);
+    const scale = settings.byPlan.find((v) => v.plan === 'Scale')!;
+    const launch = settings.byPlan.find((v) => v.plan === 'Launch')!;
+    // Scale includes most extensions: what's left costs less than the bundle.
+    expect(scale.saving).toBeLessThan(0);
+    expect(scale.savingPct).toBe(0);
+    expect(scale.extensions).not.toContain('ai');
+    expect(launch.saving).toBeGreaterThan(0);
+    expect(settings).not.toHaveProperty('separatePrice');
+
+    renderApp('/extensions?section=bundle');
+    const table = await screen.findByRole('table', { name: /What a school on each plan would pay/ });
+    const scaleRow = within(table).getByRole('row', { name: /Scale/ });
+    expect(within(scaleRow).getByText(`costs ${money(-scale.saving)} more`)).toBeInTheDocument();
+    const launchRow = within(table).getByRole('row', { name: /Launch/ });
+    expect(within(launchRow).getByText(`saves ${money(launch.saving)} (${launch.savingPct}%)`)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `On Scale the bundle costs ${money(-scale.saving)} more than buying every extension; schools on Scale won’t be shown it as a saving.`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^On Launch the bundle/)).not.toBeInTheDocument();
+  });
+
+  it('counts only offered extensions the plan does not include in the bundle value', async () => {
+    signInAs('Owner');
+    extensionStore.patch({ hidden: ['exam'], bundlePrice: 50 });
+    const settings = (await api.get<Resource<ExtensionSettings>>('/extensions/settings')).data;
+    for (const v of settings.byPlan) {
+      expect(v.extensions).not.toContain('exam');
+      expect(v.saving).toBe(v.separatePrice - 50);
+    }
+    renderApp('/extensions?section=bundle');
+    await screen.findByRole('table', { name: /What a school on each plan would pay/ });
+    expect(screen.queryByText(/the bundle costs .* more than buying every extension/)).not.toBeInTheDocument();
   });
 
   it('is read-only without billing.manage, in the UI and the API', async () => {

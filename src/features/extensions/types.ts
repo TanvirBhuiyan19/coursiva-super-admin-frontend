@@ -34,17 +34,28 @@ export interface Extension {
 }
 
 export interface ExtensionSummary {
-  /** Sum of `mrr` over visible extensions. */
+  /**
+   * What billing charges each month for extensions: every billed add-on at its locked price (hidden extensions too —
+   * their holders still pay) plus `bundleMrr`. Plan-included, comped and unavailable extensions are never billed.
+   */
   mrr: number;
+  /** The bundle price × schools on the all-access bundle (`bundles`). */
+  bundleMrr: number;
+  bundles: number;
   payingInstalls: number;
   freeInstalls: number;
   tenants: number;
-  /** Tenants running at least one extension (free by plan, paying or comped). */
+  /** Paying customers: tenants billed for an add-on or the bundle, or trialling one (plan-included and comps don't count). */
   tenantsWithAny: number;
+  /** tenantsWithAny ÷ tenants, 0–100. */
   attachPct: number;
+  /** mrr ÷ tenantsWithAny. */
   avgPerTenant: number;
   trialConversionPct: number;
+  /** Extensions offered now (not hidden in the console or by platform availability)… */
   extensions: number;
+  /** …of this many in the catalogue. */
+  catalogueExtensions: number;
   categories: number;
 }
 
@@ -61,12 +72,28 @@ export interface SellingRule {
   enabled: boolean;
 }
 
+/**
+ * The all-access bundle's value on one plan, computed by the server (the same figure the school dashboard shows a
+ * school on that plan): the monthly list prices of every offered extension (not hidden, available; Live and Beta) the
+ * plan doesn't include, against the bundle price.
+ */
+export interface BundlePlanValue {
+  plan: Plan;
+  bundlePrice: number;
+  /** What buying each counted extension separately costs per month. */
+  separatePrice: number;
+  /** separatePrice − bundlePrice; ≤ 0 when the bundle saves that plan's schools nothing. */
+  saving: number;
+  /** Whole percent of separatePrice; 0 unless saving > 0. */
+  savingPct: number;
+  /** Extension keys counted, in catalogue order. */
+  extensions: string[];
+}
+
 export interface ExtensionSettings {
   bundlePrice: number;
-  /** Sum of every visible extension's price (what the bundle is compared against). */
-  separatePrice: number;
-  /** Bundle discount vs buying separately, 0–100. */
-  bundleDiscountPct: number;
+  /** The bundle's value per plan (Launch, Growth, Scale). */
+  byPlan: BundlePlanValue[];
   trialDays: ExtensionTrialDays;
   rules: SellingRule[];
 }

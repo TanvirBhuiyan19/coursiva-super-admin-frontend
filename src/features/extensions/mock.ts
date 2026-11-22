@@ -11,6 +11,7 @@ import {
   EXTENSION_TRIAL_DAYS,
   SELLING_RULES,
   type Extension,
+  type BundlePlanValue,
   type ExtensionSettings,
   type ExtensionSettingsUpdate,
   type ExtensionSummary,
@@ -67,34 +68,49 @@ const rows = () => EXTENSIONS.map(toExtension);
 
 function summary(): ExtensionSummary {
   const all = tenants.all();
-  const visible = rows().filter((r) => !r.hidden);
-  const mrr = visible.reduce((s, r) => s + r.mrr, 0);
-  const tenantsWithAny = all.filter(
-    (t) => t.paidExtensions.length > 0 || t.compedExtensions.length > 0 || visible.some((r) => r.includedPlans.includes(t.plan)),
-  ).length;
+  const list = rows();
+  // Billed money only: hidden extensions still bill their holders; the mock has no bundle schools.
+  const bundleMrr = 0;
+  const mrr = list.reduce((s, r) => s + r.mrr, 0) + bundleMrr;
+  // Paying customers: a paid add-on the plan doesn't include (plan-included and comped extensions don't count).
+  const tenantsWithAny = all.filter((t) => t.paidExtensions.some((k) => !extensionPlans(k).includes(t.plan))).length;
   return {
     mrr,
-    payingInstalls: visible.reduce((s, r) => s + r.payingInstalls, 0),
-    freeInstalls: visible.reduce((s, r) => s + r.freeInstalls, 0),
+    bundleMrr,
+    bundles: 0,
+    payingInstalls: list.reduce((s, r) => s + r.payingInstalls, 0),
+    freeInstalls: list.reduce((s, r) => s + r.freeInstalls, 0),
     tenants: all.length,
     tenantsWithAny,
     attachPct: all.length ? Math.round((tenantsWithAny / all.length) * 100) : 0,
     avgPerTenant: tenantsWithAny ? Math.round(mrr / tenantsWithAny) : 0,
     trialConversionPct: TRIAL_CONVERSION_PCT,
-    extensions: EXTENSIONS.length,
+    extensions: list.filter((r) => !r.hidden).length,
+    catalogueExtensions: EXTENSIONS.length,
     categories: new Set(EXTENSIONS.map((e) => e.category)).size,
+  };
+}
+
+/** The bundle's value on a plan — the server's `extensions.BundleValue`: offered extensions the plan doesn't include. */
+export function bundleValue(plan: Plan, bundlePrice: number): BundlePlanValue {
+  const counted = rows().filter((r) => !r.hidden && !r.includedPlans.includes(plan));
+  const separatePrice = counted.reduce((n, r) => n + r.price, 0);
+  const saving = separatePrice - bundlePrice;
+  return {
+    plan,
+    bundlePrice,
+    separatePrice,
+    saving,
+    savingPct: saving > 0 && separatePrice > 0 ? Math.round((saving / separatePrice) * 100) : 0,
+    extensions: counted.map((r) => r.key),
   };
 }
 
 function settings(): ExtensionSettings {
   const s = extensionStore.get();
-  const separatePrice = rows()
-    .filter((r) => !r.hidden)
-    .reduce((n, r) => n + r.price, 0);
   return {
     bundlePrice: s.bundlePrice,
-    separatePrice,
-    bundleDiscountPct: separatePrice ? Math.max(0, Math.round((1 - s.bundlePrice / separatePrice) * 100)) : 0,
+    byPlan: PLANS.map((p) => bundleValue(p, s.bundlePrice)),
     trialDays: s.trialDays as ExtensionSettings['trialDays'],
     rules: SELLING_RULES.map((key) => ({ key, label: RULES[key][0], description: RULES[key][1], enabled: !s.rulesOff.includes(key) })),
   };

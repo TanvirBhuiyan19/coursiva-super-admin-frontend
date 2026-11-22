@@ -14410,6 +14410,36 @@ components:
         - Growth & Scale
         - Trials only
       description: Broadcast banners (Platform → Flags & status) are stored with announcements and can carry these audiences too.
+    BundlePlanValue:
+      type: object
+      properties:
+        plan:
+          $ref: "#/components/schemas/Plan"
+        bundle_price:
+          type: number
+        separate_price:
+          type: number
+          description: What buying each counted extension separately costs per month.
+        saving:
+          type: number
+          description: separatePrice − bundlePrice; ≤ 0 when the bundle saves that plan's schools nothing.
+        saving_pct:
+          type: number
+          description: Whole percent of separatePrice; 0 unless saving > 0.
+        extensions:
+          type: array
+          items:
+            type: string
+          description: Extension keys counted, in catalogue order.
+      required:
+        - plan
+        - bundle_price
+        - separate_price
+        - saving
+        - saving_pct
+        - extensions
+      additionalProperties: false
+      description: "The all-access bundle's value on one plan, computed by the server (the same figure the school dashboard shows a school on that plan): the monthly list prices of every offered extension (not hidden, available; Live and Beta) the plan doesn't include, against the bundle price."
     CancelTaskInput:
       type: object
       properties:
@@ -16099,12 +16129,11 @@ components:
       properties:
         bundle_price:
           type: number
-        separate_price:
-          type: number
-          description: Sum of every visible extension's price (what the bundle is compared against).
-        bundle_discount_pct:
-          type: number
-          description: Bundle discount vs buying separately, 0–100.
+        by_plan:
+          type: array
+          items:
+            $ref: "#/components/schemas/BundlePlanValue"
+          description: The bundle's value per plan (Launch, Growth, Scale).
         trial_days:
           $ref: "#/components/schemas/ExtensionTrialDays"
         rules:
@@ -16113,8 +16142,7 @@ components:
             $ref: "#/components/schemas/SellingRule"
       required:
         - bundle_price
-        - separate_price
-        - bundle_discount_pct
+        - by_plan
         - trial_days
         - rules
       additionalProperties: false
@@ -16150,7 +16178,12 @@ components:
       properties:
         mrr:
           type: number
-          description: Sum of `mrr` over visible extensions.
+          description: "What billing charges each month for extensions: every billed add-on at its locked price (hidden extensions too — their holders still pay) plus `bundleMrr`. Plan-included, comped and unavailable extensions are never billed."
+        bundle_mrr:
+          type: number
+          description: The bundle price × schools on the all-access bundle (`bundles`).
+        bundles:
+          type: number
         paying_installs:
           type: number
         free_installs:
@@ -16159,19 +16192,27 @@ components:
           type: number
         tenants_with_any:
           type: number
-          description: Tenants running at least one extension (free by plan, paying or comped).
+          description: "Paying customers: tenants billed for an add-on or the bundle, or trialling one (plan-included and comps don't count)."
         attach_pct:
           type: number
+          description: tenantsWithAny ÷ tenants, 0–100.
         avg_per_tenant:
           type: number
+          description: mrr ÷ tenantsWithAny.
         trial_conversion_pct:
           type: number
         extensions:
           type: number
+          description: Extensions offered now (not hidden in the console or by platform availability)…
+        catalogue_extensions:
+          type: number
+          description: …of this many in the catalogue.
         categories:
           type: number
       required:
         - mrr
+        - bundle_mrr
+        - bundles
         - paying_installs
         - free_installs
         - tenants
@@ -16180,6 +16221,7 @@ components:
         - avg_per_tenant
         - trial_conversion_pct
         - extensions
+        - catalogue_extensions
         - categories
       additionalProperties: false
     ExtensionTrialDays:

@@ -15,6 +15,7 @@ import {
 } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
+import { useT as useCommonT } from '@/lib/i18n/common';
 import { api } from '@/lib/api/client';
 import { money } from '@/lib/format';
 import { useSection } from '@/lib/useSection';
@@ -58,7 +59,7 @@ function Kpis() {
         {
           label: t('kpis.avgPerTenant'),
           value: t('kpis.perMonth', { amount: money(s.avgPerTenant) }),
-          sub: t('kpis.avgPerTenantSub', { count: s.extensions }),
+          sub: t('kpis.avgPerTenantSub', { count: s.extensions, total: s.catalogueExtensions }),
         },
         { label: t('kpis.trialToPaid'), value: t('kpis.percent', { pct: s.trialConversionPct }), sub: t('kpis.trialToPaidSub') },
       ]}
@@ -90,7 +91,7 @@ function BundleCard({ s }: { s: ExtensionSettings }) {
               update.mutate(
                 { bundlePrice },
                 {
-                  onSuccess: (n) => toast(t('bundle.priceToast', { price: money(n.bundlePrice), pct: n.bundleDiscountPct })),
+                  onSuccess: (n) => toast(t('bundle.priceToast', { price: money(n.bundlePrice) })),
                 },
               )
             }
@@ -100,13 +101,8 @@ function BundleCard({ s }: { s: ExtensionSettings }) {
             {t('bundle.perMonth', { amount: money(s.bundlePrice) })}
           </span>
         )}
-        <div className="muted t-sm">
-          {t('bundle.versusBefore')} <b style={{ color: 'var(--tx)' }}>{money(s.separatePrice)}</b> {t('bundle.versusAfter')}
-        </div>
-        <Badge pill tone="good">
-          {s.separatePrice ? t('bundle.discount', { pct: s.bundleDiscountPct }) : '—'}
-        </Badge>
       </div>
+      <BundleByPlan s={s} />
       <div className="hstack wrap" style={{ gap: 10, marginTop: 14 }}>
         <label className="t-sm" style={{ fontWeight: 600 }} htmlFor="ext-trial">
           {t('bundle.trialLabel')}
@@ -132,6 +128,68 @@ function BundleCard({ s }: { s: ExtensionSettings }) {
         {t('bundle.note')}
       </p>
     </Card>
+  );
+}
+
+/** The bundle's value on each plan (server-computed) and a warning for every plan where it saves nothing. */
+function BundleByPlan({ s }: { s: ExtensionSettings }) {
+  const t = useT();
+  const tc = useCommonT();
+  const losing = s.byPlan.filter((v) => v.saving <= 0);
+  return (
+    <>
+      <div className="table-scroll" style={{ marginTop: 14 }}>
+        <table style={{ width: '100%', fontSize: 12.5 }}>
+          <caption className="muted t-sm" style={{ textAlign: 'left', paddingBottom: 6 }}>
+            {t('bundle.byPlan.caption')}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" style={{ textAlign: 'left' }}>
+                {t('bundle.byPlan.plan')}
+              </th>
+              <th scope="col" style={{ textAlign: 'right' }}>
+                {t('bundle.byPlan.separately')}
+              </th>
+              <th scope="col" style={{ textAlign: 'right' }}>
+                {t('bundle.byPlan.saving')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.byPlan.map((v) => (
+              <tr key={v.plan}>
+                <th scope="row" style={{ textAlign: 'left', fontWeight: 600 }}>
+                  {tc(`enums.plan.${v.plan}`)}
+                  <div className="faint" style={{ fontSize: 11, fontWeight: 400 }}>
+                    {t('bundle.byPlan.counted', { count: v.extensions.length })}
+                  </div>
+                </th>
+                <td style={{ textAlign: 'right' }}>{t('bundle.perMonth', { amount: money(v.separatePrice) })}</td>
+                <td style={{ textAlign: 'right' }}>
+                  {v.saving > 0 ? (
+                    <Badge pill tone="good">
+                      {t('bundle.byPlan.saves', { amount: money(v.saving), pct: v.savingPct })}
+                    </Badge>
+                  ) : (
+                    <Badge pill tone="bad">
+                      {v.saving < 0 ? t('bundle.byPlan.costsMore', { amount: money(-v.saving) }) : t('bundle.byPlan.noSaving')}
+                    </Badge>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {losing.map((v) => (
+        <p key={v.plan} className="callout callout--warn" role="note" style={{ marginTop: 10 }}>
+          {v.saving < 0
+            ? t('bundle.byPlan.warnMore', { plan: tc(`enums.plan.${v.plan}`), amount: money(-v.saving) })
+            : t('bundle.byPlan.warnSame', { plan: tc(`enums.plan.${v.plan}`) })}
+        </p>
+      ))}
+    </>
   );
 }
 

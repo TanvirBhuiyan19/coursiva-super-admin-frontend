@@ -12,9 +12,12 @@ Permission: reads `billing.view`, writes `billing.manage`.
 - `included_plans` — plans that get the extension free. Defaults come from the catalogue's `free_from` plan (that plan and above);
   once staff set it, the stored list wins. **Plan entitlements and the tenant drawer read the same table**: for an extension with
   `gates_module: true` the tenant module is on for exactly these plans (unless an entitlement override says otherwise).
-- `paying_installs = min(installs, tenants whose plan is not in included_plans)`, `free_installs = installs − paying_installs`.
-- `mrr = price × paying_installs`. `attach_pct = installs ÷ tenants`.
-- Hidden extensions stay installed for existing tenants, can't be added by new ones, and are left out of the summary and bundle comparison.
+- Money follows billing exactly: `paying_installs` = tenants billed for it as an add-on (added, not included by their
+  plan, not comped, available) or covered by the all-access bundle; `free_installs = installs − paying_installs`.
+- A row's `mrr` = the locked prices of its billed add-ons (bundle revenue is counted once, in the summary's
+  `bundle_mrr`). `attach_pct = installs ÷ tenants` (installs include free-by-plan and comps).
+- Hidden extensions stay installed (and billed) for existing tenants, can't be added by new ones, and are left out of
+  the bundle comparison.
 
 ## `GET /extensions`
 
@@ -29,9 +32,15 @@ configuration ID to include it." The catalogue row shows both.
 
 ## `GET /extensions/summary`
 
-`{ data: { mrr, paying_installs, free_installs, tenants, tenants_with_any, attach_pct, avg_per_tenant, trial_conversion_pct, extensions, categories } }`
+`{ data: { mrr, bundle_mrr, bundles, paying_installs, free_installs, tenants, tenants_with_any, attach_pct, avg_per_tenant, trial_conversion_pct, extensions, catalogue_extensions, categories } }`
 
-`tenants_with_any` = tenants that pay for, are comped, or get free by plan at least one visible extension. `avg_per_tenant = mrr ÷ tenants_with_any`.
+- `mrr` = what billing charges each month for extensions: every billed add-on at its locked price (hidden extensions
+  too) + `bundle_mrr` (bundle price × `bundles` tenants on the bundle).
+- `tenants_with_any` = **paying customers**: tenants billed for an add-on or the bundle, or trialling one. Plan-included
+  and comped extensions don't count. `attach_pct = tenants_with_any ÷ tenants`; `avg_per_tenant = mrr ÷ tenants_with_any`.
+  Console labels: "Attach rate — {n} of {tenants} tenants pay for or trial at least one (plan-included don't count)",
+  "Avg per paying tenant — {extensions} of {catalogue_extensions} extensions offered now".
+- `extensions` = offered now (not hidden in the console or by platform availability); `catalogue_extensions` = all.
 
 ## `GET /extensions/export`
 
@@ -66,9 +75,24 @@ Audit (Billing), one entry per direction: `{name}: included free on {plans}` · 
 
 ### `GET /extensions/settings`
 
-`{ data: { bundle_price, separate_price, bundle_discount_pct, trial_days (0|7|14|30), rules: [{ key, label, description, enabled }] } }`
+`{ data: { bundle_price, by_plan: [BundlePlanValue], trial_days (0|7|14|30), rules: [{ key, label, description, enabled }] } }`
 
-`separate_price` is the sum of every visible extension's current price. Rule keys: `self_serve`, `prorate`, `retain_data`, `auto_include_on_upgrade`.
+`by_plan` (Launch, Growth, Scale) is the bundle's value per plan, the one server function the school dashboard also uses
+(`GET /workspace` `bundle_separate_price` / `bundle_saving` / `bundle_saving_pct` for the school's plan):
+`BundlePlanValue = { plan, bundle_price, separate_price, saving, saving_pct, extensions[] }`.
+
+- `separate_price` = monthly list prices of every **offered** extension (not hidden, not hidden by platform
+  availability; Live and Beta — the store sells both) that the plan does **not include**; `extensions[]` are their keys.
+- `saving = separate_price − bundle_price` (may be ≤ 0); `saving_pct` = whole percent of `separate_price`, 0 unless
+  `saving > 0`. Monthly basis (annual billing multiplies both by 12).
+- The console's All-access bundle tab shows a per-plan table (separately → saving) and, for every plan with
+  `saving ≤ 0`, the warning "On {plan} the bundle costs {amount} more than buying every extension; schools on {plan}
+  won't be shown it as a saving." The dashboard only shows the bundle as a deal when `saving > 0`, and prompts a switch
+  only when a school's billed add-ons (four or more) cost more than the bundle.
+- The former single `separate_price` / `bundle_discount_pct` (all 12 list prices, plan-included and unavailable ones
+  too) are removed.
+
+Rule keys: `self_serve`, `prorate`, `retain_data`, `auto_include_on_upgrade`.
 
 ### `PATCH /extensions/settings`
 
