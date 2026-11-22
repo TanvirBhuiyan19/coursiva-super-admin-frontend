@@ -169,7 +169,7 @@ describe('connections', () => {
         .getAllByRole('region')
         .map((r) => r.getAttribute('aria-label')),
     ).toEqual(['Stripe', 'Paddle', 'Lemon Squeezy', 'PayPal Payouts']);
-    expect(within(payments).getByText(/\/api\/v1\/webhooks\/lemon-squeezy/)).toBeInTheDocument();
+    expect(within(payments).getByText('https://api.example.com/api/v1/webhooks/lemon-squeezy')).toBeInTheDocument();
 
     const ls = within(payments).getByRole('region', { name: 'Lemon Squeezy' });
     expect(within(ls).getByText('Not connected')).toBeInTheDocument();

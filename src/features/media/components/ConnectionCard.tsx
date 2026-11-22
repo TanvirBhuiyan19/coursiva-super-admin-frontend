@@ -10,6 +10,7 @@ import { toast } from '@/store/ui';
 import { useConnect, useDisconnect, type ConnectionKind } from '../api';
 import { useT } from '../i18n';
 import type { Connection, ConnectionTest, CredentialsInput } from '../types';
+import { WebhookSetup } from './WebhookSetup';
 
 type SaveInput = CredentialsInput & { key: string };
 
@@ -199,6 +200,7 @@ export function ConnectionCard({
           );
         })}
       </div>
+      {c.webhooks && c.webhooks.length > 0 && <WebhookSetup webhooks={c.webhooks} name={c.name} fieldKeys={c.fields.map((fd) => fd.key)} />}
       {children}
       {rejected && <FormError>{rejected}</FormError>}
       {connect.error && !apiErr && <FormError>{errorMessage(connect.error)}</FormError>}

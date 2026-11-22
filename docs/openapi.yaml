@@ -14652,6 +14652,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CredentialField"
+        webhooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionWebhook"
+          description: Provider webhooks this connection receives, with their setup ([] when none).
       required:
         - key
         - name
@@ -14777,6 +14782,90 @@ components:
         - message
       additionalProperties: false
       description: "`POST /platform/connections/{key}/test`."
+    ConnectionWebhook:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        url:
+          type: string
+          description: The full URL to paste at the provider.
+        events:
+          type: array
+          items:
+            type: string
+          description: Exactly the event types the handler processes ([] when the provider has none).
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              value:
+                type: string
+            required:
+              - label
+              - value
+            additionalProperties: false
+          description: Other choices at the provider, e.g. Events from → Connected accounts.
+        auth:
+          $ref: "#/components/schemas/WebhookAuth"
+        auth_note:
+          type: string
+        secret_field:
+          type:
+            - string
+            - "null"
+          description: The card field that receives the signing secret (null when Coursiva registers the webhook itself).
+        secret_field_label:
+          type:
+            - string
+            - "null"
+        optional:
+          type: boolean
+        optional_note:
+          type:
+            - string
+            - "null"
+        automatic:
+          type: boolean
+          description: Coursiva creates the webhook at the provider itself.
+        status:
+          $ref: "#/components/schemas/WebhookStatus"
+        setup_url:
+          type: string
+          description: The provider's own webhook page.
+        steps:
+          type: array
+          items:
+            type: string
+        last_delivery_at:
+          type:
+            - string
+            - "null"
+          description: "The newest verified delivery (console: within 7 days), else null."
+      required:
+        - id
+        - label
+        - url
+        - events
+        - notes
+        - auth
+        - auth_note
+        - secret_field
+        - secret_field_label
+        - optional
+        - optional_note
+        - automatic
+        - status
+        - setup_url
+        - steps
+        - last_delivery_at
+      additionalProperties: false
+      description: One provider webhook and everything needed to create it at the provider. Never carries a secret value.
     CreatedApiKey:
       type: object
       properties:
@@ -18334,6 +18423,11 @@ components:
           items:
             $ref: "#/components/schemas/ConnectionCapability"
           description: Capabilities that need this connection, each with its "Available to schools" switch (see Feature availability).
+        webhooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionWebhook"
+          description: Provider webhooks this connection receives, with their setup ([] when none).
       required:
         - key
         - name
@@ -21920,6 +22014,16 @@ components:
       enum:
         - email
         - email_ip
+    WebhookAuth:
+      type: string
+      enum:
+        - signature
+        - basic_auth
+        - url_token
+        - sns
+        - public_key
+        - provider_verified
+      description: How a webhook delivery is authenticated.
     WebhookDelivery:
       type: object
       properties:
@@ -21988,3 +22092,11 @@ components:
         - endpoints
         - failed_deliveries
       additionalProperties: false
+    WebhookStatus:
+      type: string
+      enum:
+        - set
+        - set_env
+        - missing
+        - optional
+      description: "set: the secret is stored (automatic: registered) · set_env: the server environment provides it · missing: every delivery is refused (automatic: not registered yet) · optional: missing, but the feature works without it."

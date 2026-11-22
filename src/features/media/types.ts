@@ -73,6 +73,44 @@ export interface Connection {
   connected: boolean;
   verifiedAt: string | null;
   fields: CredentialField[];
+  /** Provider webhooks this connection receives, with their setup ([] when none). */
+  webhooks?: ConnectionWebhook[];
+}
+
+/** How a webhook delivery is authenticated. */
+export type WebhookAuth = 'signature' | 'basic_auth' | 'url_token' | 'sns' | 'public_key' | 'provider_verified';
+
+/**
+ * set: the secret is stored (automatic: registered) · set_env: the server environment provides it · missing: every
+ * delivery is refused (automatic: not registered yet) · optional: missing, but the feature works without it.
+ */
+export type WebhookStatus = 'set' | 'set_env' | 'missing' | 'optional';
+
+/** One provider webhook and everything needed to create it at the provider. Never carries a secret value. */
+export interface ConnectionWebhook {
+  id: string;
+  label: string;
+  /** The full URL to paste at the provider. */
+  url: string;
+  /** Exactly the event types the handler processes ([] when the provider has none). */
+  events: string[];
+  /** Other choices at the provider, e.g. Events from → Connected accounts. */
+  notes: { label: string; value: string }[];
+  auth: WebhookAuth;
+  authNote: string;
+  /** The card field that receives the signing secret (null when Coursiva registers the webhook itself). */
+  secretField: string | null;
+  secretFieldLabel: string | null;
+  optional: boolean;
+  optionalNote: string | null;
+  /** Coursiva creates the webhook at the provider itself. */
+  automatic: boolean;
+  status: WebhookStatus;
+  /** The provider's own webhook page. */
+  setupUrl: string;
+  steps: string[];
+  /** The newest verified delivery (console: within 7 days), else null. */
+  lastDeliveryAt: string | null;
 }
 
 /** Result of re-verifying stored credentials. */

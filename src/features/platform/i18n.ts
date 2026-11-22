@@ -98,7 +98,7 @@ export const { t, useT } = defineMessages('platform', {
     mediaLink: 'Video & storage.',
     payments: 'Payments',
     paymentsSub:
-      'School subscriptions. Stripe charges cards directly; Paddle and Lemon Squeezy bill as merchant of record (they collect, handle tax and issue the invoice). Choose which one new checkouts use in Settings → Billing & dunning. Register these webhook endpoints: /api/v1/webhooks/stripe · /api/v1/webhooks/paddle (subscription.*, transaction.completed, transaction.payment_failed) · /api/v1/webhooks/lemon-squeezy (subscription and subscription payment events).',
+      'School subscriptions. Stripe charges cards directly; Paddle and Lemon Squeezy bill as merchant of record (they collect, handle tax and issue the invoice). Choose which one new checkouts use in Settings → Billing & dunning. Each card shows the webhook to create at the provider: its URL, events and where its signing secret goes.',
     cdn: 'Custom domains',
     cdnSub:
       'Cloudflare for SaaS issues SSL for school domains, purges their cached pages after a publish, applies the www and HTTPS redirects and reports delivery figures. The zone token needs “SSL and Certificates: Edit”, “Cache Purge: Purge”, “Single Redirect: Edit” and “Analytics: Read”. The check below only proves the SSL permission — a missing extra one shows up later as refused purges, redirects or empty figures. Cloudflare Registrar sells domains to schools: its account token needs “Registrar: Edit” plus “DNS: Edit” and “Zone: Read” on the account’s zones; without it schools can’t buy domains (prices and tasks: Domains).',

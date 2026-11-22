@@ -4,6 +4,7 @@
 // - blank or omitted fields keep their stored value; after merging every required field must be set;
 // - credentials are verified with the provider before they are saved (the mock refuses values containing "invalid").
 import { invalid } from './http';
+import { webhookViews } from './webhooks';
 
 export interface CredentialFieldDef {
   key: string;
@@ -50,6 +51,7 @@ export function toConnection(def: CredentialDef, stored: StoredCredentials | und
     role: def.role,
     connected: !!stored,
     verifiedAt: stored?.verifiedAt ?? null,
+    webhooks: webhookViews(def.key, def.fields, stored?.values),
     fields: def.fields.map((fd) => {
       const v = stored?.values[fd.key];
       return {
