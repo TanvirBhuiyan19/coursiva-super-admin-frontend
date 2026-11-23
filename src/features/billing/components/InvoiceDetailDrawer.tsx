@@ -4,7 +4,7 @@ import { errorMessage } from '@/lib/api/errors';
 import { formatDate, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { toast } from '@/store/ui';
-import { downloadCreditNotePdf, useInvoice } from '../api';
+import { downloadCreditNotePdf, downloadInvoicePdf, useInvoice } from '../api';
 import { formatMinor, isCreditable, methodLabel } from '../creditAmount';
 import { useT } from '../creditI18n';
 import { useT as useBillingT } from '../i18n';
@@ -94,6 +94,13 @@ function Body({
     [t('drawer.left'), formatMinor(inv.creditableMinor)],
   ];
 
+  const downloadInvoice = () => {
+    setDownloading(inv.id);
+    downloadInvoicePdf(inv.id, inv.number)
+      .catch((err: unknown) => toast(t('toasts.downloadFailed', { message: errorMessage(err) }), 'error'))
+      .finally(() => setDownloading(null));
+  };
+
   const download = (n: CreditNote) => {
     setDownloading(n.id);
     downloadCreditNotePdf(inv.id, n.id, n.number)
@@ -117,6 +124,16 @@ function Body({
       <div className="hstack wrap" style={{ gap: 6, marginTop: 10 }}>
         <Badge tone={INVOICE_STATUS_TONE[inv.status]}>{tb(`invoiceStatus.${inv.status}`)}</Badge>
         {inv.provider && <ProviderTag provider={inv.provider} />}
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          style={{ marginLeft: 'auto' }}
+          onClick={downloadInvoice}
+          disabled={downloading === inv.id}
+          aria-label={t('drawer.pdfFor', { number: inv.number })}
+        >
+          {downloading === inv.id ? t('drawer.downloading') : t('drawer.invoicePdf')}
+        </button>
       </div>
 
       {canManage &&

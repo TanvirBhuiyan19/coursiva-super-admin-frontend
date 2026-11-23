@@ -40,6 +40,7 @@ export const { t, useT } = defineMessages('billingCredit', {
     issuedBy: 'by {name}',
     pdf: 'PDF',
     pdfFor: 'Download {number} PDF',
+    invoicePdf: 'Download PDF',
     downloading: 'Downloading…',
     issue: 'Issue credit or refund',
     nothingLeft: 'Nothing is left to credit on this invoice.',

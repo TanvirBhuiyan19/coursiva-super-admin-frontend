@@ -176,6 +176,9 @@ describe('invoice detail drawer', () => {
     expect(within(drawer).getByText('Launch plan — monthly')).toBeInTheDocument();
     await user.click(within(drawer).getByRole('button', { name: 'Download CN-1001 PDF' }));
     expect(download).toHaveBeenCalledWith('/billing/invoices/in_20260728/credit-notes/icn_seed1/pdf', undefined, 'CN-1001.pdf');
+    // The invoice itself (GET /billing/invoices/{id}/pdf; the console route that used to be missing).
+    await user.click(within(drawer).getByRole('button', { name: 'Download CV-20260728 PDF' }));
+    expect(download).toHaveBeenCalledWith('/billing/invoices/in_20260728/pdf', undefined, 'CV-20260728.pdf');
     download.mockRestore();
 
     await user.click(within(drawer).getByRole('button', { name: 'Issue credit or refund' }));

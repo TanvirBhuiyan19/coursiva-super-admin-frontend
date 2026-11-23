@@ -91,6 +91,10 @@ export function useCreditInvoice() {
   });
 }
 
+/** Saves an invoice's PDF (`INV-1002.pdf`). */
+export const downloadInvoicePdf = (invoiceId: string, number: string) =>
+  api.download(`/billing/invoices/${invoiceId}/pdf`, undefined, `${number}.pdf`);
+
 /** Saves an issued credit note's PDF (`CN-1001.pdf`). */
 export const downloadCreditNotePdf = (invoiceId: string, noteId: string, number: string | null) =>
   api.download(`/billing/invoices/${invoiceId}/credit-notes/${noteId}/pdf`, undefined, `${number ?? 'credit-note'}.pdf`);

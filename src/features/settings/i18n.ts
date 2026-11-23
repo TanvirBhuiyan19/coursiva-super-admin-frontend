@@ -95,11 +95,24 @@ export const { t, useT } = defineMessages('settings', {
     },
     defaultDataRegion: { label: 'Default data region', help: 'Where a new workspace is provisioned unless an operator picks otherwise.' },
     footerText: { label: 'Platform footer', help: 'Footer line of platform emails, up to 300 characters.' },
+    documentAccentColor: {
+      label: 'Document colour',
+      help: 'Accent of the invoices and credit notes schools receive (the header bar, table heading and totals rule). The logo is the Logo brand asset above. Text on it is darkened automatically to stay readable.',
+    },
     legalCompanyName: { label: 'Registered company name', help: 'The entity customers contract with.' },
     legalAddress: {
       label: 'Registered address',
       help: 'Required on invoices in most jurisdictions, and by most email providers for bulk sending.',
     },
+    legalTaxId: {
+      label: 'Tax ID',
+      help: 'Your VAT, GST or tax registration number, printed on every invoice and credit note. Leave blank if you have none.',
+    },
+    legalTaxIdLabel: {
+      label: 'Tax ID label',
+      help: 'What the number is called on documents, like VAT, GST or EIN. Blank prints “Tax ID”.',
+    },
+    legalWebsite: { label: 'Website', help: 'Printed with the legal details on invoices and credit notes.' },
     termsUrl: { label: 'Terms of service URL', help: 'Linked from platform emails and sign-up. Leave blank to hide the link.' },
     privacyUrl: { label: 'Privacy policy URL', help: 'Linked alongside the terms.' },
     socialLinks: { label: 'Social profiles', help: 'One https:// URL per line, up to 10, shown in platform email footers in this order.' },
@@ -132,6 +145,18 @@ export const { t, useT } = defineMessages('settings', {
     },
     dunningRetries: { label: 'Payment retries before suspension', help: 'How many times a failed payment is retried.' },
     autoSuspend: { label: 'Auto-suspend after failed dunning', help: 'Suspend tenant access once every payment retry has failed.' },
+    invoicePaperSize: {
+      label: 'Paper size',
+      help: 'Automatic uses US Letter for schools billed in North America and A4 everywhere else.',
+    },
+    invoiceFooterNote: {
+      label: 'Document footer note',
+      help: 'A line under the legal details on every invoice and credit note, up to 300 characters.',
+    },
+    invoicePaymentTerms: {
+      label: 'Payment terms',
+      help: 'Printed on invoices, up to 500 characters — for example “Payment is due on receipt.”',
+    },
     weeklyDigest: { label: 'Weekly platform digest', help: 'MRR, sign-ups and churn summary every Monday.' },
     billingAlerts: { label: 'Billing alerts', help: 'Failed charges, disputes and dunning outcomes.' },
     incidentAlerts: { label: 'Incident alerts', help: 'Status page incidents and degraded-performance events.' },
@@ -161,6 +186,7 @@ export const { t, useT } = defineMessages('settings', {
     remove: 'Remove',
     noExempt: 'No tenants exempt',
     provider: { stripe: 'Stripe', paddle: 'Paddle', lemon_squeezy: 'Lemon Squeezy' },
+    paper: { auto: 'Automatic', a4: 'A4', letter: 'Letter' },
     providersNotConnected: {
       one: '{names} isn’t connected yet — connect it in',
       other: '{names} aren’t connected yet — connect them in',
@@ -240,6 +266,17 @@ export const { t, useT } = defineMessages('settings', {
     impersonationRange: 'Enter a limit between 15 and 240 minutes.',
     maintenanceMessage: 'Tell tenants what’s happening before turning maintenance on.',
     choose: 'Choose an option.',
+    taxId: 'Use 2–40 letters, numbers, spaces and . - / characters.',
+  },
+  documents: {
+    title: 'Billing documents',
+    intro:
+      'Invoices and credit notes carry your logo, document colour, legal details, footer note and payment terms. Each document keeps the details it was issued with, so changes here only affect new ones.',
+    savedOnly: 'Previews use the saved settings — save first to see your changes.',
+    invoice: 'Preview invoice PDF',
+    creditNote: 'Preview credit note PDF',
+    loading: 'Preparing…',
+    failed: 'Couldn’t prepare the preview: {message}',
   },
   numberingValidation: {
     invoicePrefix: 'Use 1–8 capital letters, digits or dashes.',

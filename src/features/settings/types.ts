@@ -26,6 +26,9 @@ export type DataRegion = (typeof DATA_REGIONS)[number];
 
 /** Who bills schools' subscriptions for new checkouts. Paddle and Lemon Squeezy are merchants of record. */
 export const BILLING_PROVIDERS = ['stripe', 'paddle', 'lemon_squeezy'] as const;
+/** Paper size of invoice and credit note PDFs: `auto` = Letter for schools in North America, else A4. */
+export const PAPER_SIZES = ['auto', 'a4', 'letter'] as const;
+export type PaperSize = (typeof PAPER_SIZES)[number];
 export type BillingProvider = (typeof BILLING_PROVIDERS)[number];
 
 export const BRAND_ASSET_SLOTS = ['logo', 'logo_dark', 'favicon', 'og_image'] as const;
@@ -66,11 +69,19 @@ export interface PlatformSettings {
   defaultDataRegion: DataRegion;
   /** Footer line of platform emails and pages, ≤ 300 characters. */
   footerText: string;
+  /** Accent colour of the platform's invoice and credit note PDFs (#RRGGBB); the logo is the Logo brand asset. */
+  documentAccentColor: string;
   brandAssets: BrandAsset[];
 
   // Legal
   legalCompanyName: string;
   legalAddress: string;
+  /** VAT / GST / tax registration number printed on invoices and credit notes ('' = none). */
+  legalTaxId: string;
+  /** What the tax ID is called on documents (VAT, GST, EIN; '' = “Tax ID”), ≤ 20. */
+  legalTaxIdLabel: string;
+  /** https website printed on invoices ('' = none). */
+  legalWebsite: string;
   termsUrl: string;
   privacyUrl: string;
   /** https profile URLs shown in platform email footers, ≤ 10. */
@@ -109,6 +120,10 @@ export interface PlatformSettings {
   /** Failed-payment retries before a tenant is suspended, 1–5. */
   dunningRetries: number;
   autoSuspend: boolean;
+  /** Billing documents (section `billing`): paper size, footer note (≤ 300) and payment terms (≤ 500). */
+  invoicePaperSize: PaperSize;
+  invoiceFooterNote: string;
+  invoicePaymentTerms: string;
   requireStaffTwoFactor: boolean;
   enforceSso: boolean;
   /** Staff inactivity timeout: 4, 8, 12 or 24 hours. */

@@ -1,5 +1,6 @@
 // Mock implementation of /settings (Laravel: a settings table / spatie-settings + a FormRequest per section).
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
+import { simplePdf } from '@/features/billing/creditNotes/mock';
 import { connectionStore } from '@/features/platform/mock';
 import { platformSettings, tenants, type StaffRow } from '@/mocks/collections';
 import { collection, singleton } from '@/mocks/db';
@@ -23,6 +24,7 @@ import {
   BILLING_PROVIDERS,
   BRAND_ASSET_SLOTS,
   DATA_REGIONS,
+  PAPER_SIZES,
   IDLE_LOCK_MINUTES,
   SESSION_HOURS,
   SETTINGS_SECTIONS,
@@ -65,8 +67,12 @@ export const FIELD_LABELS: Record<SettingKey, string> = {
   defaultBrandColor: 'default brand colour',
   defaultDataRegion: 'default data region',
   footerText: 'platform footer',
+  documentAccentColor: 'document colour',
   legalCompanyName: 'company name',
   legalAddress: 'registered address',
+  legalTaxId: 'tax ID',
+  legalTaxIdLabel: 'tax ID label',
+  legalWebsite: 'website',
   termsUrl: 'terms URL',
   privacyUrl: 'privacy URL',
   socialLinks: 'social profiles',
@@ -77,6 +83,9 @@ export const FIELD_LABELS: Record<SettingKey, string> = {
   billingProvider: 'billing provider',
   dunningRetries: 'payment retries',
   autoSuspend: 'auto-suspend',
+  invoicePaperSize: 'paper size',
+  invoiceFooterNote: 'document footer note',
+  invoicePaymentTerms: 'payment terms',
   requireStaffTwoFactor: 'staff two-factor requirement',
   enforceSso: 'SSO enforcement',
   sessionHours: 'session timeout',
@@ -113,8 +122,12 @@ const META: MetaRow[] = [
   ['defaultBrandColor', 'branding', '#4F46E5', 'Brand colour new workspaces start with'],
   ['defaultDataRegion', 'branding', 'US', 'Region of new workspaces when none is chosen'],
   ['footerText', 'branding', '', 'Footer of platform emails'],
+  ['documentAccentColor', 'branding', '#4F46E5', 'Accent colour of invoice and credit note PDFs'],
   ['legalCompanyName', 'legal', '', 'Footer of platform emails and invoice PDFs'],
   ['legalAddress', 'legal', '', 'Footer of platform emails and invoice PDFs'],
+  ['legalTaxId', 'legal', '', 'Issuer details of invoice and credit note PDFs'],
+  ['legalTaxIdLabel', 'legal', '', 'Issuer details of invoice and credit note PDFs'],
+  ['legalWebsite', 'legal', '', 'Issuer details of invoice and credit note PDFs'],
   ['termsUrl', 'legal', '', 'Links in platform emails and marketing sign-up'],
   ['privacyUrl', 'legal', '', 'Links in platform emails and marketing sign-up'],
   ['socialLinks', 'legal', [], 'Footer of platform emails and invoice PDFs'],
@@ -138,6 +151,9 @@ const META: MetaRow[] = [
   ],
   ['dunningRetries', 'billing', 3, 'Failed-payment retries and suspension (billing run)'],
   ['autoSuspend', 'billing', true, 'Failed-payment retries and suspension (billing run)'],
+  ['invoicePaperSize', 'billing', 'auto', 'Invoice and credit note PDFs (automatic: Letter for schools in North America, else A4)'],
+  ['invoiceFooterNote', 'billing', '', 'Footer of invoice and credit note PDFs'],
+  ['invoicePaymentTerms', 'billing', '', 'Payment terms on invoice PDFs'],
   ['weeklyDigest', 'notifications', true, 'Staff notification emails'],
   ['billingAlerts', 'notifications', true, 'Staff notification emails'],
   ['incidentAlerts', 'notifications', true, 'Staff notification emails'],
@@ -180,6 +196,8 @@ function current(): PlatformSettings {
 
 const isInt = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 const isStr = (v: unknown, max: number, min = 0): v is string => typeof v === 'string' && v.length >= min && v.length <= max;
+/** A tax registration number as written (the backend's tax_id rule). */
+const TAX_ID = /^[A-Za-z0-9][A-Za-z0-9 .\-/]{1,39}$/;
 const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const BOOLEAN_FIELDS = [
   'publicSignup',
@@ -217,7 +235,7 @@ function ipMatches(ip: string, entry: string) {
 /** Validates a PATCH /settings body like a Laravel FormRequest (`sometimes` rules). Runs on normalised values. */
 function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings): Record<string, string> {
   const e: Record<string, string> = {};
-  const url = (key: 'helpCentreUrl' | 'termsUrl' | 'privacyUrl', message: string) => {
+  const url = (key: 'helpCentreUrl' | 'termsUrl' | 'privacyUrl' | 'legalWebsite', message: string) => {
     const v: unknown = body[key];
     if (v !== undefined && (typeof v !== 'string' || (v !== '' && !isHttpsUrl(v)))) e[key] = message;
   };
@@ -262,10 +280,17 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
   if (body.defaultDataRegion !== undefined && !(DATA_REGIONS as readonly string[]).includes(body.defaultDataRegion))
     e.defaultDataRegion = 'Choose US, EU or APAC.';
   if (body.footerText !== undefined && !isStr(body.footerText, 300)) e.footerText = 'Keep the footer under 300 characters.';
+  if (body.documentAccentColor !== undefined && (typeof body.documentAccentColor !== 'string' || !isHexColor(body.documentAccentColor)))
+    e.documentAccentColor = 'Use a hex colour like #4F46E5.';
   // Legal
   if (body.legalCompanyName !== undefined && !isStr(body.legalCompanyName, 160))
     e.legalCompanyName = 'Keep the company name under 160 characters.';
   if (body.legalAddress !== undefined && !isStr(body.legalAddress, 300)) e.legalAddress = 'Keep the address under 300 characters.';
+  if (body.legalTaxId !== undefined && (typeof body.legalTaxId !== 'string' || !(body.legalTaxId === '' || TAX_ID.test(body.legalTaxId))))
+    e.legalTaxId = 'Enter the tax ID as registered (letters, numbers, spaces, . - /; up to 40), or leave it empty.';
+  if (body.legalTaxIdLabel !== undefined && !isStr(body.legalTaxIdLabel, 20))
+    e.legalTaxIdLabel = 'Keep the tax ID label under 20 characters (e.g. VAT, GST, EIN).';
+  url('legalWebsite', 'Enter an https:// URL, or leave it empty.');
   url('termsUrl', 'Enter an https:// URL, or leave it empty.');
   url('privacyUrl', 'Enter an https:// URL, or leave it empty.');
   // Email
@@ -293,6 +318,12 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
   if (body.billingProvider !== undefined && !(BILLING_PROVIDERS as readonly string[]).includes(body.billingProvider))
     e.billingProvider = 'Choose Stripe, Paddle or Lemon Squeezy.';
   if (body.dunningRetries !== undefined && !isInt(body.dunningRetries, 1, 5)) e.dunningRetries = 'Payment retries must be between 1 and 5.';
+  if (body.invoicePaperSize !== undefined && !(PAPER_SIZES as readonly string[]).includes(body.invoicePaperSize))
+    e.invoicePaperSize = 'Choose automatic, A4 or Letter.';
+  if (body.invoiceFooterNote !== undefined && !isStr(body.invoiceFooterNote, 300))
+    e.invoiceFooterNote = 'Keep the footer note under 300 characters.';
+  if (body.invoicePaymentTerms !== undefined && !isStr(body.invoicePaymentTerms, 500))
+    e.invoicePaymentTerms = 'Keep the payment terms under 500 characters.';
   // Maintenance
   if (body.maintenanceMessage !== undefined && !isStr(body.maintenanceMessage, 300))
     e.maintenanceMessage = 'Keep the message under 300 characters.';
@@ -433,6 +464,24 @@ export const handlers = [
     handle(() => {
       authorize('platform.view');
       return ok(current());
+    }),
+  ),
+
+  // A sample invoice / credit note with the saved settings (the real backend draws the full branded document).
+  http.get(
+    route('/settings/documents/preview'),
+    handle(({ request }) => {
+      authorize('platform.view');
+      const kind = new URL(request.url).searchParams.get('kind') ?? 'invoice';
+      if (kind !== 'invoice' && kind !== 'credit_note') throw invalid({ kind: 'The selected kind is invalid.' });
+      const s = current();
+      const name = kind === 'invoice' ? 'invoice-preview.pdf' : 'credit-note-preview.pdf';
+      return new HttpResponse(
+        simplePdf(`${kind === 'invoice' ? 'Invoice' : 'Credit note'} preview - ${s.legalCompanyName || s.platformName}`),
+        {
+          headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` },
+        },
+      );
     }),
   ),
 

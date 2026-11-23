@@ -219,3 +219,10 @@ export function useAddTaxRegistration() {
     },
   });
 }
+
+// ---------- Billing documents ----------
+export type DocumentPreviewKind = 'invoice' | 'credit_note';
+
+/** Saves a sample invoice or credit note PDF drawn with the saved brand, legal and document settings. */
+export const downloadDocumentPreview = (kind: DocumentPreviewKind) =>
+  api.download('/settings/documents/preview', { kind }, kind === 'invoice' ? 'invoice-preview.pdf' : 'credit-note-preview.pdf');

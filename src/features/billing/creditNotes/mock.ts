@@ -170,7 +170,17 @@ function nextNumber() {
 
 /** A minimal one-page PDF naming the credit note (a real backend renders the full document). */
 function creditNotePdf(n: CreditNoteRow, v: InvoiceRow) {
-  const text = `${n.number ?? ''} - credit note for ${v.number} - ${usd(n.amountMinor)}`.replace(/[()\\]/g, '');
+  return simplePdf(`${n.number ?? ''} - credit note for ${v.number} - ${usd(n.amountMinor)}`);
+}
+
+/** A minimal one-page PDF naming the invoice (`GET /billing/invoices/{id}/pdf`). */
+function invoicePdf(v: InvoiceRow) {
+  return simplePdf(`Invoice ${v.number} - ${tenantName(v.tenantId)}`);
+}
+
+/** A one-page PDF with one line of text (the mocks' stand-in for a rendered document). */
+export function simplePdf(raw: string) {
+  const text = raw.replace(/[()\\]/g, '');
   const stream = `BT /F1 14 Tf 72 720 Td (${text}) Tj ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -301,6 +311,17 @@ export const handlers = [
         v.tenantId,
       );
       return ok(data, 201);
+    }),
+  ),
+
+  http.get<{ id: string }>(
+    route('/billing/invoices/:id/pdf'),
+    handle(({ params }) => {
+      authorize('billing.view');
+      const v = findInvoice(params.id);
+      return new HttpResponse(invoicePdf(v), {
+        headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${v.number}.pdf"` },
+      });
     }),
   ),
 

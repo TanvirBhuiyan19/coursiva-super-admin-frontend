@@ -6,6 +6,7 @@ import { useSection } from '@/lib/useSection';
 import { usePlatformSettings, useSettingsMeta } from '../api';
 import { AppearanceCard } from '../components/AppearanceCard';
 import { BrandAssetsCard } from '../components/BrandAssetsCard';
+import { DocumentPreviewCard } from '../components/DocumentPreviewCard';
 import { IntegrationsCard } from '../components/IntegrationsCard';
 import { changedFromDefault, SCREEN_SECTIONS, SECTION_ICONS, type ScreenSection } from '../components/sectionConfig';
 import { SettingsSectionForm } from '../components/SettingsSectionForm';
@@ -76,6 +77,7 @@ export default function SettingsPage() {
                   manage={manage}
                   onDirtyChange={setDirty}
                 />
+                {(active === 'branding' || active === 'legal' || active === 'billing') && <DocumentPreviewCard />}
               </>
             )}
           </QueryState>

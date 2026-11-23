@@ -1,4 +1,4 @@
-import { arrayOf, defineSpec, noContent, ref, resource } from '@/openapi/dsl';
+import { arrayOf, defineSpec, file, noContent, ref, resource } from '@/openapi/dsl';
 
 const slot = { slot: { type: 'string', enum: ['logo', 'logo_dark', 'favicon', 'og_image'], description: 'Brand asset slot.' } } as const;
 
@@ -85,6 +85,18 @@ export const spec = defineSpec({
       errors: [429],
       audit: { text: 'Sent a test platform email to {address}', category: 'Security' },
       example: {},
+    },
+    {
+      method: 'GET',
+      path: '/settings/documents/preview',
+      summary: 'Preview the billing documents',
+      description:
+        'A sample invoice or credit note PDF (`kind` `invoice` · `credit_note`, default `invoice`) drawn with the saved brand (Logo asset, `document_accent_color`), legal details (`legal_company_name`, `legal_address`, `legal_tax_id`, `legal_website`) and document settings (`invoice_paper_size`, `invoice_footer_note`, `invoice_payment_terms`). Nothing is stored. Issued documents keep the details they were issued with. 422 for another kind; 30 a minute.',
+      auth: 'platform.view',
+      query: { kind: { type: 'string', enum: ['invoice', 'credit_note'], description: 'Which sample.' } },
+      response: file('application/pdf', 'invoice-preview.pdf'),
+      errors: [422, 429],
+      example: { query: { kind: 'credit_note' } },
     },
     {
       method: 'GET',

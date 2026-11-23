@@ -8,6 +8,7 @@ import { t as translate } from '../i18n';
 import {
   BILLING_PROVIDERS,
   DATA_REGIONS,
+  PAPER_SIZES,
   IDLE_LOCK_MINUTES,
   SESSION_HOURS,
   type PlatformSettings,
@@ -116,10 +117,14 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'defaultBrandColor', kind: 'color' },
     { key: 'defaultDataRegion', kind: 'seg', options: () => DATA_REGIONS.map((r) => [r, r] as const) },
     { key: 'footerText', kind: 'textarea' },
+    { key: 'documentAccentColor', kind: 'color' },
   ],
   legal: [
     { key: 'legalCompanyName', kind: 'text' },
     { key: 'legalAddress', kind: 'textarea' },
+    { key: 'legalTaxId', kind: 'text', placeholder: 'GB123456789' },
+    { key: 'legalTaxIdLabel', kind: 'text', placeholder: 'VAT' },
+    { key: 'legalWebsite', kind: 'url', placeholder: 'https://' },
     { key: 'termsUrl', kind: 'url', placeholder: 'https://' },
     { key: 'privacyUrl', kind: 'url', placeholder: 'https://' },
     { key: 'socialLinks', kind: 'lines' },
@@ -160,6 +165,13 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
       options: () => [1, 2, 3, 4, 5].map((n) => [n, translate('options.retries', { count: n })] as const),
     },
     { key: 'autoSuspend', kind: 'toggle' },
+    {
+      key: 'invoicePaperSize',
+      kind: 'seg',
+      options: () => PAPER_SIZES.map((p) => [p, translate(`options.paper.${p}`)] as const),
+    },
+    { key: 'invoiceFooterNote', kind: 'textarea' },
+    { key: 'invoicePaymentTerms', kind: 'textarea' },
   ],
   notifications: [
     { key: 'weeklyDigest', kind: 'toggle' },
@@ -226,8 +238,15 @@ const schema = z.object({
   defaultBrandColor: z.string().trim().refine(isHexColor, msg('validation.color')),
   defaultDataRegion: z.enum(DATA_REGIONS),
   footerText: maxLen(300),
+  documentAccentColor: z.string().trim().refine(isHexColor, msg('validation.color')),
   legalCompanyName: maxLen(160),
   legalAddress: maxLen(300),
+  legalTaxId: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[A-Za-z0-9][A-Za-z0-9 .\-/]{1,39}$/.test(v), msg('validation.taxId')),
+  legalTaxIdLabel: maxLen(20),
+  legalWebsite: httpsOrBlank,
   termsUrl: httpsOrBlank,
   privacyUrl: httpsOrBlank,
   socialLinks: lines(10, isHttpsUrl, 'validation.socialLink'),
@@ -242,6 +261,9 @@ const schema = z.object({
   billingProvider: z.enum(BILLING_PROVIDERS, msg('validation.choose')),
   dunningRetries: int(1, 5, 'validation.choose'),
   autoSuspend: z.boolean(),
+  invoicePaperSize: z.enum(PAPER_SIZES, msg('validation.choose')),
+  invoiceFooterNote: maxLen(300),
+  invoicePaymentTerms: maxLen(500),
   requireStaffTwoFactor: z.boolean(),
   enforceSso: z.boolean(),
   sessionHours: oneOf(SESSION_HOURS),

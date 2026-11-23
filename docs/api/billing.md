@@ -123,9 +123,21 @@ Nothing was changed.`), `errors.lines`.
 
 Audit (`Billing`): `Credited ${amount} on {number} to {tenant}’s account` / `Refunded ${amount} of {number} to {tenant}’s card`.
 
+#### `GET /billing/invoices/{id}/pdf` (`billing.view`)
+
+`application/pdf`, saved as `INV-1002.pdf`: any school's invoice. 404 for an unknown invoice. The document is drawn
+from what the invoice was issued with — the platform's legal details and brand (Settings → Branding, Legal, Billing) and
+the school's billing profile at issue — so a later settings change never rewrites it (invoices issued before that
+snapshot existed use the current settings). Header (logo or name, title, number, status badge), From / Bill to with
+addresses and tax IDs, the period, paid date, card and currency, the lines, subtotal / discount / tax (rate and country)
+/ total, account credit used, payment terms, and a footer with the legal entity, address, tax ID, support email and
+"Page n of m". Amounts are never printed as `$-39`.
+
 #### `GET /billing/invoices/{id}/credit-notes/{note}/pdf` (`billing.view`)
 
-`application/pdf`, saved as `CN-1001.pdf`. 404 unless the note is issued and belongs to the invoice.
+`application/pdf`, saved as `CN-1001.pdf`. 404 unless the note is issued and belongs to the invoice. Same layout as the
+invoice: the credited lines with their tax portion, **Total credited** (positive), and where the money went —
+"Added to your account credit — balance after this note: $X" or "Refunded to Visa ••4242".
 
 **Console:** the Revenue screen's invoice rows have **Details** (a drawer with the lines, the credit notes — number,
 amount, method, date, status, PDF — and what's left to credit) and, for `billing.manage` staff on a `Paid` /

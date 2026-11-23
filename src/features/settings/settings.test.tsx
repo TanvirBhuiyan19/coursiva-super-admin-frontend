@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api/client';
 import { audit, platformSettings, rolePermissions } from '@/mocks/collections';
 import { useUi } from '@/store/ui';
@@ -315,6 +315,65 @@ describe('console settings — saving', () => {
     await user.click(within(f).getByRole('button', { name: 'Send a test email' }));
     expect(await screen.findByText('Test email sent to sam@coursiva.io')).toBeInTheDocument();
     expect(audit.all().some((a) => a.action === 'Sent a test platform email to sam@coursiva.io')).toBe(true);
+  });
+});
+
+describe('console settings — billing documents', () => {
+  it('saves the issuer details documents print, validating the tax ID', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=legal');
+    const f = await form('Legal');
+    const taxId = within(f).getByLabelText('Tax ID');
+    await user.type(taxId, '<VAT>');
+    await user.click(within(f).getByRole('button', { name: 'Save legal' }));
+    expect(await within(f).findByText('Use 2–40 letters, numbers, spaces and . - / characters.')).toBeInTheDocument();
+    await user.clear(taxId);
+    await user.type(taxId, 'GB 123 456 789');
+    await user.type(within(f).getByLabelText('Tax ID label'), 'VAT');
+    await user.type(within(f).getByLabelText('Website'), 'https://coursiva.io');
+    await user.click(within(f).getByRole('button', { name: 'Save legal' }));
+    await waitFor(() =>
+      expect(platformSettings.get()).toMatchObject({
+        legalTaxId: 'GB 123 456 789',
+        legalTaxIdLabel: 'VAT',
+        legalWebsite: 'https://coursiva.io',
+      }),
+    );
+    // The API refuses what the form would have caught.
+    const err = await api.patch('/settings', { legal_tax_id: '<script>' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 422 });
+  });
+
+  it('sets the paper size, footer note and payment terms, and previews both documents', async () => {
+    signInAs('Owner');
+    const download = vi.spyOn(api, 'download').mockResolvedValue('invoice-preview.pdf');
+    const { user } = renderApp('/settings?section=billing');
+    const f = await form('Billing & dunning');
+    await user.click(within(f).getByRole('radio', { name: 'Letter' }));
+    await user.type(within(f).getByLabelText('Payment terms'), 'Payment is due on receipt.');
+    await user.type(within(f).getByLabelText('Document footer note'), 'Thank you.');
+    await user.click(within(f).getByRole('button', { name: 'Save billing & dunning' }));
+    await waitFor(() =>
+      expect(platformSettings.get()).toMatchObject({
+        invoicePaperSize: 'letter',
+        invoicePaymentTerms: 'Payment is due on receipt.',
+        invoiceFooterNote: 'Thank you.',
+      }),
+    );
+    const card = await screen.findByRole('region', { name: 'Billing documents' });
+    await user.click(within(card).getByRole('button', { name: 'Preview invoice PDF' }));
+    expect(download).toHaveBeenCalledWith('/settings/documents/preview', { kind: 'invoice' }, 'invoice-preview.pdf');
+    await user.click(within(card).getByRole('button', { name: 'Preview credit note PDF' }));
+    expect(download).toHaveBeenCalledWith('/settings/documents/preview', { kind: 'credit_note' }, 'credit-note-preview.pdf');
+    download.mockRestore();
+  });
+
+  it('offers the preview under Branding with the document colour', async () => {
+    signInAs('Owner');
+    renderApp('/settings?section=branding');
+    const f = await form('Branding');
+    expect(within(f).getByLabelText('Document colour')).toHaveValue('#4F46E5');
+    expect(await screen.findByRole('button', { name: 'Preview credit note PDF' })).toBeEnabled();
   });
 });
 

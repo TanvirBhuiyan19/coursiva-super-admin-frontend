@@ -43,6 +43,18 @@ export const creditNoteEndpoints: EndpointDef[] = [
   },
   {
     method: 'GET',
+    path: '/billing/invoices/{id}/pdf',
+    summary: 'Download an invoice as PDF',
+    description:
+      'Any school’s invoice, drawn from what it was issued with (the platform’s legal details and brand, the school’s billing profile): a later settings change never rewrites it. 404 for an unknown invoice.',
+    auth: 'billing.view',
+    path_params: { ...invoiceId },
+    response: file('application/pdf', 'INV-1002.pdf'),
+    errors: [404],
+    example: { params: { id: 'in_20260728' } },
+  },
+  {
+    method: 'GET',
     path: '/billing/invoices/{id}/credit-notes/{note}/pdf',
     summary: 'Download an issued credit note as PDF',
     description: '404 unless the note is issued and belongs to the invoice.',
