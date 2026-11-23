@@ -195,6 +195,56 @@ describe('console settings — saving', () => {
     await waitFor(() => expect(platformSettings.get().consoleIpAllowlist).toEqual(['198.51.100.0/24', '203.0.113.10']));
   });
 
+  it('lists Google One Tap school hosts and shows the origins to register with Google', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=security');
+    const f = await form('Security');
+    const card = await screen.findByRole('region', { name: 'Google One Tap setup' });
+    // Google isn't connected in the seed: nobody sees One Tap, and only coursiva.com is listed.
+    expect(await within(card).findByText(/The Google OAuth app isn’t connected/)).toBeInTheDocument();
+    expect(within(card).getByText('https://coursiva.com')).toBeInTheDocument();
+    expect(within(card).getByText('https://api.coursiva.io/api/v1/oauth/callback')).toBeInTheDocument();
+    expect(within(card).getByText('No school hosts listed — only coursiva.com offers One Tap.')).toBeInTheDocument();
+
+    const hosts = within(f).getByLabelText('One Tap school hosts');
+    await user.type(hosts, 'https://learn.amplifycoaching.com');
+    await user.click(within(f).getByRole('button', { name: 'Save security' }));
+    expect(await within(f).findByText(/“https:\/\/learn\.amplifycoaching\.com” isn’t a host name/)).toBeInTheDocument();
+
+    await user.clear(hosts);
+    await user.type(hosts, 'Learn.AmplifyCoaching.com{Enter}learn.example.com');
+    await user.click(within(f).getByRole('switch', { name: 'Google One Tap on school sites' }));
+    await user.click(within(f).getByRole('button', { name: 'Save security' }));
+    await waitFor(() => expect(platformSettings.get().googleOneTapHosts).toEqual(['learn.amplifycoaching.com', 'learn.example.com']));
+    expect(platformSettings.get().googleOneTapSchools).toBe(true);
+    expect(audit.all().some((a) => a.action === 'Updated platform settings: Google One Tap on school sites, One Tap school hosts')).toBe(
+      true,
+    );
+
+    // The card follows the saved hosts: each origin can be copied, and a host no school uses is flagged.
+    expect(await within(card).findByText('https://learn.example.com')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Copy all 3 JavaScript origins' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Copy origin https://learn.amplifycoaching.com' })).toBeInTheDocument();
+    expect(within(card).getByText('Amplify Coaching')).toBeInTheDocument();
+    expect(within(card).getByText('No school uses this host — One Tap won’t show here.')).toBeInTheDocument();
+  });
+
+  it('validates One Tap hosts on the server and serves the setup to read-only staff', async () => {
+    signInAs('Owner');
+    await expect(api.patch('/settings', { googleOneTapHosts: ['learn.example.com', '*.example.com'] })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { 'googleOneTapHosts.1': ['Add up to 200 school hosts, like learn.example.com (no https://, path or wildcard).'] },
+    });
+    await expect(api.patch('/settings', { googleOneTapSchools: 'yes' })).rejects.toMatchObject({ status: 422 });
+    await api.patch('/settings', { googleOneTapSchools: true, googleOneTapHosts: ['learn.amplifycoaching.com'] });
+
+    signInAs('Read-only');
+    const setup = await api.get<{ data: { offeredToLearners: boolean; javascriptOrigins: string[] } }>('/settings/google-one-tap');
+    expect(setup.data.javascriptOrigins).toEqual(['https://coursiva.com', 'https://learn.amplifycoaching.com']);
+    // The platform Google client isn't connected, so learners aren't offered One Tap yet.
+    expect(setup.data.offeredToLearners).toBe(false);
+  });
+
   it('requires a message to turn maintenance on', async () => {
     signInAs('Owner');
     const { user } = renderApp('/settings?section=maintenance');

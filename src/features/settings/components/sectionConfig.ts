@@ -17,7 +17,7 @@ import {
   type SettingMeta,
   type SettingsSection,
 } from '../types';
-import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isSubdomainLabel, isTimezone, splitLines } from '../validation';
+import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isOneTapHost, isSubdomainLabel, isTimezone, splitLines } from '../validation';
 
 /** Sections of the screen, in nav order: the `PlatformSettings` sections plus the other cards. */
 export const SCREEN_SECTIONS = [
@@ -53,7 +53,12 @@ export const SECTION_ICONS: Record<ScreenSection, string> = {
 };
 
 /** List settings edited as one-per-line text. (Exempt tenants use a checkbox list.) */
-export const LINE_FIELDS = ['reservedSubdomains', 'socialLinks', 'consoleIpAllowlist'] as const satisfies readonly SettingKey[];
+export const LINE_FIELDS = [
+  'reservedSubdomains',
+  'socialLinks',
+  'consoleIpAllowlist',
+  'googleOneTapHosts',
+] as const satisfies readonly SettingKey[];
 type LineKey = (typeof LINE_FIELDS)[number];
 const isLineKey = (k: SettingKey): k is LineKey => (LINE_FIELDS as readonly string[]).includes(k);
 
@@ -152,6 +157,8 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'consoleIpAllowlist', kind: 'lines', placeholder: '203.0.113.0/24' },
     { key: 'impersonationRequiresReason', kind: 'toggle' },
     { key: 'impersonationMaxMinutes', kind: 'number', min: 15, max: 240 },
+    { key: 'googleOneTapSchools', kind: 'toggle' },
+    { key: 'googleOneTapHosts', kind: 'lines', placeholder: 'learn.example.com' },
   ],
   billing: [
     {
@@ -188,7 +195,12 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
 // ---------- Client-side rules ----------
 type ValidationKey = Exclude<
   Extract<Parameters<typeof translate>[0], `validation.${string}`>,
-  'validation.subdomain' | 'validation.socialLink' | 'validation.ip' | 'validation.tooMany' | 'validation.maxLength'
+  | 'validation.subdomain'
+  | 'validation.socialLink'
+  | 'validation.ip'
+  | 'validation.oneTapHost'
+  | 'validation.tooMany'
+  | 'validation.maxLength'
 >;
 // Messages resolve when validation runs, so they follow the current locale.
 const msg = (key: ValidationKey) => ({ error: () => translate(key) });
@@ -206,7 +218,11 @@ const int = (min: number, max: number, key: ValidationKey) =>
   z.number(msg('validation.wholeNumber')).int(msg('validation.wholeNumber')).min(min, msg(key)).max(max, msg(key));
 const oneOf = (values: readonly number[]) => z.number(msg('validation.choose')).refine((v) => values.includes(v), msg('validation.choose'));
 /** One entry per line: at most `max`, each passing `valid`. */
-const lines = (max: number, valid: (v: string) => boolean, bad: 'validation.subdomain' | 'validation.socialLink' | 'validation.ip') =>
+const lines = (
+  max: number,
+  valid: (v: string) => boolean,
+  bad: 'validation.subdomain' | 'validation.socialLink' | 'validation.ip' | 'validation.oneTapHost',
+) =>
   z.string().superRefine((v, ctx) => {
     const items = splitLines(v);
     if (items.length > max) ctx.addIssue({ code: 'custom', message: translate('validation.tooMany', { max }) });
@@ -271,6 +287,8 @@ const schema = z.object({
   consoleIpAllowlist: lines(50, isIpOrCidr, 'validation.ip'),
   impersonationRequiresReason: z.boolean(),
   impersonationMaxMinutes: int(15, 240, 'validation.impersonationRange'),
+  googleOneTapSchools: z.boolean(),
+  googleOneTapHosts: lines(200, (v) => isOneTapHost(v.toLowerCase()), 'validation.oneTapHost'),
   weeklyDigest: z.boolean(),
   billingAlerts: z.boolean(),
   incidentAlerts: z.boolean(),

@@ -10366,7 +10366,7 @@ paths:
       tags:
         - Settings
       summary: Update platform settings
-      description: "Any subset of fields. `primary_domain` must be a verified platform domain; `trial_days` 0–90 (the single source, same as `GET /billing/pricing`; 0 = pay at sign-up); `trial_requires_card` bool; `card_check_amount` 50–500 minor units of `billing_currency` (read-only, ignored here); `dunning_retries` 1–5; `session_hours` 4/8/12/24; `idle_lock_minutes` 5/10/15/30/60. `billing_provider` (`stripe` · `paddle` · `lemon_squeezy`): changing it also needs `billing.manage` (403 “Changing the billing provider needs the billing.manage permission.”) and a connected provider (422 “Connect Paddle in Platform → Connections first.”). Switching `maintenance_mode` on (every school offline) requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`); switching it off does not."
+      description: "Any subset of fields. `primary_domain` must be a verified platform domain; `trial_days` 0–90 (the single source, same as `GET /billing/pricing`; 0 = pay at sign-up); `trial_requires_card` bool; `card_check_amount` 50–500 minor units of `billing_currency` (read-only, ignored here); `dunning_retries` 1–5; `session_hours` 4/8/12/24; `idle_lock_minutes` 5/10/15/30/60. `google_one_tap_schools` bool; `google_one_tap_hosts` ≤ 200 lower-cased host names (no scheme, port, path or wildcard; 422 on `google_one_tap_hosts.{index}`). `billing_provider` (`stripe` · `paddle` · `lemon_squeezy`): changing it also needs `billing.manage` (403 “Changing the billing provider needs the billing.manage permission.”) and a connected provider (422 “Connect Paddle in Platform → Connections first.”). Switching `maintenance_mode` on (every school offline) requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`); switching it off does not."
       requestBody:
         required: true
         content:
@@ -10647,6 +10647,41 @@ paths:
       x-audit:
         text: Sent a test platform email to {address}
         category: Security
+  /settings/google-one-tap:
+    get:
+      operationId: getSettingsGoogleOneTap
+      tags:
+        - Settings
+      summary: Google One Tap setup
+      description: "What the platform Google OAuth client (`oauth_google`) must list for One Tap: `javascript_origins` = the marketing origin, then each `google_one_tap_hosts` origin (Authorized JavaScript origins; Google allows no wildcards) and `redirect_uri` (Authorized redirect URI). Each host says which school it belongs to and whether it is that school’s verified primary host (`primary: false` or `school: null` = One Tap won’t show there). `offered_to_learners` = connected, `google_one_tap_schools` on and at least one listed primary host."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/GoogleOneTapSetup"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `platform.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: platform.view
   /settings/integrations:
     get:
       operationId: getSettingsIntegrations
@@ -16756,6 +16791,77 @@ components:
         - activated
         - trials
         - converted
+    GoogleOneTapHost:
+      type: object
+      properties:
+        host:
+          type: string
+        origin:
+          type: string
+          description: "`https://{host}` — what goes into the Google client's Authorized JavaScript origins."
+        school:
+          anyOf:
+            - type: object
+              properties:
+                id:
+                  type: string
+                name:
+                  type: string
+              required:
+                - id
+                - name
+              additionalProperties: false
+            - type: "null"
+          description: The school whose site answers on the host, or null when no school does.
+        primary:
+          type: boolean
+          description: Whether the host is that school's verified primary host. One Tap only works there.
+      required:
+        - host
+        - origin
+        - school
+        - primary
+      additionalProperties: false
+      description: A school host listed for Google One Tap.
+    GoogleOneTapSetup:
+      type: object
+      properties:
+        connected:
+          type: boolean
+          description: The platform Google OAuth app (`oauth_google`) is connected.
+        schools_enabled:
+          type: boolean
+          description: "`google_one_tap_schools`."
+        offered_to_learners:
+          type: boolean
+          description: Learners are offered One Tap on at least one listed school site now.
+        marketing_origin:
+          type:
+            - string
+            - "null"
+          description: The marketing site's origin (always eligible), or null when not configured.
+        javascript_origins:
+          type: array
+          items:
+            type: string
+          description: The marketing origin, then each listed host's origin — the Google client's Authorized JavaScript origins.
+        redirect_uri:
+          type: string
+          description: The Google client's Authorized redirect URI.
+        hosts:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoogleOneTapHost"
+      required:
+        - connected
+        - schools_enabled
+        - offered_to_learners
+        - marketing_origin
+        - javascript_origins
+        - redirect_uri
+        - hosts
+      additionalProperties: false
+      description: "`GET /settings/google-one-tap`: what to register in Google Cloud, and whether learners see One Tap."
     Growth:
       type: object
       properties:
@@ -19200,6 +19306,14 @@ components:
         impersonation_max_minutes:
           type: number
           description: Impersonation sessions end after this many minutes, 15–240.
+        google_one_tap_schools:
+          type: boolean
+          description: Google One Tap on school sites (section `security`, default false). coursiva.com always offers it while the platform Google OAuth app (`oauth_google`) is connected; school sites only for the hosts in `googleOneTapHosts`.
+        google_one_tap_hosts:
+          type: array
+          items:
+            type: string
+          description: School hosts whose origin is listed in the Google OAuth client's Authorized JavaScript origins (Google allows no wildcards). Lower-cased host names, ≤ 200; no scheme, port, path or wildcard.
         weekly_digest:
           type: boolean
         billing_alerts:
@@ -19260,6 +19374,8 @@ components:
         - console_ip_allowlist
         - impersonation_requires_reason
         - impersonation_max_minutes
+        - google_one_tap_schools
+        - google_one_tap_hosts
         - weekly_digest
         - billing_alerts
         - incident_alerts
@@ -19385,6 +19501,14 @@ components:
         impersonation_max_minutes:
           type: number
           description: Impersonation sessions end after this many minutes, 15–240.
+        google_one_tap_schools:
+          type: boolean
+          description: Google One Tap on school sites (section `security`, default false). coursiva.com always offers it while the platform Google OAuth app (`oauth_google`) is connected; school sites only for the hosts in `googleOneTapHosts`.
+        google_one_tap_hosts:
+          type: array
+          items:
+            type: string
+          description: School hosts whose origin is listed in the Google OAuth client's Authorized JavaScript origins (Google allows no wildcards). Lower-cased host names, ≤ 200; no scheme, port, path or wildcard.
         weekly_digest:
           type: boolean
         billing_alerts:

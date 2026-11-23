@@ -136,6 +136,16 @@ export interface PlatformSettings {
   impersonationRequiresReason: boolean;
   /** Impersonation sessions end after this many minutes, 15–240. */
   impersonationMaxMinutes: number;
+  /**
+   * Google One Tap on school sites (section `security`, default false). coursiva.com always offers it while the platform
+   * Google OAuth app (`oauth_google`) is connected; school sites only for the hosts in `googleOneTapHosts`.
+   */
+  googleOneTapSchools: boolean;
+  /**
+   * School hosts whose origin is listed in the Google OAuth client's Authorized JavaScript origins (Google allows no
+   * wildcards). Lower-cased host names, ≤ 200; no scheme, port, path or wildcard.
+   */
+  googleOneTapHosts: string[];
   weeklyDigest: boolean;
   billingAlerts: boolean;
   incidentAlerts: boolean;
@@ -179,6 +189,34 @@ export interface SettingsMetaWire {
     /** @pattern ^[a-z][a-z0-9_]*$ */
     key: string;
   })[];
+}
+
+/** A school host listed for Google One Tap. */
+export interface GoogleOneTapHost {
+  host: string;
+  /** `https://{host}` — what goes into the Google client's Authorized JavaScript origins. */
+  origin: string;
+  /** The school whose site answers on the host, or null when no school does. */
+  school: { id: string; name: string } | null;
+  /** Whether the host is that school's verified primary host. One Tap only works there. */
+  primary: boolean;
+}
+
+/** `GET /settings/google-one-tap`: what to register in Google Cloud, and whether learners see One Tap. */
+export interface GoogleOneTapSetup {
+  /** The platform Google OAuth app (`oauth_google`) is connected. */
+  connected: boolean;
+  /** `google_one_tap_schools`. */
+  schoolsEnabled: boolean;
+  /** Learners are offered One Tap on at least one listed school site now. */
+  offeredToLearners: boolean;
+  /** The marketing site's origin (always eligible), or null when not configured. */
+  marketingOrigin: string | null;
+  /** The marketing origin, then each listed host's origin — the Google client's Authorized JavaScript origins. */
+  javascriptOrigins: string[];
+  /** The Google client's Authorized redirect URI. */
+  redirectUri: string;
+  hosts: GoogleOneTapHost[];
 }
 
 /** `POST /settings/email/test` → 202. */

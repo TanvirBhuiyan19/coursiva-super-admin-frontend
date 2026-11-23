@@ -721,6 +721,8 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   consoleIpAllowlist: [],
   impersonationRequiresReason: true,
   impersonationMaxMinutes: 30,
+  googleOneTapSchools: false,
+  googleOneTapHosts: [],
   // Notifications
   weeklyDigest: true,
   billingAlerts: true,

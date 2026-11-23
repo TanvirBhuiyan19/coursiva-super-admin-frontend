@@ -1,7 +1,7 @@
 // Mock implementation of /settings (Laravel: a settings table / spatie-settings + a FormRequest per section).
 import { http, HttpResponse } from 'msw';
 import { simplePdf } from '@/features/billing/creditNotes/mock';
-import { connectionStore } from '@/features/platform/mock';
+import { connectionStore, OAUTH_REDIRECT } from '@/features/platform/mock';
 import { platformSettings, tenants, type StaffRow } from '@/mocks/collections';
 import { collection, singleton } from '@/mocks/db';
 import {
@@ -31,6 +31,7 @@ import {
   type BillingProvider,
   type BrandAssetSlot,
   type EmailTestResult,
+  type GoogleOneTapSetup,
   type IntegrationSettings,
   type PlatformSettings,
   type PlatformSettingsUpdate,
@@ -42,7 +43,7 @@ import {
   type TaxSettings,
   type TaxSettingsUpdate,
 } from './types';
-import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isSubdomainLabel, isTimezone } from './validation';
+import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isOneTapHost, isSubdomainLabel, isTimezone } from './validation';
 
 /** Domains the platform controls DNS for (a Laravel config value / verified-domains table). */
 const VERIFIED_DOMAINS = ['coursiva.io', 'coursiva.com', 'coursiva.app'];
@@ -93,6 +94,8 @@ export const FIELD_LABELS: Record<SettingKey, string> = {
   consoleIpAllowlist: 'console IP allowlist',
   impersonationRequiresReason: 'impersonation reason requirement',
   impersonationMaxMinutes: 'impersonation limit',
+  googleOneTapSchools: 'Google One Tap on school sites',
+  googleOneTapHosts: 'One Tap school hosts',
   weeklyDigest: 'weekly digest',
   billingAlerts: 'billing alerts',
   incidentAlerts: 'incident alerts',
@@ -142,6 +145,18 @@ const META: MetaRow[] = [
   ['consoleIpAllowlist', 'security', [], 'Staff sign-in and every console request'],
   ['impersonationRequiresReason', 'security', true, 'Starting and ending tenant impersonation'],
   ['impersonationMaxMinutes', 'security', 30, 'Starting and ending tenant impersonation'],
+  [
+    'googleOneTapSchools',
+    'security',
+    false,
+    'Learner sign-in on the listed school sites (Google’s One Tap prompt; coursiva.com always offers it with Google connected)',
+  ],
+  [
+    'googleOneTapHosts',
+    'security',
+    [],
+    'Learner sign-in on the listed school sites (Google’s One Tap prompt; coursiva.com always offers it with Google connected)',
+  ],
   [
     'billingProvider',
     'billing',
@@ -206,12 +221,20 @@ const BOOLEAN_FIELDS = [
   'requireStaffTwoFactor',
   'enforceSso',
   'impersonationRequiresReason',
+  'googleOneTapSchools',
   'weeklyDigest',
   'billingAlerts',
   'incidentAlerts',
   'maintenanceMode',
 ] as const satisfies readonly SettingKey[];
-const LOWERCASE_FIELDS: readonly SettingKey[] = ['supportEmail', 'primaryDomain', 'mailFromAddress', 'mailReplyTo', 'reservedSubdomains'];
+const LOWERCASE_FIELDS: readonly SettingKey[] = [
+  'supportEmail',
+  'primaryDomain',
+  'mailFromAddress',
+  'mailReplyTo',
+  'reservedSubdomains',
+  'googleOneTapHosts',
+];
 
 /** Trims strings, lowercases addresses and cleans lists (trimmed, no blanks, no duplicates). */
 function normalise(key: SettingKey, value: unknown): unknown {
@@ -244,6 +267,7 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
     socialLinks: [10, isHttpsUrl, 'Add up to 10 https:// profile URLs.'],
     consoleIpAllowlist: [50, isIpOrCidr, 'Add up to 50 IP addresses or CIDR ranges, like 203.0.113.0/24.'],
     maintenanceExemptTenants: [100, (tid: string) => !!tenants.find(tid), 'Exempt up to 100 tenants.'],
+    googleOneTapHosts: [200, isOneTapHost, 'Add up to 200 school hosts, like learn.example.com (no https://, path or wildcard).'],
   } as const satisfies Partial<Record<SettingKey, readonly [number, (v: string) => boolean, string]>>;
   for (const [key, [max, valid, message]] of Object.entries(LIST_RULES)) {
     const v: unknown = body[key as keyof typeof LIST_RULES];
@@ -454,6 +478,35 @@ function handledBy(): string | null {
   return p === 'paddle' || p === 'lemon_squeezy' ? p : null;
 }
 
+// ---------- Google One Tap ----------
+/** The marketing site's origin (backend config; always eligible for One Tap). */
+const MARKETING_ORIGIN = 'https://coursiva.com';
+
+/** What the Google OAuth client must list, and whether learners see One Tap (Go: settings/google-one-tap). */
+function googleOneTapSetup(): GoogleOneTapSetup {
+  const s = current();
+  const connected = connectionStore.get().credentials.some((c) => c.connection === 'oauth_google');
+  const hosts = s.googleOneTapHosts.map((host) => {
+    const tenant = tenants.all().find((tn) => tn.domain === host);
+    return {
+      host,
+      // Development hosts are served over plain http.
+      origin: `${host === 'localhost' || host.endsWith('.localhost') ? 'http' : 'https'}://${host}`,
+      school: tenant ? { id: tenant.id, name: tenant.name } : null,
+      primary: !!tenant,
+    };
+  });
+  return {
+    connected,
+    schoolsEnabled: s.googleOneTapSchools,
+    offeredToLearners: connected && s.googleOneTapSchools && hosts.some((h) => h.primary),
+    marketingOrigin: MARKETING_ORIGIN,
+    javascriptOrigins: [MARKETING_ORIGIN, ...hosts.map((h) => h.origin)],
+    redirectUri: OAUTH_REDIRECT,
+    hosts,
+  };
+}
+
 type SectionParams = { section: string };
 type SlotParams = { slot: string };
 type IdParams = { id: string };
@@ -482,6 +535,14 @@ export const handlers = [
           headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` },
         },
       );
+    }),
+  ),
+
+  http.get(
+    route('/settings/google-one-tap'),
+    handle(() => {
+      authorize('platform.view');
+      return ok(googleOneTapSetup());
     }),
   ),
 

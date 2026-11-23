@@ -27,6 +27,13 @@ export function isIpOrCidr(value: string) {
 /** A subdomain label: 1–40 of a–z, 0–9 and hyphens, not starting or ending with a hyphen. */
 export const isSubdomainLabel = (v: string) => /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(v);
 
+/**
+ * A host name for Google One Tap: lower-case labels of a–z, 0–9 and hyphens, dot-separated (single labels and
+ * `.localhost` allowed for development). No scheme, port, path or wildcard.
+ */
+export const isOneTapHost = (v: string) =>
+  v.length <= 253 && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(v);
+
 /** An absolute https URL. */
 export function isHttpsUrl(v: string) {
   try {

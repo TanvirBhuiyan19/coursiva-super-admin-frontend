@@ -14,6 +14,7 @@ export const spec = defineSpec({
       summary: 'Update platform settings',
       description:
         'Any subset of fields. `primary_domain` must be a verified platform domain; `trial_days` 0–90 (the single source, same as `GET /billing/pricing`; 0 = pay at sign-up); `trial_requires_card` bool; `card_check_amount` 50–500 minor units of `billing_currency` (read-only, ignored here); `dunning_retries` 1–5; `session_hours` 4/8/12/24; `idle_lock_minutes` 5/10/15/30/60. ' +
+        '`google_one_tap_schools` bool; `google_one_tap_hosts` ≤ 200 lower-cased host names (no scheme, port, path or wildcard; 422 on `google_one_tap_hosts.{index}`). ' +
         '`billing_provider` (`stripe` · `paddle` · `lemon_squeezy`): changing it also needs `billing.manage` (403 “Changing the billing provider needs the billing.manage permission.”) and a connected provider (422 “Connect Paddle in Platform → Connections first.”). ' +
         'Switching `maintenance_mode` on (every school offline) requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`); switching it off does not.',
       auth: 'platform.manage',
@@ -31,6 +32,16 @@ export const spec = defineSpec({
         'One entry per field: its section, its shipped default (`null` when it has none or isn’t resettable, like `primary_domain` and `billing_provider`) and where the value is read (not translated).',
       auth: 'platform.view',
       response: resource(ref('SettingsMetaWire')),
+    },
+    {
+      method: 'GET',
+      path: '/settings/google-one-tap',
+      summary: 'Google One Tap setup',
+      description:
+        'What the platform Google OAuth client (`oauth_google`) must list for One Tap: `javascript_origins` = the marketing origin, then each `google_one_tap_hosts` origin (Authorized JavaScript origins; Google allows no wildcards) and `redirect_uri` (Authorized redirect URI). ' +
+        'Each host says which school it belongs to and whether it is that school’s verified primary host (`primary: false` or `school: null` = One Tap won’t show there). `offered_to_learners` = connected, `google_one_tap_schools` on and at least one listed primary host.',
+      auth: 'platform.view',
+      response: resource(ref('GoogleOneTapSetup')),
     },
     {
       method: 'POST',

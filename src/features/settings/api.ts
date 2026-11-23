@@ -8,6 +8,7 @@ import type {
   BrandAsset,
   BrandAssetSlot,
   EmailTestResult,
+  GoogleOneTapSetup,
   IntegrationSettings,
   PlatformSettings,
   PlatformSettingsUpdate,
@@ -26,6 +27,7 @@ export const settingsKeys = {
   meta: () => [...settingsKeys.all, 'meta'] as const,
   integrations: () => [...settingsKeys.all, 'integrations'] as const,
   tax: () => [...settingsKeys.all, 'tax'] as const,
+  googleOneTap: () => [...settingsKeys.all, 'google-one-tap'] as const,
 };
 
 const invalidateAudit = (qc: QueryClient) => void qc.invalidateQueries({ queryKey: ['audit'] });
@@ -76,7 +78,16 @@ function onSettingsChanged(qc: QueryClient, next: PlatformSettings) {
   void qc.invalidateQueries({ queryKey: ['staff'] });
   void qc.invalidateQueries({ queryKey: ['auth', 'me'] });
   void qc.invalidateQueries({ queryKey: ['billing'] });
+  // The One Tap setup card lists the origins of `google_one_tap_hosts`.
+  void qc.invalidateQueries({ queryKey: settingsKeys.googleOneTap() });
 }
+
+/** `GET /settings/google-one-tap`: the origins to register with Google and whether learners see One Tap. */
+export const useGoogleOneTapSetup = () =>
+  useQuery({
+    queryKey: settingsKeys.googleOneTap(),
+    queryFn: ({ signal }) => api.get<Resource<GoogleOneTapSetup>>('/settings/google-one-tap', { signal }).then((r) => r.data),
+  });
 
 /** Shipped defaults and "where these values are read" — static per deploy. */
 export const useSettingsMeta = () =>

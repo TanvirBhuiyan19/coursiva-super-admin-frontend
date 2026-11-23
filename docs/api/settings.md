@@ -55,7 +55,7 @@ The screen groups `PlatformSettings` into sections (`SettingsSection`); each has
 | `branding`      | `default_brand_color` (`#RRGGBB`) · `default_data_region` (`US` · `EU` · `APAC`) · `footer_text` (≤ 300) · `document_accent_color` (`#RRGGBB`, default `#4F46E5`: the accent of invoice and credit note PDFs). Read-only here: `brand_assets` (see below; the Logo is the documents' logo)                                                                                                                                                                                |
 | `legal`         | `legal_company_name` (≤ 160) · `legal_address` (≤ 300; one line per line on documents) · `legal_tax_id` (`''` or 2–40 of letters, digits, space, `. - /`) · `legal_tax_id_label` (≤ 20, e.g. `VAT`; `''` prints “Tax ID”) · `legal_website` (https URL or `''`) · `terms_url`, `privacy_url` (https URL or `''`) · `social_links` (≤ 10 https URLs). Platform emails and invoices show them. (Page SEO and analytics belong to the marketing and school sites, not here.) |
 | `email`         | `mail_from_name` (1–80) · `mail_from_address` (email) · `mail_reply_to` (email or `''`) · `email_footer` (≤ 500)                                                                                                                                                                                                                                                                                                                                                          |
-| `security`      | `require_staff_two_factor` · `enforce_sso` · `session_hours` · `idle_lock_minutes` (above) · `console_ip_allowlist` (≤ 50 IPv4/IPv6 addresses or CIDR ranges; **422 when it would lock out the request's own IP**) · `impersonation_requires_reason` (bool) · `impersonation_max_minutes` (15–240)                                                                                                                                                                        |
+| `security`      | `require_staff_two_factor` · `enforce_sso` · `session_hours` · `idle_lock_minutes` (above) · `console_ip_allowlist` (≤ 50 IPv4/IPv6 addresses or CIDR ranges; **422 when it would lock out the request's own IP**) · `impersonation_requires_reason` (bool) · `impersonation_max_minutes` (15–240) · `google_one_tap_schools` (bool, default `false`) · `google_one_tap_hosts` (≤ 200 host names, see [Google One Tap](#get-settingsgoogle-one-tap))                      |
 | `billing`       | `billing_provider` (below) · `dunning_retries` · `auto_suspend` (above) · `invoice_paper_size` (`auto` · `a4` · `letter`; auto = Letter for schools in North America, else A4) · `invoice_footer_note` (≤ 300) · `invoice_payment_terms` (≤ 500)                                                                                                                                                                                                                          |
 | `notifications` | `weekly_digest`, `billing_alerts`, `incident_alerts`                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `maintenance`   | `maintenance_mode` (bool) · `maintenance_message` (≤ 300, **required when turning maintenance on**) · `maintenance_exempt_tenants` (≤ 100 existing tenant ids)                                                                                                                                                                                                                                                                                                            |
@@ -65,7 +65,7 @@ Shipped defaults (as `GET /settings/meta` reports them): `platform_name` app nam
 `primary_domain` none and `billing_provider` `stripe` (both not resettable → `default: null`) · `default_timezone` `UTC` · `public_signup` `true` ·
 `trial_requires_card` `true` · `card_check_amount` `50` ·
 `min_subdomain_length` `3` · `default_brand_color` `#4F46E5` · `default_data_region` `US` · `require_staff_two_factor`,
-`enforce_sso` `false` · `session_hours` `12` · `impersonation_requires_reason` `true` · `impersonation_max_minutes` `30` ·
+`enforce_sso`, `google_one_tap_schools` `false` · `session_hours` `12` · `impersonation_requires_reason` `true` · `impersonation_max_minutes` `30` ·
 notifications `true` · `maintenance_mode` `false` · strings `''` · lists `[]`.
 
 Normalisation: emails and `primary_domain` lowercased, strings trimmed, `default_brand_color` uppercased; list items
@@ -111,6 +111,35 @@ turning maintenance on or off is its own entry: `Turned maintenance mode on — 
 Switching `maintenance_mode` **on** takes every school offline, so it needs a password confirmed in the last 15 minutes
 (`423 password_confirmation_required`, see [auth.md](auth.md)) in both backends; switching it off doesn't. The console
 asks for `MAINTENANCE` typed back in a dialog that names how many schools go offline (all schools minus the exempt ones).
+
+### `GET /settings/google-one-tap`
+
+`platform.view` → `{ data: GoogleOneTapSetup }`. Google only shows One Tap on origins listed in the OAuth client's
+**Authorized JavaScript origins**, and allows no wildcards — so every school host needs its own entry. coursiva.com (the
+marketing site) is always eligible while the platform Google OAuth app (connection `oauth_google`) is connected; school
+sites only when `google_one_tap_schools` is on and their host is in `google_one_tap_hosts`. Schools can still turn it
+off for their own site (dashboard `PATCH /api/v1/tenant/settings/sign-in`).
+
+| Field                 | Meaning                                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `connected`           | the `oauth_google` connection is connected                                                                                 |
+| `schools_enabled`     | `google_one_tap_schools`                                                                                                   |
+| `offered_to_learners` | learners see One Tap on at least one listed school site now (connected, schools enabled, at least one listed primary host) |
+| `marketing_origin`    | the marketing site's origin (`https://coursiva.com`), or `null` when not configured                                        |
+| `javascript_origins`  | `marketing_origin`, then each listed host's origin — exactly what goes into Authorized JavaScript origins                  |
+| `redirect_uri`        | the client's Authorized redirect URI                                                                                       |
+| `hosts[]`             | `{ host, origin, school: { id, name } \| null, primary }` per listed host                                                  |
+
+`primary: false` or `school: null` means the host isn't a school's verified primary host — One Tap only works there, so
+the console flags the row. `google_one_tap_hosts`: lower-cased host names (`learn.example.com`, `amplify.coursiva.io`; a
+single label and `*.localhost` are allowed for development), no scheme, port, path or wildcard;
+an invalid item is a 422 on `google_one_tap_hosts.{index}`:
+`Add up to 200 school hosts, like learn.example.com (no https://, path or wildcard).` Audit labels:
+`Google One Tap on school sites`, `One Tap school hosts`.
+
+The Security section shows the setup as a card: the steps (connect Google in Platform → Connections; add each origin
+under Authorized JavaScript origins and the redirect URI under Authorized redirect URIs; turn the setting on and list the
+hosts), the origins with copy buttons and a copy-all, the redirect URI and each host's status.
 
 ### `GET /settings/meta`
 
