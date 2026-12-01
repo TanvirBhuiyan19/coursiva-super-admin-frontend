@@ -15,7 +15,7 @@ export type TenantHealth = (typeof TENANT_HEALTH)[number];
 export const REGIONS = ['EU', 'US', 'UK', 'APAC'] as const;
 export type Region = (typeof REGIONS)[number];
 
-export const AUDIT_CATEGORIES = ['Tenants', 'Billing', 'Flags', 'Security', 'Auth'] as const;
+export const AUDIT_CATEGORIES = ['Tenants', 'Billing', 'Flags', 'Security', 'Auth', 'Website', 'Assistant'] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
 /** Per-tenant overridable limits (Laravel `coursiva.plans` keys). `0` means unlimited. */
@@ -29,6 +29,7 @@ export const LIMIT_KEYS = [
   'aiCredits',
   'smsCredits',
   'liveSessions',
+  'customDomains',
 ] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 export type Limits = Record<LimitKey, number>;
@@ -47,6 +48,7 @@ export const LIMIT_WIRE_KEYS = {
   aiCredits: 'ai_credits',
   smsCredits: 'sms_credits',
   liveSessions: 'live_sessions',
+  customDomains: 'custom_domains',
 } as const satisfies Record<LimitKey, string>;
 export type LimitKeyWire = (typeof LIMIT_WIRE_KEYS)[LimitKey];
 const LIMIT_KEY_OF = Object.fromEntries(LIMIT_KEYS.map((k) => [LIMIT_WIRE_KEYS[k], k])) as Record<LimitKeyWire, LimitKey>;

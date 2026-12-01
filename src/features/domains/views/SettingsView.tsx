@@ -186,7 +186,7 @@ function SettingsForm({ settings }: { settings: DomainSettings }) {
       {current && !current.configured && (
         <div className="callout callout--warn" role="alert">
           {t('settings.registrarMissing', { name: current.name })}{' '}
-          <Link className="link" to={`${pathOf('connections')}?section=cdn`}>
+          <Link className="link" to={`${pathOf('connections')}?section=cdn#conn-cloudflare_registrar`}>
             {t('settings.connectionsLink')}
           </Link>
         </div>

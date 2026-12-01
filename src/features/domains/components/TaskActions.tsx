@@ -167,7 +167,8 @@ function CancelTaskModal({ task, onClose }: { task: RegistrarTask; onClose: () =
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const refunds = task.kind === 'registration_review';
+  // Both refund the school to its card: a registration review, and a renew task (always opened for a paid renewal).
+  const refunds = task.kind === 'registration_review' || task.kind === 'renew';
   const kind = t(`taskKind.${task.kind}`);
 
   const submit = () => {
@@ -183,7 +184,7 @@ function CancelTaskModal({ task, onClose }: { task: RegistrarTask; onClose: () =
         onSuccess: () => {
           toast(
             refunds
-              ? tStatic('toasts.cancelledRefund', { domain: task.domain })
+              ? tStatic(task.kind === 'renew' ? 'toasts.cancelledRenewRefund' : 'toasts.cancelledRefund', { domain: task.domain })
               : tStatic('toasts.cancelled', { kind, domain: task.domain }),
           );
           onClose();
@@ -191,6 +192,7 @@ function CancelTaskModal({ task, onClose }: { task: RegistrarTask; onClose: () =
         onError: (err) => {
           const fields = fieldErrors(err);
           if (fields?.note) setError(fields.note);
+          // The server explains a refused refund (registrar_pending / registered_at_registrar) in its message.
           else setFormError(errorMessage(err));
         },
       },
@@ -209,7 +211,7 @@ function CancelTaskModal({ task, onClose }: { task: RegistrarTask; onClose: () =
         <h2 className="modal-title">{t('cancel.title', { kind, domain: task.domain })}</h2>
         {refunds ? (
           <div className="callout callout--warn" style={{ margin: '10px 0 14px' }}>
-            {t('cancel.refund')}
+            {task.kind === 'renew' ? t('cancel.refundRenew') : t('cancel.refund')}
           </div>
         ) : (
           <p className="t-sm muted" style={{ margin: '6px 0 14px' }}>

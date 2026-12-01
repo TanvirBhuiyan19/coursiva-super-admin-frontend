@@ -1,4 +1,4 @@
-import { Badge, Card, Empty, ErrorState, Screen, SkeletonRows, TRow } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Screen, SkeletonRows, TRow, enterRowRef } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
 import type { Tone } from '@/lib/domain';
@@ -10,10 +10,11 @@ import { BlocklistBadge, DedicatedRequests, SendingIps } from '../components/Rep
 import { Tiles } from '../components/Tiles';
 import { t, useT } from '../i18n';
 import type { DnsCheck, SenderDomain, SenderRisk } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
 /** Decorative warning glyph (not text). */
 const WARN_ICON = '⚠';
-const SECTIONS = ['domains', 'reputation', 'dedicated', 'suppression'] as const;
+const SECTIONS = SECTION_IDS.deliver;
 const COLS =
   'minmax(0,1.8fr) minmax(0,0.6fr) minmax(0,0.6fr) minmax(0,0.9fr) minmax(0,0.7fr) minmax(0,0.7fr) minmax(0,0.8fr) minmax(0,2.1fr)';
 const RISK_TONE: Record<SenderRisk, Tone> = { Healthy: 'good', Watch: 'warn', 'Over threshold': 'bad' };
@@ -190,7 +191,7 @@ export default function DeliverPage() {
         href={sectionHref}
       >
         <SectionPanel active={section === 'domains'}>
-          <div className="card table-scroll" style={{ padding: '6px 18px 4px' }}>
+          <div id="deliver-domains" className="card table-scroll" style={{ padding: '6px 18px 4px' }}>
             <div role="table" aria-label={t('deliver.table')}>
               <TRow cols={COLS} min={980} head style={{ gap: 10, fontSize: 10.5 }}>
                 <div role="columnheader">{t('deliver.cols.domain')}</div>
@@ -246,7 +247,7 @@ export default function DeliverPage() {
             {d ? (
               <ul className="plain-list">
                 {d.suppression.map((s) => (
-                  <li key={s.list} className="row" style={{ gap: 10, padding: '10px 0', fontSize: 12.5 }}>
+                  <li ref={enterRowRef} key={s.list} className="row" style={{ gap: 10, padding: '10px 0', fontSize: 12.5 }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600 }}>{s.list}</div>
                       <div className="faint" style={{ fontSize: 11 }}>

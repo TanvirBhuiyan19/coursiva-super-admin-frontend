@@ -26,7 +26,7 @@ export function IntegrationsCard() {
     >
       <p className="t-sm muted" style={{ marginTop: 0, lineHeight: 1.55 }}>
         {t('integrations.intro')} {t('integrations.availabilityNote')}{' '}
-        <Link to={pathOf('availability')} className="link">
+        <Link to={`${pathOf('availability')}#avail-integrations`} className="link">
           {t('integrations.availabilityLink')}
         </Link>
       </p>

@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { preloadScreen } from '@/app/pages';
-import { NAV, pathOf, screenById, type ScreenDef, type ScreenId } from '@/app/screens';
+import { NAV, navScreenOf, pathOf, screenById, type ScreenDef, type ScreenId } from '@/app/screens';
 import { useSession } from '@/features/auth/api';
 import { useCan } from '@/features/auth/useCan';
 import { DomainTasksBadge } from '@/features/domains';
@@ -17,8 +17,25 @@ import { useBrand } from './useBrand';
 
 const CHEVRON = '▶';
 
-export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
+/**
+ * Scrolls the nav (never the page) so the active entry is in view — centred when it was out of sight. Returns false
+ * while the active entry is a group whose sub-items haven't rendered yet (a deep link expands it on the next render).
+ */
+function revealActive(nav: HTMLElement): boolean {
+  const el = nav.querySelector<HTMLElement>('.sb-sub.is-active') ?? nav.querySelector<HTMLElement>('.sb-item.is-active');
+  if (!el) return false;
+  if (el.getAttribute('aria-expanded') === 'false') return false;
+  const box = nav.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.top >= box.top + 8 && r.bottom <= box.bottom - 8) return true;
+  nav.scrollTop += r.top - box.top - (box.height - r.height) / 2;
+  return true;
+}
+
+export default function Sidebar({ screen: current }: { screen: ScreenDef | undefined }) {
   const t = useT();
+  // A screen without an entry of its own (the legal editor) highlights its parent's entry.
+  const screen = navScreenOf(current, useLocation().pathname);
   const can = useCan();
   const { data: user } = useSession();
   const { data: badges } = useNavBadges({ enabled: can('support.view') });
@@ -33,6 +50,41 @@ export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
     const parent = NAV.flatMap((g) => g.items).find((it) => it.subs?.some((x) => x.screen === screen?.id));
     if (parent) toggleNavGroup(parent.id, true);
   }, [screen?.id, toggleNavGroup]);
+
+  // The selected entry is always in view: on first load and after every navigation, once its group has expanded.
+  const navRef = useRef<HTMLElement>(null);
+  const pendingReveal = useRef(true);
+  useEffect(() => {
+    pendingReveal.current = true;
+  }, [screen?.id]);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!pendingReveal.current || !nav || !revealActive(nav)) return undefined;
+    pendingReveal.current = false;
+    // Late layout (fonts, badges, entries gated on data) can push the entry back out: follow it briefly, and stop as
+    // soon as the user scrolls the nav themselves.
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => {
+      revealActive(nav);
+    });
+    ro.observe(nav);
+    for (const child of Array.from(nav.children)) ro.observe(child);
+    const stop = () => {
+      ro.disconnect();
+    };
+    const timer = setTimeout(stop, 1500);
+    const opts = { once: true, passive: true } as const;
+    nav.addEventListener('wheel', stop, opts);
+    nav.addEventListener('touchstart', stop, opts);
+    nav.addEventListener('keydown', stop, opts);
+    return () => {
+      stop();
+      clearTimeout(timer);
+      nav.removeEventListener('wheel', stop);
+      nav.removeEventListener('touchstart', stop);
+      nav.removeEventListener('keydown', stop);
+    };
+  }, [screen?.id, navOpen]);
 
   // Brighten the (always visible) thin scrollbar while the nav is scrolling.
   const ref = useRef<HTMLElement>(null);
@@ -64,7 +116,7 @@ export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
           <div className="sb-tag">{t('sidebar.tagline')}</div>
         </div>
       </Link>
-      <nav className="sb-nav">
+      <nav className="sb-nav" ref={navRef}>
         {NAV.map((grp) => {
           const items = grp.items
             .map((it) => ({ ...it, subs: it.subs?.filter((s) => visible(s.screen)) }))
@@ -78,7 +130,6 @@ export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
               <ul className="sb-items" aria-labelledby={`nav-${grp.id}`}>
                 {items.map((it) => {
                   if (it.screen) {
-                    const badge = it.id === 'support' ? (badges?.support ?? 0) : 0;
                     return (
                       <li key={it.id}>
                         <NavLink
@@ -96,11 +147,6 @@ export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
                               <DomainTasksBadge />
                             </Suspense>
                           )}
-                          {badge > 0 && (
-                            <span className="sb-badge" aria-label={t('sidebar.openTickets', { count: badge })}>
-                              {badge}
-                            </span>
-                          )}
                         </NavLink>
                       </li>
                     );
@@ -108,6 +154,8 @@ export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
                   const subs = it.subs ?? [];
                   const active = subs.some((s) => s.screen === screen?.id);
                   const open = navOpen.includes(it.id);
+                  // Open tickets: on the Tickets sub-item, and on the Support group while it is collapsed.
+                  const tickets = it.id === 'support' ? (badges?.support ?? 0) : 0;
                   return (
                     <li key={it.id}>
                       <button
@@ -119,6 +167,11 @@ export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
                       >
                         <Icon d={it.icon} />
                         <span className="sb-item-label">{it.label}</span>
+                        {!open && tickets > 0 && (
+                          <span className="sb-badge" aria-label={t('sidebar.openTickets', { count: tickets })}>
+                            {tickets}
+                          </span>
+                        )}
                         <span className={cx('sb-chev', open && 'is-open')} aria-hidden="true">
                           {CHEVRON}
                         </span>
@@ -130,11 +183,18 @@ export default function Sidebar({ screen }: { screen: ScreenDef | undefined }) {
                               <NavLink
                                 {...intent(s.screen)}
                                 to={pathOf(s.screen)}
+                                // Tickets (/support) must not stay active on its sibling AI assistant (/support/assistant).
+                                end={subs.some((o) => o !== s && pathOf(o.screen).startsWith(`${pathOf(s.screen)}/`))}
                                 onClick={closeMobile}
-                                className={({ isActive }) => cx('sb-sub', isActive && 'is-active')}
+                                className={({ isActive }) => cx('sb-sub', (isActive || s.screen === screen?.id) && 'is-active')}
                               >
                                 <i aria-hidden="true" />
                                 {s.label}
+                                {s.screen === 'support' && tickets > 0 && (
+                                  <span className="sb-badge" aria-label={t('sidebar.openTickets', { count: tickets })}>
+                                    {tickets}
+                                  </span>
+                                )}
                               </NavLink>
                             </li>
                           ))}

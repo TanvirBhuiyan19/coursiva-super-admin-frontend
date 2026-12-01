@@ -11,8 +11,9 @@ import { useCertificateAction, useCertificates, useCertificateSummary, useRegist
 import { Tiles } from '../components/Tiles';
 import { useT } from '../i18n';
 import type { Certificate, CertificateParams } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['certificates', 'policy'] as const;
+const SECTIONS = SECTION_IDS.credentials;
 
 const COLS = 'minmax(0,1.3fr) minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,0.8fr) minmax(0,1.5fr)';
 const shortUrl = (url: string) => url.replace(/^https?:\/\//, '');

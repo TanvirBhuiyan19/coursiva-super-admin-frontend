@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Card, ConfirmDialog, QueryState, SkeletonRows } from '@/components/ui';
+import { Card, ConfirmDialog, QueryState, SkeletonRows, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { PERMISSIONS, type Permission } from '@/features/auth/permissions';
 import { toast } from '@/store/ui';
@@ -7,7 +7,8 @@ import { useRolePermissions, useSetRolePermission } from '../api';
 import { t as tStaff, useT } from '../i18n';
 import type { RolePermissions } from '../types';
 
-type Group = 'tenants' | 'billing' | 'support' | 'analytics' | 'governance' | 'platform' | 'staffAudit' | 'partners' | 'ungrouped';
+type Group =
+  'tenants' | 'billing' | 'support' | 'analytics' | 'governance' | 'platform' | 'staffAudit' | 'partners' | 'website' | 'ungrouped';
 /** Permission prefix → matrix group. */
 const GROUPS: Record<string, Group> = {
   tenants: 'tenants',
@@ -21,6 +22,7 @@ const GROUPS: Record<string, Group> = {
   staff: 'staffAudit',
   audit: 'staffAudit',
   partners: 'partners',
+  website: 'website',
 };
 const groupOf = (p: Permission): Group => GROUPS[p.split('.')[0]!] ?? 'ungrouped';
 
@@ -137,6 +139,7 @@ export function PermissionMatrix() {
                 const newGroup = i === 0 || groupOf(PERMISSIONS[i - 1]!) !== group;
                 return (
                   <div
+                    ref={enterRowRef}
                     key={p}
                     role="row"
                     style={{

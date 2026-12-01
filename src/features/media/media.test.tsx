@@ -24,7 +24,7 @@ describe('video & storage', () => {
     expect(router.state.location.search).toBe('?section=drm');
     const mux = await screen.findByRole('region', { name: 'Mux' });
     expect(within(mux).getByText('Connected')).toBeInTheDocument();
-    expect(within(mux).getByLabelText('Mux Token secret')).toHaveAttribute('placeholder', 'Token secret · •••• c4d3');
+    expect(within(mux).getByLabelText('Mux Token secret')).toHaveAttribute('placeholder', 'Token secret · ••••••••••••c4d3');
     await user.click(sectionLink('Storage & delivery'));
     expect(await screen.findByRole('region', { name: 'Cloudflare R2' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Mux' })).not.toBeInTheDocument(); // hidden, not shown
@@ -122,7 +122,7 @@ describe('video & storage', () => {
     const { user } = renderApp('/platform/media?section=drm');
     const mux = await screen.findByRole('region', { name: 'Mux' });
     const key = within(mux).getByLabelText('Mux Signing private key (base64, as Mux shows it)');
-    expect(key).toHaveAttribute('placeholder', 'Signing private key (base64, as Mux shows it) · •••• LQo=');
+    expect(key).toHaveAttribute('placeholder', 'Signing private key (base64, as Mux shows it) · ••••••••••••LQo=');
     expect(within(mux).getByLabelText('Mux Webhook signing secret')).toHaveAttribute('placeholder', 'Webhook signing secret');
     expect(within(mux).getByLabelText('Mux DRM configuration ID')).toHaveAttribute('placeholder', 'DRM configuration ID');
 

@@ -1,4 +1,4 @@
-import { Card, ConfirmButton, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { Card, ConfirmButton, ErrorState, Pagination, SkeletonRows, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDate, formatDateTime, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -61,7 +61,7 @@ export function DunningCard({ page, onPage }: { page: number; onPage: (page: num
     );
 
   return (
-    <Card title={t('dunning.title')} sub={policyText(q)} className="table-scroll">
+    <Card id="revenue-dunning" title={t('dunning.title')} sub={policyText(q)} className="table-scroll">
       {queue.isPending ? (
         <SkeletonRows rows={2} h={24} />
       ) : queue.error ? (
@@ -88,7 +88,7 @@ export function DunningCard({ page, onPage }: { page: number; onPage: (page: num
             // Paddle / Lemon Squeezy retry their invoices on their own schedule (the API answers 422).
             const external = !!v.provider;
             return (
-              <div key={v.id} role="row" className="trow" style={{ gridTemplateColumns: cols, minWidth: MIN }}>
+              <div ref={enterRowRef} key={v.id} role="row" className="trow" style={{ gridTemplateColumns: cols, minWidth: MIN }}>
                 <div role="cell" className="min0">
                   <div className="ellipsis" style={{ fontWeight: 600 }}>
                     {v.tenantName}

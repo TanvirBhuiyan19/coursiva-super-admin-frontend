@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, t
 import { cx } from '@/lib/cx';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { Badge } from './Badge';
+import { useDeepLinkTarget } from './deepLink';
 import { Icon } from './Icon';
 import { canAnimate, DUR, EASE_OUT } from './motion';
 import { Modal } from './Overlay';
@@ -50,6 +51,8 @@ export function SectionedPage<K extends string>({
   const pickerId = useId();
   const [pending, setPending] = useState<K | null>(null);
   const navRef = useRef<HTMLElement>(null);
+  // `?section=x#card-id`: once the section (lazy) renders the card, scroll to it, focus it and ring it.
+  useDeepLinkTarget();
   // Keep the active tab in view when the bar scrolls sideways (many sections, a narrow window, a deep link).
   useEffect(() => {
     const tab = navRef.current?.querySelector<HTMLElement>('[aria-current]');
@@ -292,10 +295,12 @@ interface SettingRowProps {
    */
   kind?: 'field' | 'group';
   children: (props: SettingControlProps) => ReactNode;
+  /** Stable id deep links target (`…?section=x#this-id`): the row is ringed and its control focused (`app/deepLinks.ts`). */
+  anchor?: string;
 }
 
 /** One setting: label, "changed" chip, help and inline error on the left; the control (≈280px) on the right. */
-export function SettingRow({ label, help, error, changed, kind = 'field', children }: SettingRowProps) {
+export function SettingRow({ label, help, error, changed, kind = 'field', children, anchor }: SettingRowProps) {
   const tc = useCommonT();
   const id = useId();
   const labelId = `${id}-label`;
@@ -303,7 +308,7 @@ export function SettingRow({ label, help, error, changed, kind = 'field', childr
   const errorId = `${id}-error`;
   const describedBy = [help != null && helpId, error && errorId].filter(Boolean).join(' ');
   return (
-    <div className="setting-row">
+    <div className="setting-row" id={anchor} data-deeplink-field={anchor ? '' : undefined}>
       <div className="setting-row-grid">
         <div className="min0">
           <div className="setting-row-head">

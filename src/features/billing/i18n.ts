@@ -49,6 +49,11 @@ export const { t, useT } = defineMessages('billing', {
       arr: 'ARR run rate',
       netChange: 'Net MRR change · {month}',
       pastDue: 'Past-due tenants',
+      domainSales: 'Domain sales · {month}',
+      domainSalesNote: {
+        one: '{count} receipt, {refunded} refunded · not in MRR',
+        other: '{count} receipts, {refunded} refunded · not in MRR',
+      },
     },
     movement: {
       title: 'MRR movement',
@@ -151,6 +156,9 @@ export const { t, useT } = defineMessages('billing', {
       priceLabel: '{addon} price',
       annualDiscount: 'Annual billing discount',
       percentOff: '% off',
+      monthlyBilling: 'Offer monthly billing',
+      monthlyBillingHint:
+        'On: schools choose yearly (preselected) or monthly. Off: every plan is billed yearly; schools already on monthly keep it until they switch.',
     },
     trial: {
       label: 'Free trial length',
@@ -178,6 +186,7 @@ export const { t, useT } = defineMessages('billing', {
   planCards: {
     tenants: { one: '{count} tenant', other: '{count} tenants' },
     monthlyPrice: '{plan} monthly price',
+    billedYearly: 'Billed yearly: {perMonth}/mo · {perYear}/yr',
     recommended: 'Recommended',
     mrrFromPlan: 'MRR from this plan:',
     staffSeats: { one: '{count} staff seat', other: '{count} staff seats' },

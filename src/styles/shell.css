@@ -70,9 +70,9 @@
   font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--sbTx2);
+  color: var(--sbLabel);
   padding: 0 10px 6px;
-  font-weight: 600;
+  font-weight: 700;
 }
 .sb-items {
   display: flex;
@@ -144,6 +144,9 @@
   width: 100%;
   text-align: left;
 }
+.sb-sub .sb-badge {
+  margin-left: auto;
+}
 .sb-sub:hover {
   background: var(--sbH);
   color: white;
@@ -161,6 +164,66 @@
 }
 .sb-sub.is-active > i {
   background: var(--ac);
+}
+
+/* Sub-menu tree line: a hairline under the parent's icon; the items sit to its right with their labels aligned to the
+   parent's, and the open screen's dot on the line is green. */
+.sb-subs {
+  position: relative;
+}
+.sb-subs::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 17.25px;
+  width: 1.5px;
+  border-radius: 1px;
+  background: white;
+  opacity: 0.32;
+  pointer-events: none;
+}
+.sb-subs > li {
+  margin-left: 27px;
+}
+.sb-subs .sb-sub {
+  position: relative;
+  padding-left: 9px;
+}
+/* Each item's dot sits on the line (timeline style); the open screen's dot is green, a touch larger. */
+.sb-subs .sb-sub > i {
+  position: absolute;
+  left: -12.5px;
+  top: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  background: white;
+  opacity: 0.78;
+}
+.sb-subs .sb-sub:hover > i {
+  opacity: 1;
+}
+.sb-subs .sb-sub.is-active {
+  background: var(--sbH);
+}
+.sb-subs .sb-sub.is-active > i {
+  left: -13px;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  background: oklch(from var(--gDot) 0.8 0.17 h);
+  opacity: 1;
+}
+@media (forced-colors: active) {
+  .sb-subs::before {
+    background: CanvasText;
+  }
+  .sb-subs .sb-sub > i {
+    background: CanvasText;
+  }
+  .sb-subs .sb-sub.is-active > i {
+    background: Highlight;
+  }
 }
 .sb-user {
   padding: 14px 16px;

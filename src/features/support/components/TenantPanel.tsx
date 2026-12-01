@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, Chip } from '@/components/ui';
+import { Badge, Card, Chip, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { ImpersonateAction } from '@/features/tenants';
 import { formatDate, healthTone, money, planTone, toneFg } from '@/lib/format';
@@ -99,7 +99,12 @@ export function TenantPanel({ ticket: tk }: { ticket: TicketDetail }) {
         ) : (
           <ul className="plain-list">
             {ctx.pastTickets.map((p) => (
-              <li key={p.number} className="row" style={{ gap: 10, padding: '9px 0', fontSize: 12.5, alignItems: 'flex-start' }}>
+              <li
+                ref={enterRowRef}
+                key={p.number}
+                className="row"
+                style={{ gap: 10, padding: '9px 0', fontSize: 12.5, alignItems: 'flex-start' }}
+              >
                 <div className="min0" style={{ flex: 1 }}>
                   {p.id ? (
                     <Link to={`/support?view=all&ticket=${p.id}`} className="row-link ellipsis">

@@ -14,6 +14,19 @@ export interface User {
   permissions: Permission[];
   /** Minutes without activity before the console locks (platform policy). */
   idleLockMinutes: number;
+  /** UI sound effects in the console (settings `sounds_console`, `sounds_volume`; backend-golang/docs/ui-sounds.md). */
+  uiSounds: UiSounds;
+}
+
+/** Whether click sounds play on this surface, and how loud. Each device can still mute them. */
+export interface UiSounds {
+  enabled: boolean;
+  /**
+   * Loudness, 5–100 (percent).
+   * @minimum 5
+   * @maximum 100
+   */
+  volume: number;
 }
 
 /** `POST /auth/forgot-password` body. Always answers `{ sent: true }` (no account enumeration). */

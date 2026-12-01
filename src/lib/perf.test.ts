@@ -16,6 +16,7 @@ const user = (permissions: User['permissions']): User => ({
   twoFactorSetupRequired: false,
   permissions,
   idleLockMinutes: 15,
+  uiSounds: { enabled: true, volume: 40 },
 });
 
 describe('lazyWithPreload', () => {

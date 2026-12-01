@@ -32,6 +32,15 @@ export interface SystemStatus {
   incident: { title: string; postedAt: string; serviceIds: string[] } | null;
   statusPageUrl: string;
   services: PlatformService[];
+  readiness: DomainReadiness;
+}
+
+/** Domain readiness: apex IPs set (PLATFORM_APEX_IPS) and how full the Cloudflare redirect-rule allowance is (>= 80% = near; `edgeRulesUsed` null = not counted). */
+export interface DomainReadiness {
+  apexIpsConfigured: boolean;
+  edgeRulesNearLimit: boolean;
+  edgeRulesUsed: number | null;
+  edgeRulesLimit: number;
 }
 
 export interface PostIncidentInput {

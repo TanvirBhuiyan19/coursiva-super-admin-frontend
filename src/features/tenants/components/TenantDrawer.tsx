@@ -1,6 +1,19 @@
 import { useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Avatar, Badge, Drawer, Empty, ErrorState, Input, Pagination, Seg, Select, SkeletonRows, Spinner } from '@/components/ui';
+import {
+  Avatar,
+  Badge,
+  Drawer,
+  Empty,
+  ErrorState,
+  Input,
+  Pagination,
+  Seg,
+  Select,
+  SkeletonRows,
+  Spinner,
+  enterRowRef,
+} from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { Can } from '@/features/auth/Can';
 import { useCan } from '@/features/auth/useCan';
@@ -17,7 +30,6 @@ import {
   AccessSection,
   CheckoutFreezeNotice,
   DangerZone,
-  DomainSection,
   ExtensionsSection,
   FlagsSection,
   HealthCard,
@@ -27,6 +39,7 @@ import {
   Section,
   UsageSection,
 } from './TenantDrawerSections';
+import { DomainSection } from './TenantDomainsSection';
 import { TenantStatusBadge } from './TenantStatusBadge';
 import { TrialEndAction } from './TrialEndDialog';
 
@@ -207,7 +220,7 @@ function TenantDrawerBody({ t: tn, onClose }: { t: TenantDetail; onClose: () => 
           {/* The detail carries the newest 12; the revenue screen pages the school's whole history. */}
           {tn.invoices.length > 0 && (
             <div style={{ paddingTop: 6 }}>
-              <Link className="link t-sm" to={`${pathOf('revenue')}?tenant=${encodeURIComponent(tn.id)}`}>
+              <Link className="link t-sm" to={`${pathOf('revenue')}?tenant=${encodeURIComponent(tn.id)}#revenue-invoices`}>
                 {t('drawer.viewAllInvoices')}
               </Link>
             </div>
@@ -240,7 +253,12 @@ function ActivitySection({ tenantId }: { tenantId: string }) {
         <>
           <ol className="plain-list" aria-busy={q.isPlaceholderData} style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
             {q.data.data.map((e, i) => (
-              <li key={`${e.at}-${String(i)}`} className="row t-sm" style={{ gap: 10, padding: '7px 0', alignItems: 'baseline' }}>
+              <li
+                ref={enterRowRef}
+                key={`${e.at}-${String(i)}`}
+                className="row t-sm"
+                style={{ gap: 10, padding: '7px 0', alignItems: 'baseline' }}
+              >
                 <span className="faint t-xs" style={{ width: 64, flexShrink: 0 }}>
                   {formatDay(e.at)}
                 </span>

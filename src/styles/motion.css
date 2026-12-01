@@ -153,21 +153,11 @@ textarea.input {
   transform: scaleY(1);
 }
 
-/* Text links: the underline draws in from the left instead of blinking on. */
+/* Text links: no underline anywhere in the console, on hover or otherwise; hover only eases the colour (ui.css). */
 .link,
 .row-link {
   text-decoration: none;
-  background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: 0% 1px;
-  transition:
-    background-size var(--dur-short) var(--ease-out),
-    color var(--dur-micro) ease;
-}
-.link:hover,
-.row-link:hover {
-  background-size: 100% 1px;
+  transition: color var(--dur-micro) ease;
 }
 
 /* Icon buttons and secondary buttons: a gentle accent tint rather than a hard border flip. */
@@ -276,7 +266,6 @@ textarea.input {
 }
 .scrim {
   animation: scrimIn var(--dur-short) ease both;
-  backdrop-filter: blur(2px);
 }
 @keyframes modalIn {
   from {

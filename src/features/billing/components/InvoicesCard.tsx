@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { cx } from '@/lib/cx';
 import { formatDate, moneyExact } from '@/lib/format';
@@ -71,6 +71,7 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
 
   return (
     <Card
+      id="revenue-invoices"
       title={t('invoices.title')}
       className="table-scroll"
       style={style}
@@ -111,7 +112,10 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
               <div
                 key={v.id}
                 id={`invoice-${v.id}`}
-                ref={focused ? focusRef : undefined}
+                ref={(el) => {
+                  if (focused) focusRef.current = el;
+                  enterRowRef(el);
+                }}
                 tabIndex={focused ? -1 : undefined}
                 role="row"
                 aria-current={focused ? 'true' : undefined}

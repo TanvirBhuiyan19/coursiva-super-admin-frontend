@@ -1,4 +1,5 @@
-import { Card, Dot, Empty, ErrorState, Screen, SkeletonRows, Spinner } from '@/components/ui';
+import { Link } from 'react-router-dom';
+import { Card, Dot, Empty, ErrorState, Screen, SkeletonRows, Spinner, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { usePlatformStatus } from '@/features/shell/api';
 import type { Tone } from '@/lib/domain';
@@ -23,7 +24,7 @@ function Services({ services }: { services: Health['services'] }) {
         {services.map((s) => {
           const tone = STATUS_TONE[s.status];
           return (
-            <li key={s.id} className="row" style={{ display: 'block', padding: '12px 0' }}>
+            <li ref={enterRowRef} key={s.id} className="row" style={{ display: 'block', padding: '12px 0' }}>
               <div className="hstack wrap" style={{ gap: 10 }}>
                 <Dot tone={tone} size={8} />
                 <span className="min0" style={{ flex: '1 1 160px', fontWeight: 600 }}>
@@ -66,7 +67,7 @@ function Queues({ queues }: { queues: Health['queues'] }) {
       {queues.map((q) => {
         const busy = retry.isPending && retry.variables === q.name;
         return (
-          <li key={q.name} className="row wrap" style={{ gap: 10, padding: '10px 0' }}>
+          <li ref={enterRowRef} key={q.name} className="row wrap" style={{ gap: 10, padding: '10px 0' }}>
             <span className="mono t-sm min0 ellipsis" style={{ flex: 1 }}>
               {q.name}
             </span>
@@ -131,6 +132,7 @@ export default function HealthPage() {
   const status = usePlatformStatus();
   const h = q.data;
   const incident = status.data?.incident;
+  const can = useCan();
 
   if (q.error)
     return (
@@ -141,6 +143,11 @@ export default function HealthPage() {
 
   return (
     <Screen max={1150} label={t('health.title')}>
+      {can('platform.view') && (
+        <p className="muted t-sm" style={{ margin: 0 }}>
+          <Link to="/platform/monitoring">{t('health.monitoringLink')}</Link>
+        </p>
+      )}
       {incident && (
         <div className="callout callout--bad" role="status">
           <Dot tone="bad" size={8} style={{ marginTop: 6 }} />

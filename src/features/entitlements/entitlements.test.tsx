@@ -28,6 +28,12 @@ describe('plan entitlements', () => {
         .getAllByRole('cell')
         .map((c) => c.textContent),
     ).toEqual(['1', '3', '10']);
+    const domains = within(limits).getByRole('row', { name: /Custom domains/ });
+    expect(
+      within(domains)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['1', '3', '10']);
   });
 
   it('overrides a cell, reaches tenants, and resets to defaults after confirming', async () => {

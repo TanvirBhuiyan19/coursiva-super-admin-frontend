@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ErrorState, FormError, Screen, Seg, Skeleton, SkeletonRows, Spinner, UnsavedChangesGuard } from '@/components/ui';
+import { ErrorState, FormError, Screen, Seg, Skeleton, SkeletonRows, Spinner, ToggleRow, UnsavedChangesGuard } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
@@ -22,8 +22,9 @@ import {
 import { signedMoney } from '../format';
 import { useT } from '../i18n';
 import { ROLLOUTS, type PricingConfig } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['pricing', 'features', 'promos'] as const;
+const SECTIONS = SECTION_IDS.plans;
 const DISCOUNT_ERROR_ID = 'annual-discount-error';
 const TRIAL_ERROR_ID = 'trial-days-error';
 const numInput = { padding: '7px 10px', fontWeight: 700, textAlign: 'center' } as const;
@@ -72,8 +73,9 @@ function AddonsCard({ config, form, canManage }: { config: PricingConfig; form: 
   const t = useT();
   const errors = form.formState.errors;
   const discountErr = errors.annualDiscountPct?.message;
+  const monthlyBilling = (form.watch('monthlyBilling') as boolean | undefined) ?? false;
   return (
-    <section className="card" style={{ flex: '1 1 320px', minWidth: 0 }} aria-labelledby="addons-title">
+    <section id="plans-addons" className="card" style={{ flex: '1 1 320px', minWidth: 0 }} aria-labelledby="addons-title">
       <h2 id="addons-title" className="card-title">
         {t('plans.addons.title')}
       </h2>
@@ -137,6 +139,15 @@ function AddonsCard({ config, form, canManage }: { config: PricingConfig; form: 
           {discountErr}
         </div>
       )}
+      <div style={{ marginTop: 14 }}>
+        <ToggleRow
+          label={t('plans.addons.monthlyBilling')}
+          sub={t('plans.addons.monthlyBillingHint')}
+          on={monthlyBilling}
+          disabled={!canManage}
+          onChange={(next) => form.setValue('monthlyBilling', next, { shouldDirty: true })}
+        />
+      </div>
     </section>
   );
 }
@@ -221,7 +232,7 @@ export default function PlansPage() {
         >
           {/* Every field of the pricing form (and its one Save) is in this section, so no error can hide in another. */}
           <SectionPanel active={section === 'pricing'}>
-            <PlanCards plans={config.plans} form={form} canManage={canManage} />
+            <PlanCards plans={config.plans} annualDiscountPct={config.annualDiscountPct} form={form} canManage={canManage} />
             <ImpactBanner config={config} form={form} canManage={canManage} />
             <div>
               <AddonsCard config={config} form={form} canManage={canManage} />

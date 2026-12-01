@@ -100,6 +100,10 @@ export interface TenantModule {
   enabled: boolean;
   planDefault: boolean;
   overridden: boolean;
+  /** An unavailable platform capability hides the module for every school: `enabled` is false whatever is stored. */
+  platformOff: boolean;
+  /** The blocking capability (Platform → Availability), e.g. `products`; null when available. */
+  availabilityKey: string | null;
 }
 
 export interface TenantDetail extends Tenant {
@@ -205,4 +209,99 @@ export interface Impersonation {
 export interface TenantActivity {
   at: string;
   text: string;
+}
+
+// ---------- Domains (GET /tenants/{id}/domains; the Owner's Domains page shapes, tenant-dashboard domains.md) ----------
+
+/** An address's health: the worst finding of its latest DNS diagnosis and the edge (the platform subdomain is always healthy). */
+export type TenantDomainHealth = 'healthy' | 'pending' | 'warning' | 'failing';
+
+/** One DNS record an address needs, with the latest diagnosis verdict (`null` until a diagnosis has seen it). */
+export interface TenantDomainRecord {
+  type: string;
+  host: string;
+  value: string;
+  found: boolean;
+  optional: boolean;
+  /** `ok` · `missing` · `wrong` · `conflict` · `unknown`. */
+  state: string | null;
+  /** A fix code (e.g. `cname_missing`, `caa_blocks`). */
+  fix: string | null;
+}
+
+/** One address of a school: its platform subdomain or a custom domain. */
+export interface TenantDomainAddress {
+  id: string;
+  host: string;
+  hostUnicode: string;
+  registrableDomain: string;
+  kind: 'subdomain' | 'custom';
+  role: 'primary' | 'alias';
+  status: 'pending' | 'verified' | 'failed';
+  sslStatus: 'none' | 'pending' | 'active' | 'failed';
+  sslExpiresAt: string | null;
+  health: TenantDomainHealth;
+  healthChangedAt: string | null;
+  dnsProvider: string | null;
+  connectMethod: string;
+  records: TenantDomainRecord[];
+  /** The latest DNS diagnosis (resolver answers per record, CAA, propagation), or `null` before the first. */
+  diagnosis: Record<string, unknown> | null;
+  timeline: { step: string; at: string }[];
+  rdapExpiresAt: string | null;
+  rdapRegistrar: string | null;
+  verifiedAt: string | null;
+  nextCheckAt: string | null;
+  createdAt: string;
+}
+
+/** A domain registered (or being registered) through the platform. */
+export interface TenantDomainRegistration {
+  id: string;
+  status: string;
+  provider: string;
+  environment: string;
+  expiresAt: string | null;
+  autoRenew: boolean;
+  addressId: string | null;
+}
+
+/** One registrable domain (or the platform subdomain on its own) with its addresses, primary first. */
+export interface TenantDomainGroup {
+  domain: string;
+  unicode: string;
+  addresses: TenantDomainAddress[];
+  registration: TenantDomainRegistration | null;
+  health: TenantDomainHealth;
+}
+
+/** One domain activity entry (`domain_events`). `actor.type` `platform_user` is console staff, `account` a school member. */
+export interface TenantDomainEvent {
+  id: string;
+  domain: string;
+  addressId: string | null;
+  kind: string;
+  actor: { type: string; id: string | null } | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+}
+
+/** `GET /tenants/{id}/domains`: the Domains page overview plus the school's latest 10 events, newest first. */
+export interface TenantDomains {
+  domains: TenantDomainGroup[];
+  usage: { used: number; limit: number; plan: string };
+  connect: { allowed: boolean; reason: string | null; requiredPlan: string | null };
+  recentEvents: TenantDomainEvent[];
+}
+
+/** `GET /tenants/{id}/domains/{domain}/activity`: one page, newest first. */
+export interface TenantDomainActivity {
+  data: TenantDomainEvent[];
+  meta: { nextCursor: string | null };
+}
+
+/** `DELETE /tenants/{id}/domains/addresses/{address}` body. */
+export interface RemoveTenantDomainInput {
+  /** 3–500 characters; emailed to the school's Owner(s) and recorded in the audit log. */
+  reason: string;
 }

@@ -6,6 +6,7 @@ const meta = { title: 'UI/Controls', component: Chip, args: { children: 'Growth'
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Chips are for multi-select tags and removable tokens only; single-choice filters use `ChipGroup`. */
 export const Chips: Story = {
   render: () => (
     <div className="hstack" style={{ gap: 8 }}>
@@ -19,6 +20,7 @@ export const Chips: Story = {
   ),
 };
 
+/** Up to six options: the compact segmented track (a radiogroup — arrow keys move and select). */
 export const ChipGroupFilter: Story = {
   render: function Render() {
     const [value, setValue] = useState<'all' | 'Launch' | 'Growth' | 'Scale'>('all');
@@ -26,27 +28,46 @@ export const ChipGroupFilter: Story = {
   },
 };
 
-/** Two groups in one row: each gets a visible caption so the two "All" chips aren't ambiguous. */
-export const ChipGroupsCaptioned: Story = {
+/** More than six options: a compact labelled select, so a long list never wraps into rows. */
+export const ChipGroupLong: Story = {
+  render: function Render() {
+    const [value, setValue] = useState('All');
+    return (
+      <ChipGroup
+        label="Filter by category"
+        caption="Category"
+        options={['All', 'Tenants', 'Billing', 'Flags', 'Security', 'Auth', 'Website', 'Assistant']}
+        value={value}
+        onChange={setValue}
+      />
+    );
+  },
+};
+
+/** A page toolbar: captioned filters on the start side, search on the end side; wraps on narrow screens. */
+export const ChipGroupsToolbar: Story = {
   render: function Render() {
     const [plan, setPlan] = useState<'all' | 'Launch' | 'Growth' | 'Scale'>('all');
     const [status, setStatus] = useState<'all' | 'Active' | 'Trial'>('all');
     return (
-      <div className="hstack wrap" style={{ gap: 12 }}>
-        <ChipGroup
-          label="Filter by plan"
-          caption="Plan"
-          options={[['all', 'All'], 'Launch', 'Growth', 'Scale']}
-          value={plan}
-          onChange={setPlan}
-        />
-        <ChipGroup
-          label="Filter by status"
-          caption="Status"
-          options={[['all', 'All'], 'Active', 'Trial']}
-          value={status}
-          onChange={setStatus}
-        />
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup
+            label="Filter by plan"
+            caption="Plan"
+            options={[['all', 'All'], 'Launch', 'Growth', 'Scale']}
+            value={plan}
+            onChange={setPlan}
+          />
+          <ChipGroup
+            label="Filter by status"
+            caption="Status"
+            options={[['all', 'All'], 'Active', 'Trial']}
+            value={status}
+            onChange={setStatus}
+          />
+        </div>
+        <input className="input" type="search" style={{ width: 240, maxWidth: '100%' }} aria-label="Search schools" placeholder="Search" />
       </div>
     );
   },
@@ -59,6 +80,25 @@ export const Segmented: Story = {
       <div style={{ width: 200 }}>
         <Seg label="Interface theme" options={['Light', 'Dark']} value={value} onChange={setValue} />
       </div>
+    );
+  },
+};
+
+export const SegmentedCompact: Story = {
+  render: function Render() {
+    const [value, setValue] = useState<'7' | '30' | '90'>('30');
+    return (
+      <Seg
+        size="sm"
+        label="Period"
+        options={[
+          ['7', 'Last 7 days'],
+          ['30', 'Last 30 days'],
+          ['90', 'Last 90 days'],
+        ]}
+        value={value}
+        onChange={setValue}
+      />
     );
   },
 };

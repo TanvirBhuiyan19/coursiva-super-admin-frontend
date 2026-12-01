@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { Badge, Bar, Card, ConfirmButton, Empty, ErrorState, Pagination, Screen, SkeletonRows, Spinner } from '@/components/ui';
+import {
+  Badge,
+  Bar,
+  Card,
+  ConfirmButton,
+  Empty,
+  ErrorState,
+  Pagination,
+  Screen,
+  SkeletonRows,
+  Spinner,
+  enterRowRef,
+} from '@/components/ui';
 import { useUrlState } from '@/lib/useUrlState';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -10,14 +22,15 @@ import { useApiKeys, useRetryDelivery, useRevokeApiKey, useWebhooks } from '../a
 import { CreateApiKeyModal } from '../components/CreateApiKeyModal';
 import { useT } from '../i18n';
 import type { ApiKey, WebhookDelivery } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['keys', 'webhooks', 'failed'] as const;
+const SECTIONS = SECTION_IDS.api;
 
 function KeyRow({ k, canManage }: { k: ApiKey; canManage: boolean }) {
   const t = useT();
   const revoke = useRevokeApiKey();
   return (
-    <li className="row" style={{ gap: 14, padding: '12px 0' }}>
+    <li ref={enterRowRef} className="row" style={{ gap: 14, padding: '12px 0' }}>
       <div style={{ width: 200, flexShrink: 0 }}>
         <div className="ellipsis" style={{ fontWeight: 600 }}>
           {k.name}
@@ -64,7 +77,7 @@ function DeliveryRow({ d, canManage }: { d: WebhookDelivery; canManage: boolean 
   const t = useT();
   const retry = useRetryDelivery();
   return (
-    <li className="row" style={{ gap: 14, padding: '12px 0', fontSize: 12.5 }}>
+    <li ref={enterRowRef} className="row" style={{ gap: 14, padding: '12px 0', fontSize: 12.5 }}>
       <span className="mono" style={{ fontSize: 12, width: 150, flexShrink: 0 }}>
         {d.event}
       </span>
@@ -180,7 +193,7 @@ export default function ApiPage() {
                 <div className="table-scroll">
                   <ul className="plain-list" aria-label={t('webhooks.title')} style={{ minWidth: 560 }}>
                     {hooks.data.data.endpoints.map((e) => (
-                      <li key={e.id} className="row" style={{ gap: 14, padding: '12px 0' }}>
+                      <li ref={enterRowRef} key={e.id} className="row" style={{ gap: 14, padding: '12px 0' }}>
                         <div className="min0" style={{ flex: 1 }}>
                           <div className="ellipsis mono" style={{ fontSize: 12.5 }}>
                             {e.url}

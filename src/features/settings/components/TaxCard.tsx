@@ -13,6 +13,7 @@ import {
   SkeletonRows,
   Spinner,
   ToggleRow,
+  enterRowRef,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
@@ -231,7 +232,7 @@ export function TaxCard() {
               ) : (
                 <ul className="plain-list" aria-label={t('tax.regionsLabel')}>
                   {tax.regions.map((r) => (
-                    <li key={r.id} className="row wrap" style={{ padding: '9px 0', fontSize: 12.5 }}>
+                    <li ref={enterRowRef} key={r.id} className="row wrap" style={{ padding: '9px 0', fontSize: 12.5 }}>
                       <span className="min0" style={{ fontWeight: 600, flex: 1, minWidth: 140 }}>
                         {r.region}
                       </span>

@@ -60,9 +60,13 @@ Audit (Flags): `Reset {n} entitlement override(s) to plan defaults` (only when t
 
 ## `GET /entitlements/limits`
 
-`{ data: [{ key, values: [{ plan, value }], managed_by: "media" | null }] }` for `storage_gb, staff_seats, api_per_minute, students, courses, live_room_minutes`
+`{ data: [{ key, values: [{ plan, value }], managed_by: "media" | null }] }` for `storage_gb, staff_seats, api_per_minute, students, courses, live_room_minutes, live_sessions, custom_domains`
 (`key` is a snake_case value — the API client camelises object keys only; the console maps it with `limitKeyOf`).
 AI and SMS credits are per-tenant limits only (tenant drawer), not shown here.
 **`0` = unlimited** (for `live_room_minutes`, `0` = built-in rooms off, BYO provider only).
 `live_room_minutes` comes from the live-room policy and is edited with `PATCH /media/live-rooms` ([media.md](media.md)).
 Every limit can be overridden per tenant with `PUT /tenants/{id}/limits`.
+Plan values are the platform's code defaults (like `students`, `courses` or `storage_gb`), not edited here; the
+per-tenant override is the console's lever. `custom_domains` is how many custom addresses a school may connect
+(defaults Launch 1, Growth 3, Scale 10; `www` companions don't count; Launch still needs the `custom_domain`
+feature, Growth and up). Above the limit after a downgrade nothing is removed: new connects answer `plan_limit`.

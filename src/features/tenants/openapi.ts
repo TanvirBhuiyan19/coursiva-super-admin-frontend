@@ -1,4 +1,15 @@
-import { defineSpec, file, listParams, paginated, ref, resource, type EndpointDef, type ParamDef } from '@/openapi/dsl';
+import {
+  cursorList,
+  defineSpec,
+  file,
+  listParams,
+  noContent,
+  paginated,
+  ref,
+  resource,
+  type EndpointDef,
+  type ParamDef,
+} from '@/openapi/dsl';
 import { PLANS, TENANT_STATUSES } from '@/lib/domain';
 import { TENANT_SEGMENTS } from './types';
 
@@ -181,7 +192,10 @@ export const spec = defineSpec({
       path_params: { ...id, module: { type: 'string', description: 'Tenant module id, e.g. `aistudio`.' } },
       body: { type: 'object', required: ['enabled'], properties: { enabled: { type: ['boolean', 'null'] } } },
       response: resource(ref('TenantDetail')),
-      audit: { text: 'Granted/Revoked {module} for {name}', category: 'Tenants' },
+      audit: {
+        text: 'Granted {module} for {name} · Revoked {module} for {name} · Reset {module} to the plan default for {name} (+ " (still off for every school — Availability)" while platform_off); only when the stored override changes',
+        category: 'Tenants',
+      },
       example: { params: { id: 'tn_amplify', module: 'aistudio' }, body: { enabled: true } },
     },
     {
@@ -308,10 +322,80 @@ export const spec = defineSpec({
       text: 'Sent password reset to the owner of {name}',
       category: 'Security',
     }),
-    action('reissue-ssl', 'Reissue the SSL certificate', 'tenants.manage', {
-      text: 'Reissued SSL certificate for {domain}',
-      category: 'Security',
-    }),
+    action(
+      'reissue-ssl',
+      'Reissue the SSL certificate',
+      'tenants.manage',
+      { text: 'Reissued SSL certificate for {domain}', category: 'Security' },
+      {
+        description:
+          'Kept for older consoles: acts on the primary custom address only (409 when the primary is the platform subdomain or not live). One address at a time: `POST /tenants/{id}/domains/addresses/{address}/ssl`.',
+        errors: [409],
+      },
+    ),
+    // A school's addresses (docs/api/tenants.md → Domains): the Owner's Domains page shapes, staff actions per address.
+    {
+      method: 'GET',
+      path: '/tenants/{id}/domains',
+      summary: "A school's addresses",
+      description:
+        "The Owner's Domains page overview (every domain with its addresses, registration and health; `usage`; `connect`) plus the school's latest 10 domain events, newest first.",
+      auth: 'tenants.view',
+      path_params: id,
+      response: resource(ref('TenantDomains')),
+      errors: [404],
+      example,
+    },
+    {
+      method: 'GET',
+      path: '/tenants/{id}/domains/{domain}/activity',
+      summary: "The activity of one of a school's domains",
+      description: 'Newest first, 50 a page; 422 `cursor` when it is not one.',
+      auth: 'tenants.view',
+      path_params: {
+        ...id,
+        domain: { type: 'string', description: 'Registrable domain (Unicode or punycode), or the platform subdomain.' },
+      },
+      query: { cursor: { type: 'string', description: 'Opaque; the previous page’s `meta.next_cursor`.' } },
+      response: cursorList(ref('TenantDomainEvent')),
+      errors: [404, 422],
+      example: { params: { id: 'tn_amplify', domain: 'amplifycoaching.com' } },
+    },
+    {
+      method: 'POST',
+      path: '/tenants/{id}/domains/addresses/{address}/check',
+      summary: 'Check an address now',
+      description: "Staff “check now”: the school's 6-a-minute limit doesn't apply (the diagnosis is still cached 15 s per host).",
+      auth: 'tenants.manage',
+      path_params: { ...id, address: { type: 'string', description: 'Address id (`dom_…`).' } },
+      response: resource(ref('TenantDomainAddress')),
+      errors: [404],
+      audit: { text: 'Checked domain {host}', category: 'Tenants' },
+    },
+    {
+      method: 'POST',
+      path: '/tenants/{id}/domains/addresses/{address}/ssl',
+      summary: "Reissue one address's certificate",
+      description: '409 unless it is a live custom address (never the platform subdomain); 503 when the edge refuses.',
+      auth: 'tenants.manage',
+      path_params: { ...id, address: { type: 'string', description: 'Address id (`dom_…`).' } },
+      response: resource(ref('TenantDomainAddress')),
+      errors: [404, 409],
+      audit: { text: 'Reissued SSL certificate for {host}', category: 'Security' },
+    },
+    {
+      method: 'DELETE',
+      path: '/tenants/{id}/domains/addresses/{address}',
+      summary: 'Remove an address',
+      description:
+        "Removes a custom address as the Owner's remove does (a removed primary hands over to the oldest live custom address, else the subdomain); the reason is emailed to the school's Owner(s). 409 for the platform subdomain. Requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`).",
+      auth: 'tenants.manage',
+      path_params: { ...id, address: { type: 'string', description: 'Address id (`dom_…`).' } },
+      body: ref('RemoveTenantDomainInput'),
+      response: noContent(),
+      errors: [404, 409, 422, 423],
+      audit: { text: 'Removed custom domain {host} for the school. Reason: {reason}', category: 'Security' },
+    },
     {
       method: 'DELETE',
       path: '/governance/tenants/{id}/checkout-freeze',

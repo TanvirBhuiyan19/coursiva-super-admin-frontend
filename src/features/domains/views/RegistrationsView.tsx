@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Badge, Chip, Empty, ErrorState, Pagination, Select, SkeletonRows, TRow } from '@/components/ui';
+import { Badge, ChipGroup, Empty, ErrorState, Pagination, SkeletonRows, TRow, enterRowRef } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { warm } from '@/lib/queryClient';
@@ -57,21 +57,35 @@ export default function RegistrationsView() {
 
   return (
     <>
-      <div className="hstack wrap" style={{ gap: 6 }} role="group" aria-label={t('registrations.statusLabel')}>
-        <Chip size="sm" on={!status} onClick={() => setF({ status: 'all' })}>
-          {total != null ? t('withCount', { label: t('all'), count: total }) : t('all')}
-        </Chip>
-        {REGISTRATION_STATUSES.map((s) => {
-          const count = counts?.find((c) => c.status === s)?.count;
-          return (
-            <Chip key={s} size="sm" on={status === s} onClick={() => setF({ status: s })}>
-              {count != null ? t('withCount', { label: t(`registrationStatus.${s}`), count }) : t(`registrationStatus.${s}`)}
-            </Chip>
-          );
-        })}
-      </div>
-
-      <div className="hstack wrap">
+      {/* One toolbar: filters on the start side, search on the end side. */}
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup<RegistrationStatus | 'all'>
+            label={t('registrations.statusLabel')}
+            caption={tc('filters.status')}
+            options={[
+              ['all', total != null ? t('withCount', { label: t('all'), count: total }) : t('all')] as const,
+              ...REGISTRATION_STATUSES.map((s) => {
+                const count = counts?.find((c) => c.status === s)?.count;
+                const label = t(`registrationStatus.${s}`);
+                return [s, count != null ? t('withCount', { label, count }) : label] as const;
+              }),
+            ]}
+            value={status ?? 'all'}
+            onChange={(v) => setF({ status: v })}
+          />
+          <ChipGroup
+            label={t('registrations.expiringLabel')}
+            caption={t('registrations.expiringLabel')}
+            value={EXPIRING.find((d) => d === f.expiring) ?? ''}
+            onChange={(v) => setF({ expiring: v })}
+            options={[
+              ['', t('registrations.expiringAny')] as const,
+              ...EXPIRING.map((d) => [d, t('registrations.expiringWithin', { days: d })] as const),
+            ]}
+          />
+          {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
+        </div>
         <input
           className="input"
           type="search"
@@ -81,16 +95,6 @@ export default function RegistrationsView() {
           placeholder={t('registrations.searchPlaceholder')}
           aria-label={t('registrations.searchLabel')}
         />
-        <Select
-          label={t('registrations.expiringLabel')}
-          value={EXPIRING.find((d) => d === f.expiring) ?? ''}
-          onChange={(v) => setF({ expiring: v })}
-          options={[
-            ['', t('registrations.expiringAny')] as const,
-            ...EXPIRING.map((d) => [d, t('registrations.expiringWithin', { days: d })] as const),
-          ]}
-        />
-        {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
       </div>
 
       {list.error ? (
@@ -114,6 +118,7 @@ export default function RegistrationsView() {
                 // Row click is a mouse shortcut; the domain link is the keyboard/AT target.
                 // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
                 <div
+                  ref={enterRowRef}
                   key={r.id}
                   role="row"
                   className="trow trow--click"
@@ -144,7 +149,7 @@ export default function RegistrationsView() {
                     )}
                     <div className="t-xs muted ellipsis">
                       {r.provider === 'fake' ? t('registrations.providerFake') : t('registrations.providerCloudflare')}
-                      {!r.customDomain && ` · ${t('registrations.notConnected')}`}
+                      {r.addresses.length === 0 && ` · ${t('registrations.notConnected')}`}
                       {r.contactPending && ` · ${t('registrations.contactPending')}`}
                     </div>
                   </div>

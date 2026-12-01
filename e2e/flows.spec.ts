@@ -33,12 +33,12 @@ test('keyboard focus is trapped in dialogs and restored on close', async ({ page
 test('tenant filters live in the URL and survive a reload', async ({ page }) => {
   await page.goto('/tenants');
   await waitForScreen(page, 'Tenants');
-  await page.getByRole('group', { name: 'Filter by plan' }).getByRole('button', { name: 'Scale' }).click();
+  await page.getByRole('radiogroup', { name: 'Filter by plan' }).getByRole('radio', { name: 'Scale' }).click();
   await expect(page).toHaveURL(/plan=Scale/);
   await page.reload();
   await waitForScreen(page, 'Tenants');
-  await expect(page.getByRole('group', { name: 'Filter by plan' }).getByRole('button', { name: 'Scale' })).toHaveAttribute(
-    'aria-pressed',
+  await expect(page.getByRole('radiogroup', { name: 'Filter by plan' }).getByRole('radio', { name: 'Scale' })).toHaveAttribute(
+    'aria-checked',
     'true',
   );
   await expect(page.getByRole('table', { name: 'Tenants' }).getByRole('row')).toHaveCount(4); // header + 3 Scale tenants

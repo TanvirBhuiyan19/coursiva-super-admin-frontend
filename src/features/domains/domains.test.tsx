@@ -1,9 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { audit } from '@/mocks/collections';
 import { connectionStore, REGISTRAR_REFUSED_TOKEN } from '@/features/platform/mock';
+import { route } from '@/mocks/http';
+import { server } from '@/mocks/server';
 import { renderApp, signInAs } from '@/test/utils';
 import { domainSettings, ICANN_BENEFITS_URL, orders, registrations, tasks } from './mock';
 import { resalePrice } from './pricing';
@@ -37,14 +40,16 @@ describe('domain registrations', () => {
     const { user, router } = renderApp('/domains');
     const list = await table('Registrations');
     await waitFor(() => expect(dataRows(list)).toHaveLength(registrations.all().length));
-    expect(screen.getByRole('button', { name: 'Grace period · 1' })).toBeInTheDocument();
+    // Nine statuses: a select, each option with its count.
+    const statusFilter = screen.getByRole('combobox', { name: 'Filter by status' });
+    await waitFor(() => expect(within(statusFilter).getByRole('option', { name: 'Grace period · 1' })).toBeInTheDocument());
 
-    await user.click(screen.getByRole('button', { name: 'Expiring · 1' }));
+    await user.selectOptions(statusFilter, 'Expiring · 1');
     await waitFor(() => expect(router.state.location.search).toContain('status=expiring'));
     await waitFor(() => expect(dataRows(list)).toHaveLength(1));
     expect(within(list).getByText('silvaculinary.online')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /^All · / }));
+    await user.selectOptions(statusFilter, 'all');
     await user.type(screen.getByRole('searchbox', { name: 'Search domains' }), 'amplify');
     await waitFor(() => expect(router.state.location.search).toContain('q=amplify'));
     await waitFor(() => expect(dataRows(list)).toHaveLength(2));
@@ -58,7 +63,7 @@ describe('domain registrations', () => {
     signInAs('Owner');
     const { user } = renderApp('/domains');
     const list = await table('Registrations');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Expiring soon' }), 'Within 30 days');
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Expiring soon' })).getByRole('radio', { name: 'Within 30 days' }));
     await waitFor(() => expect(dataRows(list)).toHaveLength(2));
     expect(dataRows(list)[0]).toHaveTextContent('silvaculinary.online');
     expect(dataRows(list)[1]).toHaveTextContent('nordicyoga.school');
@@ -75,6 +80,18 @@ describe('domain registrations', () => {
     expect(within(drawer).getByRole('article', { name: 'Transfer code · devpath.dev' })).toBeInTheDocument();
     expect(within(drawer).getByRole('region', { name: 'Orders' })).toHaveTextContent('$15.99');
     expect(hasAudit('Viewed the registrant contact of devpath.dev', 'Security')).toBe(true);
+  });
+
+  // Wave B I11: the drawer lists every address of the school under the registered domain ("Not connected" only when none).
+  it('lists the school’s addresses under a registration', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/domains');
+    const list = await table('Registrations');
+    await user.click(await within(list).findByRole('link', { name: 'amplifycoaching.academy' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Registration amplifycoaching.academy' });
+    expect(await within(drawer).findByText('amplifycoaching.academy · Verified')).toBeInTheDocument();
+    expect(within(drawer).getByText('Primary')).toBeInTheDocument();
+    expect(within(drawer).queryByText('Not connected')).not.toBeInTheDocument();
   });
 
   it('says when the registrant was erased, and flags an auto-renew mismatch', async () => {
@@ -99,7 +116,7 @@ describe('registrar tasks', () => {
     expect(items).toHaveLength(5);
     expect(items[0]).toHaveAccessibleName('Transfer code · devpath.dev');
     expect(items[4]).toHaveAccessibleName('Contact update · amplifycoaching.academy');
-    expect(screen.getByRole('button', { name: 'Registration review · 1' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Registration review · 1' })).toBeInTheDocument();
     const details = within(items[0]!).getByRole('definition');
     expect(within(items[0]!).getByRole('term')).toHaveTextContent('Requested');
     expect(details.textContent).not.toBe('');
@@ -189,10 +206,40 @@ describe('registrar tasks', () => {
     expect(hasAudit('Cancelled registration_review task for atlaslang.io', 'Tenants')).toBe(true);
   });
 
+  it('keeps the review open when the registrar hasn’t settled the registration (no refund)', async () => {
+    signInAs('Owner');
+    const message =
+      'The registrar hasn’t settled atlaslang.io yet, so it can’t be refunded. Wait until the registrar settles it (or cancel it at the registrar), then try again.';
+    server.use(
+      http.post(route('/domains/tasks/:id/cancel'), () =>
+        HttpResponse.json({ message, code: 'conflict', reason: 'registrar_pending' }, { status: 409 }),
+      ),
+    );
+    const { user } = renderApp('/domains/tasks');
+    const card = await taskCard('Registration review · atlaslang.io');
+    await user.click(within(card).getByRole('button', { name: /^Cancel the/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel Registration review — atlaslang.io' });
+    expect(within(dialog).getByText(/never as account credit/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel and refund the school' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    expect(tasks.find('rgt_review')!.status).toBe('open');
+    expect(orders.find('dord_atl1')!.status).not.toBe('refunded');
+  });
+
+  it('warns that cancelling a renew task refunds the paid renewal', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/domains/tasks');
+    const card = await taskCard('Renew · northstarsales.co');
+    await user.click(within(card).getByRole('button', { name: /^Cancel the/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel Renew — northstarsales.co' });
+    expect(within(dialog).getByText(/refunds the paid renewal in full to the school’s card/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Cancel and refund the school' })).toBeInTheDocument();
+  });
+
   it('shows settled tasks under All, and refuses settling twice', async () => {
     signInAs('Owner');
     const { user } = renderApp('/domains/tasks');
-    await user.click(await screen.findByRole('button', { name: 'All' }));
+    await user.click(await screen.findByRole('radio', { name: 'All' }));
     const done = await taskCard('Transfer code · bloomfloristry.net');
     expect(within(done).getByText(/Done by Priya Nair/)).toBeInTheDocument();
     expect(within(done).queryByRole('button', { name: /^Complete/ })).not.toBeInTheDocument();
@@ -252,11 +299,11 @@ describe('domain orders', () => {
     const { user, router } = renderApp('/domains/orders');
     const list = await table('Domain orders');
     await waitFor(() => expect(dataRows(list)).toHaveLength(orders.where((o) => o.status !== 'quoted').length));
-    await user.click(screen.getByRole('button', { name: 'Problems' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Order status' }), 'problem');
     await waitFor(() => expect(router.state.location.search).toContain('status=problem'));
     await waitFor(() => expect(dataRows(list)).toHaveLength(3));
     expect(within(list).getByText(/card refund failed, so the account was credited/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Refunded' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Order status' }), 'refunded');
     await waitFor(() => expect(dataRows(list)).toHaveLength(1));
     expect(dataRows(list)[0]).toHaveTextContent('kodo-design.courses');
   });
@@ -330,7 +377,10 @@ describe('domain settings', () => {
     connectionStore.patch({ credentials: connectionStore.get().credentials.filter((c) => c.connection !== 'cloudflare_registrar') });
     renderApp('/domains/settings');
     expect(await screen.findByText(/Cloudflare Registrar isn’t connected, so schools can’t buy domains/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Connections → Custom domains' })).toHaveAttribute('href', '/platform/connections?section=cdn');
+    expect(screen.getByRole('link', { name: 'Connections → Custom domains' })).toHaveAttribute(
+      'href',
+      '/platform/connections?section=cdn#conn-cloudflare_registrar',
+    );
     expect(screen.getByRole('option', { name: 'Cloudflare Registrar (not connected)' })).toBeInTheDocument();
 
     domainSettings.patch({ registrar: 'fake' });

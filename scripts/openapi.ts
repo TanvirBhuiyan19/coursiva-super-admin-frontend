@@ -204,6 +204,31 @@ function successResponse(r: ResponseDef, feature: string) {
           },
         },
       ] as const;
+    case 'cursorList':
+      return [
+        '200',
+        {
+          description: 'One page, newest first: pass `meta.next_cursor` back as `cursor` for the next page (null = the last).',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['data', 'meta'],
+                properties: {
+                  data: { type: 'array', items: schemaOf(r.schema, feature) },
+                  meta: {
+                    type: 'object',
+                    required: ['next_cursor'],
+                    properties: { next_cursor: { type: ['string', 'null'] } },
+                    additionalProperties: false,
+                  },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+      ] as const;
     case 'paginated': {
       const meta = r.meta
         ? { allOf: [{ $ref: '#/components/schemas/PaginationMeta' }, schemaOf(r.meta, feature)] }

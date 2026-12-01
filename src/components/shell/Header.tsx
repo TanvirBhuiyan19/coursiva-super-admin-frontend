@@ -250,7 +250,7 @@ export default function Header({ screen }: { screen: ScreenDef | undefined }) {
           type="button"
           className="sys-status"
           title={status.incident?.title ?? sysLabel}
-          onClick={() => navigate(`${pathOf('flags')}?section=status`)}
+          onClick={() => navigate(`${pathOf('flags')}?section=status#system-status`)}
           style={{ color: degraded ? 'var(--aFg)' : 'var(--gFg)' }}
         >
           <Dot tone={degraded ? 'warn' : 'good'} size={8} />

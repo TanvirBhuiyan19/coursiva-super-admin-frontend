@@ -727,6 +727,12 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   weeklyDigest: true,
   billingAlerts: true,
   incidentAlerts: true,
+  // Sound effects
+  soundsConsole: true,
+  soundsDashboard: true,
+  soundsSchoolSites: true,
+  soundsMarketingSite: false,
+  soundsVolume: 40,
   // Maintenance
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -736,8 +742,10 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
 export interface Pricing {
   prices: Record<Plan, number>;
   annualDiscountPct: number;
+  /** On (default) = schools choose yearly (preselected) or monthly; off = yearly only (schools already on monthly keep it). Missing in an older stored row = on. */
+  monthlyBilling?: boolean;
 }
-export const pricing = singleton<Pricing>('pricing', () => ({ prices: { ...LIST_PRICE }, annualDiscountPct: 20 }));
+export const pricing = singleton<Pricing>('pricing', () => ({ prices: { ...LIST_PRICE }, annualDiscountPct: 20, monthlyBilling: true }));
 
 /** Extension key → plans that get it free (owned by Extensions, read by Entitlements and tenants). */
 export const extensionInclusions = singleton<Record<string, Plan[]>>('extensionInclusions', () => ({}));
@@ -786,7 +794,7 @@ export const notifications = collection<NotificationRow>('notifications', () => 
     tone: 'bad',
     createdAt: ago({ h: 2 }),
     readAt: null,
-    href: '/revenue',
+    href: '/revenue#revenue-dunning',
   },
   {
     id: 'nt_2',
@@ -804,7 +812,14 @@ export const notifications = collection<NotificationRow>('notifications', () => 
     readAt: null,
     href: '/tenants/tn_kodo',
   },
-  { id: 'nt_4', text: '5 failed sign-ins blocked on admin console', tone: 'bad', createdAt: ago({ d: 4 }), readAt: null, href: '/audit' },
+  {
+    id: 'nt_4',
+    text: '5 failed sign-ins blocked on admin console',
+    tone: 'bad',
+    createdAt: ago({ d: 4 }),
+    readAt: null,
+    href: '/audit?category=Security',
+  },
 ]);
 
 export interface SessionState {

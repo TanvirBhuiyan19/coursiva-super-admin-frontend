@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, Empty, ErrorState, Pagination, Select, SkeletonRows, Spinner, Toggle } from '@/components/ui';
+import { Card, Empty, ErrorState, Pagination, Select, SkeletonRows, Spinner, Toggle, enterRowRef } from '@/components/ui';
 import { SearchPicker } from '@/components/ui/SearchPicker';
 import { useCan } from '@/features/auth/useCan';
 import { useTenantSearch } from '@/features/tenants/api';
@@ -136,7 +136,7 @@ function RecentExports() {
             style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}
           >
             {q.data.data.map((job) => (
-              <li key={job.id} className="row" style={{ padding: '10px 0' }}>
+              <li ref={enterRowRef} key={job.id} className="row" style={{ padding: '10px 0' }}>
                 <span className="min0" style={{ flex: 1 }}>
                   <span className="ellipsis" style={{ fontWeight: 600, display: 'block' }}>
                     {job.tenantName}
@@ -212,7 +212,7 @@ export function TenantExports() {
   const [format, setFormat] = useState<ExportFormat>('json');
   const [includeMedia, setIncludeMedia] = useState(true);
   return (
-    <Card title={t('exports.title')}>
+    <Card id="backup-exports" title={t('exports.title')}>
       <p className="t-sm muted" style={{ marginTop: -4, marginBottom: 0 }}>
         {t('exports.intro')}
       </p>

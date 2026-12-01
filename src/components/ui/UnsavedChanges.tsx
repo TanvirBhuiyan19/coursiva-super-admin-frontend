@@ -7,9 +7,13 @@ import { Modal } from './Overlay';
  * Guards a form with unsaved edits: asks before in-app navigation (React Router blocker)
  * and before closing or reloading the tab (beforeunload).
  */
-export function UnsavedChangesGuard({ when }: { when: boolean }) {
+export function UnsavedChangesGuard({ when, allow }: { when: boolean; allow?: (pathname: string) => boolean }) {
   const tc = useCommonT();
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => when && currentLocation.pathname !== nextLocation.pathname);
+  // `allow`: moves the page makes itself (a new record getting its address, a deleted one going back to its list).
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      when && currentLocation.pathname !== nextLocation.pathname && !(allow?.(nextLocation.pathname) ?? false),
+  );
 
   useEffect(() => {
     if (!when) return undefined;

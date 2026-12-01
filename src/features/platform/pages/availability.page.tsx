@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, ChipGroup, Dot, Empty, QueryState, Screen, SkeletonRows } from '@/components/ui';
+import { Badge, Card, ChipGroup, Dot, Empty, QueryState, Screen, SkeletonRows, enterRowRef } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { hasBrandLogo } from '@/components/ui/brandMarks';
 import { num } from '@/lib/format';
+import { useT as useCommonT } from '@/lib/i18n/common';
 import { useUrlState } from '@/lib/useUrlState';
 import { useAvailability, usePlatformConnections } from '../api';
 import { useT } from '../i18n';
@@ -29,10 +30,15 @@ function brandOf(key: string): string | null {
   return hasBrandLogo(brand) ? brand : null;
 }
 
-/** Media-screen services (storage, DRM, Mux) aren't on Connections; everything else links to its Connections tab. */
+/**
+ * The card to connect the first missing service on: its Connections tab and card (`?section=<kind>#conn-<key>`).
+ * Media-screen services (storage, DRM, Mux) aren't on Connections: Mux is a card in Video & storage → DRM.
+ */
 function connectHref(keys: string[], connections: PlatformConnection[] | undefined) {
-  const kind = connections?.find((x) => keys.includes(x.key))?.kind;
-  return kind ? `${pathOf('connections')}?section=${kind}` : connections ? pathOf('media') : pathOf('connections');
+  const c = connections?.find((x) => keys.includes(x.key));
+  if (c) return `${pathOf('connections')}?section=${c.kind}#conn-${c.key}`;
+  if (keys.includes('mux')) return `${pathOf('media')}?section=drm#conn-mux`;
+  return connections ? pathOf('media') : pathOf('connections');
 }
 
 function Row({ c, connections }: { c: Capability; connections: PlatformConnection[] | undefined }) {
@@ -42,7 +48,7 @@ function Row({ c, connections }: { c: Capability; connections: PlatformConnectio
   const names = missing.map((r) => r.label).join(', ');
   const brand = brandOf(c.key);
   return (
-    <li className="row" style={{ alignItems: 'flex-start', gap: 14, padding: '12px 0' }}>
+    <li id={`avail-cap-${c.key}`} ref={enterRowRef} className="row" style={{ alignItems: 'flex-start', gap: 14, padding: '12px 0' }}>
       <div className="min0" style={{ flex: 1 }}>
         <div className="hstack wrap" style={{ gap: '4px 8px' }}>
           {brand && <BrandLogo brand={brand} size={16} />}
@@ -78,12 +84,23 @@ function Row({ c, connections }: { c: Capability; connections: PlatformConnectio
   );
 }
 
-function Group({ label, list, connections }: { label: string; list: Capability[]; connections: PlatformConnection[] | undefined }) {
+function Group({
+  id,
+  label,
+  list,
+  connections,
+}: {
+  id: string;
+  label: string;
+  list: Capability[];
+  connections: PlatformConnection[] | undefined;
+}) {
   const t = useT();
   const total = list.length;
   const on = list.filter((c) => c.on).length;
   return (
     <Card
+      id={`avail-${id}`}
       title={label}
       right={
         <span className="t-xs muted nowrap" style={{ fontWeight: 600 }}>
@@ -102,6 +119,7 @@ function Group({ label, list, connections }: { label: string; list: Capability[]
 
 function Catalogue({ a }: { a: Availability }) {
   const t = useT();
+  const tc = useCommonT();
   const connections = usePlatformConnections().data;
   const [f, setF] = useUrlState({ q: '', show: 'all' });
   const show: Filter = (FILTERS as readonly string[]).includes(f.show) ? (f.show as Filter) : 'all';
@@ -115,34 +133,34 @@ function Catalogue({ a }: { a: Availability }) {
       {/* The finder stays in view while the long list scrolls under it. */}
       <div style={{ position: 'sticky', top: 0, zIndex: 4, background: 'var(--pg)', margin: '-12px 0 -4px', padding: '12px 0 4px' }}>
         <Card tight>
-          <div className="hstack wrap" style={{ gap: '10px 14px' }}>
-            <input
-              className="input"
-              type="search"
-              style={{ flex: '1 1 240px', minWidth: 0, padding: '8px 11px', fontSize: 12.5 }}
-              value={f.q}
-              onChange={(e) => setF({ q: e.target.value })}
-              placeholder={t('availability.findPlaceholder')}
-              aria-label={t('availability.findLabel')}
-            />
+          <div className="toolbar">
             <ChipGroup
               label={t('availability.filterLabel')}
-              size="sm"
+              caption={tc('filters.show')}
               options={FILTERS.map(
                 (k) => [k, t('availability.filterCount', { label: t(`availability.filter.${k}`), count: num(counts[k]) })] as const,
               )}
               value={show}
               onChange={(v) => setF({ show: v })}
             />
+            <input
+              className="input"
+              type="search"
+              style={{ flex: '0 1 280px', minWidth: 0, padding: '8px 11px', fontSize: 12.5 }}
+              value={f.q}
+              onChange={(e) => setF({ q: e.target.value })}
+              placeholder={t('availability.findPlaceholder')}
+              aria-label={t('availability.findLabel')}
+            />
           </div>
-          {/* The chips carry the counts on screen; screen readers hear how many rows the finder left. */}
+          {/* The filter options carry the counts on screen; screen readers hear how many rows the finder left. */}
           <div className="sr-only" aria-live="polite">
             {t('availability.summary', { shown: num(shown.length), total: num(a.capabilities.length) })}
           </div>
         </Card>
       </div>
       {groups.length ? (
-        groups.map((g) => <Group key={g.key} label={g.label} list={g.list} connections={connections} />)
+        groups.map((g) => <Group key={g.key} id={g.key} label={g.label} list={g.list} connections={connections} />)
       ) : (
         <Card>
           <Empty

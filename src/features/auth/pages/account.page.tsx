@@ -1,6 +1,7 @@
 import { Screen, SkeletonRows } from '@/components/ui';
 import { useSession } from '../api';
 import { PasswordCard } from '../components/PasswordCard';
+import { SoundEffectsCard } from '../components/SoundEffectsCard';
 import { TwoFactorCard } from '../components/TwoFactorCard';
 import { useT } from '../i18n';
 
@@ -26,6 +27,7 @@ export default function AccountPage() {
       )}
       <TwoFactorCard user={user} />
       <PasswordCard />
+      <SoundEffectsCard user={user} />
     </Screen>
   );
 }

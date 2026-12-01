@@ -9,20 +9,9 @@ import { AvailabilityToggle } from '../components/AvailabilityToggle';
 import { useDeleteConnection, usePlatformConnections, useSaveConnection, useTestConnection } from '../api';
 import { useT } from '../i18n';
 import type { ConnectionKind, PlatformConnection } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = [
-  'payments',
-  'cdn',
-  'push',
-  'email',
-  'ads',
-  'insights',
-  'ai',
-  'security',
-  'monitoring',
-  'video',
-  'oauth',
-] as const satisfies readonly ConnectionKind[];
+const SECTIONS = SECTION_IDS.connections satisfies readonly ConnectionKind[];
 
 /** Tab icons (24×24 outline paths). */
 const SECTION_ICONS: Record<(typeof SECTIONS)[number], string> = {
@@ -111,7 +100,7 @@ export default function ConnectionsPage() {
       <Card>
         <p className="t-sm muted" style={{ margin: 0, lineHeight: 1.55 }}>
           {t('connections.intro')}{' '}
-          <Link to={pathOf('media')} className="link">
+          <Link to={`${pathOf('media')}?section=storage`} className="link">
             {t('connections.mediaLink')}
           </Link>
         </p>

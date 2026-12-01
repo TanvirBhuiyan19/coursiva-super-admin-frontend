@@ -16,6 +16,7 @@ import {
   SkeletonRows,
   Spinner,
   Textarea,
+  enterRowRef,
 } from '@/components/ui';
 import { errorMessage } from '@/lib/api/errors';
 import { formatDate } from '@/lib/format';
@@ -172,7 +173,7 @@ export default function AnnouncePage() {
         ) : (
           <ol className="stack plain-list" aria-label={t('history.label')} style={{ marginTop: 6 }}>
             {history.data.data.map((a) => (
-              <li key={a.id} className="row wrap" style={{ padding: '12px 0' }}>
+              <li ref={enterRowRef} key={a.id} className="row wrap" style={{ padding: '12px 0' }}>
                 <span style={{ flex: 1, minWidth: 200, fontSize: 13, fontWeight: 500, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
                   {a.message}
                 </span>

@@ -12,6 +12,7 @@ import {
   SkeletonRows,
   TRow,
   UnsavedChangesGuard,
+  enterRowRef,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { useSession } from '@/features/auth/api';
@@ -45,14 +46,17 @@ export function PayoutsSection() {
   const t = useT();
   const can = useCan();
   const funding = usePayoutFunding();
-  const [url, setUrl] = useUrlState({ bpage: '1' });
+  // The open batch is in the URL (`?batch=`), so the "Partner payout batch drafted" notice can link straight to it.
+  const [url, setUrl] = useUrlState({ bpage: '1', batch: '' });
   const batches = usePayoutBatches({ page: Number(url.bpage) || 1 });
   const draft = useDraftPayoutBatch();
-  const [open, setOpen] = useState<string | null>(null);
+  const open = url.batch || null;
+  const setOpen = (batch: string) => setUrl({ batch });
   const cols = '110px 1fr 100px 120px 1fr';
   return (
     <>
       <Card
+        id="partner-batches"
         title={t('sections.payouts')}
         right={
           can('partners.payout') ? (
@@ -150,6 +154,7 @@ function BatchDetail({ id }: { id: string }) {
         const ownDraft = b.createdBy != null && b.createdBy === me.data?.id;
         return (
           <Card
+            id="partner-batch"
             title={t('payouts.detail', { period: b.period })}
             right={<Badge tone={batchTone(b.status)}>{t(`batchStatus.${b.status}`)}</Badge>}
           >
@@ -166,7 +171,12 @@ function BatchDetail({ id }: { id: string }) {
             )}
             <ul className="plain-list">
               {(b.items ?? []).map((i) => (
-                <li key={i.id} className="row hstack" style={{ justifyContent: 'space-between', padding: '8px 0', gap: 10 }}>
+                <li
+                  ref={enterRowRef}
+                  key={i.id}
+                  className="row hstack"
+                  style={{ justifyContent: 'space-between', padding: '8px 0', gap: 10 }}
+                >
                   <span className="ellipsis">{i.payeeName ?? i.payeeId}</span>
                   <span className="hstack" style={{ gap: 8 }}>
                     <span>{t(`rails.${i.rail === 'paypal' ? 'paypal' : 'stripe'}`)}</span>

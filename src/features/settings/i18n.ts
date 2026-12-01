@@ -37,6 +37,10 @@ export const { t, useT } = defineMessages('settings', {
     billing: { label: 'Billing & dunning', blurb: 'Who bills schools, and what happens when a payment fails.' },
     tax: { label: 'Tax & invoicing', blurb: 'Tax collection at checkout and invoice numbering.' },
     notifications: { label: 'Notifications', blurb: 'Which platform emails staff receive.' },
+    sounds: {
+      label: 'Sound effects',
+      blurb: 'Short, quiet sounds when people click buttons, tabs and switches. Anyone can still mute them on their own device.',
+    },
     integrations: { label: 'Integrations', blurb: 'What tenants may connect from the marketplace.' },
     maintenance: { label: 'Maintenance', blurb: 'Take tenant sites offline without taking the console with them.' },
     appearance: { label: 'Appearance', blurb: 'Your own console palette. Nobody else sees this one.' },
@@ -168,6 +172,17 @@ export const { t, useT } = defineMessages('settings', {
     weeklyDigest: { label: 'Weekly platform digest', help: 'MRR, sign-ups and churn summary every Monday.' },
     billingAlerts: { label: 'Billing alerts', help: 'Failed charges, disputes and dunning outcomes.' },
     incidentAlerts: { label: 'Incident alerts', help: 'Status page incidents and degraded-performance events.' },
+    soundsConsole: { label: 'Console', help: 'Click sounds in this console, for every staff member.' },
+    soundsDashboard: { label: 'School dashboards', help: 'Click sounds in every school’s dashboard.' },
+    soundsSchoolSites: {
+      label: 'School sites',
+      help: 'Lets schools turn click sounds on for their own site. Each school still chooses in Site builder → Settings (off until they do). Turning this off silences every school site.',
+    },
+    soundsMarketingSite: { label: 'Marketing site', help: 'Click sounds on the public marketing site.' },
+    soundsVolume: {
+      label: 'Volume',
+      help: 'How loud every interface sound is, from 5% to 100%. Applies everywhere sounds are on.',
+    },
     maintenanceMode: {
       label: 'Maintenance mode',
       help: 'Tenant dashboards and school sites answer 503 with the message below. This console keeps working.',
@@ -183,6 +198,9 @@ export const { t, useT } = defineMessages('settings', {
   },
   options: {
     moneyRange: '{min}–{max} ({currency})',
+    volumeValue: '{value}%',
+    previewSound: 'Preview sound',
+    previewMuted: 'Sound effects are muted on this device — turn them on in Account to hear the preview.',
     hours: { one: '{count} hour', other: '{count} hours' },
     minutes: { one: '{count} minute', other: '{count} minutes' },
     retries: { one: '{count} retry', other: '{count} retries' },
@@ -273,6 +291,7 @@ export const { t, useT } = defineMessages('settings', {
     ip: '“{value}” isn’t an IP address or CIDR range.',
     oneTapHost: '“{value}” isn’t a host name — use something like learn.example.com (no https://, port, path or wildcard).',
     impersonationRange: 'Enter a limit between 15 and 240 minutes.',
+    volumeRange: 'Volume must be between 5 and 100.',
     maintenanceMessage: 'Tell tenants what’s happening before turning maintenance on.',
     choose: 'Choose an option.',
     taxId: 'Use 2–40 letters, numbers, spaces and . - / characters.',

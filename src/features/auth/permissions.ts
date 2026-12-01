@@ -26,6 +26,8 @@ export const PERMISSIONS = [
   'partners.view',
   'partners.manage', // applications, partners, referrals, programme terms
   'partners.payout', // payout batches (four-eyes above the threshold), tax-form review, commission reversals
+  'website.view',
+  'website.manage', // coursiva.com social proof (facts, rating, testimonials, badges, results) and the blog
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -68,4 +70,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'partners.view': 'View partners',
   'partners.manage': 'Manage partners',
   'partners.payout': 'Pay partners',
+  'website.view': 'View website content',
+  'website.manage': 'Manage website content',
 };

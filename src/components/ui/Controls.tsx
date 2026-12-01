@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from '@/lib/cx';
 
 /** An option is either a value (shown as-is) or a [value, label] pair. */
@@ -16,6 +16,7 @@ interface ChipProps {
   disabled?: boolean;
 }
 
+/** A toggle tag (multi-select tags, removable tokens; `aria-pressed`). Single-choice filters use `ChipGroup`, not a row of chips. */
 export function Chip({ on, onClick, size, accent, children, title, disabled }: ChipProps) {
   return (
     <button
@@ -35,32 +36,46 @@ interface ChipGroupProps<V extends string> {
   options: readonly Option<V>[];
   value: V;
   onChange: (v: V) => void;
+  /** @deprecated Ignored: every filter renders at the one compact toolbar size. Kept so older callers still compile. */
   size?: 'sm' | 'xs';
+  /** @deprecated Ignored (see `size`). */
   accent?: boolean;
   /** Accessible name for the group, e.g. "Filter by plan". */
   label: string;
-  /** Short visible caption before the chips (e.g. "Plan"), for rows with more than one group. */
+  /** Short visible caption before the control (e.g. "Plan"). Shown for every long list (falls back to `label`). */
   caption?: string;
 }
 
-/** Single-select filter chips. */
-export function ChipGroup<V extends string>({ options, value, onChange, size, accent, label, caption }: ChipGroupProps<V>) {
+/** Up to this many options render as a segmented track; more become a `<select>` so a long list never wraps into rows. */
+export const CHIP_GROUP_MAX_SEGMENTS = 6;
+
+/**
+ * A single-choice filter or period picker — the one style used across the console, so pages never diverge:
+ * up to six options render as the compact segmented track (`Seg size="sm"`, a radiogroup with arrow keys);
+ * more render as a compact labelled `<select>`. Put it in a `.toolbar` row with the page's other filters.
+ * (Multi-select tags and removable tokens use `Chip`.)
+ */
+export function ChipGroup<V extends string>({ options, value, onChange, label, caption }: ChipGroupProps<V>) {
+  const id = useId();
+  if (options.length > CHIP_GROUP_MAX_SEGMENTS) {
+    return (
+      <div className="filter-field">
+        <label className="filter-caption" htmlFor={id}>
+          {caption ?? label}
+        </label>
+        <Select id={id} className="select select--sm" label={label} options={options} value={value} onChange={onChange} />
+      </div>
+    );
+  }
   return (
-    <div role="group" aria-label={label} className="hstack wrap" style={{ gap: 6 }}>
+    <div className="filter-field">
       {caption != null && (
-        // The group's accessible name already says this; the caption is the visual version of it.
-        <span className="chip-caption" aria-hidden="true">
+        // The radiogroup's accessible name already says this; the caption is the visual version of it.
+        <span className="filter-caption" aria-hidden="true">
           {caption}
         </span>
       )}
-      {options.map((o) => {
-        const [v, text] = split(o);
-        return (
-          <Chip key={v} on={value === v} onClick={() => onChange(v)} size={size} accent={accent}>
-            {text}
-          </Chip>
-        );
-      })}
+      <Seg size="sm" label={label} options={options} value={value} onChange={onChange} />
     </div>
   );
 }
@@ -71,13 +86,37 @@ interface SegProps<V extends string> {
   onChange: (v: V) => void;
   label: string;
   disabled?: boolean;
+  /** `sm`: a compact toolbar control (date ranges, view switches) on a soft track, sized to its options. */
+  size?: 'sm';
 }
 
-/** Segmented radio control (plan / region pickers). */
-export function Seg<V extends string>({ options, value, onChange, label, disabled }: SegProps<V>) {
+/**
+ * Segmented radio control (plan / region pickers; `size="sm"` for toolbars). A proper radiogroup: one tab stop (the
+ * checked option), arrow keys move and select (wrapping), Home / End jump to the ends.
+ */
+export function Seg<V extends string>({ options, value, onChange, label, disabled, size }: SegProps<V>) {
+  const values = options.map((o) => split(o)[0]);
+  const checked = values.indexOf(value);
+  // With nothing checked (e.g. a custom date range), the first option is the tab stop.
+  const tabStop = checked === -1 ? 0 : checked;
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const n = values.length;
+    let next: number;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % n;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i - 1 + n) % n;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = n - 1;
+    else return;
+    e.preventDefault();
+    const v = values[next];
+    if (v === undefined) return;
+    const group = e.currentTarget.parentElement;
+    group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+    if (v !== value) onChange(v);
+  };
   return (
-    <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map((o) => {
+    <div className={size === 'sm' ? 'seg seg--sm' : 'seg'} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
+      {options.map((o, i) => {
         const [v, text] = split(o);
         return (
           <button
@@ -85,9 +124,11 @@ export function Seg<V extends string>({ options, value, onChange, label, disable
             type="button"
             role="radio"
             aria-checked={value === v}
+            tabIndex={i === tabStop ? 0 : -1}
             disabled={disabled}
             className={value === v ? 'is-on' : ''}
             onClick={() => onChange(v)}
+            onKeyDown={(e) => onKeyDown(e, i)}
           >
             {text}
           </button>

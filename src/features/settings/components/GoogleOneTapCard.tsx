@@ -83,7 +83,7 @@ export function GoogleOneTapCard() {
               <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, lineHeight: 1.55 }}>
                 <li>
                   {t('oneTap.step1')}{' '}
-                  <Link to={pathOf('connections')} className="link">
+                  <Link to={`${pathOf('connections')}?section=oauth#conn-oauth_google`} className="link">
                     {t('oneTap.step1Link')}
                   </Link>
                 </li>

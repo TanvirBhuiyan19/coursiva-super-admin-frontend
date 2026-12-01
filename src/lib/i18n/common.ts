@@ -54,6 +54,33 @@ export const { t, useT, source } = defineMessages('common', {
     justNow: 'just now',
     vsPreviousPeriod: 'vs previous period',
   },
+  /** Short visible captions in front of toolbar filters (`ChipGroup caption`); the group's full name is its aria-label. */
+  filters: {
+    status: 'Status',
+    kind: 'Kind',
+    category: 'Category',
+    period: 'Period',
+    view: 'View',
+    role: 'Role',
+    severity: 'Severity',
+    segment: 'Segment',
+    plan: 'Plan',
+    show: 'Show',
+    region: 'Region',
+  },
+  /** Reordering lists (components/ui/DragReorder.tsx). */
+  reorder: {
+    group: 'Reorder {name}',
+    up: 'Move {name} up',
+    down: 'Move {name} down',
+    handle: 'Drag to reorder {name}',
+    roleDescription: 'Draggable item',
+    instructions: 'Press Space or Enter to pick up, the arrow keys to move, Space or Enter to drop, Escape to cancel.',
+    picked: 'Picked up {name}, position {position} of {count}. Use the arrow keys to move it.',
+    moved: '{name} moved to position {position} of {count}.',
+    dropped: '{name} dropped at position {position} of {count}.',
+    cancelled: 'Reorder cancelled. {name} is back at position {position} of {count}.',
+  },
   /** Live status of a self-refreshing screen (overview, system status). */
   live: {
     status: 'Live · updated {ago}',
@@ -105,7 +132,15 @@ export const { t, useT, source } = defineMessages('common', {
     tenantStatus: { Active: 'Active', Trial: 'Trial', 'Past due': 'Past due', Suspended: 'Suspended' },
     tenantHealth: { Healthy: 'Healthy', Watch: 'Watch', 'At risk': 'At risk' },
     region: { EU: 'EU', US: 'US', UK: 'UK', APAC: 'APAC' },
-    auditCategory: { Tenants: 'Tenants', Billing: 'Billing', Flags: 'Flags', Security: 'Security', Auth: 'Auth' },
+    auditCategory: {
+      Tenants: 'Tenants',
+      Billing: 'Billing',
+      Flags: 'Flags',
+      Security: 'Security',
+      Auth: 'Auth',
+      Website: 'Website',
+      Assistant: 'Assistant',
+    },
     limit: {
       storageGb: 'Storage (GB)',
       staffSeats: 'Staff seats',
@@ -116,6 +151,7 @@ export const { t, useT, source } = defineMessages('common', {
       aiCredits: 'AI credits',
       smsCredits: 'SMS credits',
       liveSessions: 'Live sessions at once',
+      customDomains: 'Custom domains',
     },
   },
   language: {

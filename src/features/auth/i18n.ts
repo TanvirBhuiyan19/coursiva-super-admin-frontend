@@ -40,6 +40,12 @@ export const { t, useT } = defineMessages('auth', {
   },
   account: {
     screenLabel: 'Account security',
+    sounds: {
+      title: 'Sound effects',
+      badge: 'Only you · this device',
+      label: 'Play click sounds',
+      help: 'Short, quiet sounds when you click buttons, tabs and switches in this console. Only changes this browser on this device.',
+    },
     setupRequired: 'The platform requires two-factor authentication for every staff account. Set it up below to keep using the console.',
     twoFactor: {
       title: 'Two-factor authentication',

@@ -18,22 +18,13 @@ import {
   type SettingsSection,
 } from '../types';
 import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isOneTapHost, isSubdomainLabel, isTimezone, splitLines } from '../validation';
+import { SECTION_IDS } from '@/app/deepLinks';
 
 /** Sections of the screen, in nav order: the `PlatformSettings` sections plus the other cards. */
-export const SCREEN_SECTIONS = [
-  'platform',
-  'signup',
-  'branding',
-  'legal',
-  'email',
-  'security',
-  'billing',
-  'tax',
-  'notifications',
-  'integrations',
-  'maintenance',
-  'appearance',
-] as const;
+export const SCREEN_SECTIONS = SECTION_IDS.settings;
+
+/** Deep-link id of one setting's row: `requireStaffTwoFactor` → `setting-require-staff-two-factor` (`?section=security#…`). */
+export const settingAnchor = (key: string) => `setting-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 export type ScreenSection = (typeof SCREEN_SECTIONS)[number];
 
 export const SECTION_ICONS: Record<ScreenSection, string> = {
@@ -46,6 +37,7 @@ export const SECTION_ICONS: Record<ScreenSection, string> = {
   billing: 'M2 7h20v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 7l2-4h16l2 4M2 11h20',
   tax: 'M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22zM9 7h6M9 11h6M9 15h4',
   notifications: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+  sounds: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
   integrations: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6',
   maintenance: 'M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 1 5.4-5.4z',
   appearance:
@@ -87,7 +79,9 @@ export type FieldKind =
   | 'color'
   | 'tenants'
   /** The billing provider: a segmented control that also says which providers aren't connected yet. */
-  | 'provider';
+  | 'provider'
+  /** A 5–100 % loudness: a slider showing its value, with a button that plays a sample at the chosen (unsaved) level. */
+  | 'volume';
 export interface FieldSpec {
   key: SettingKey;
   kind: FieldKind;
@@ -184,6 +178,13 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'weeklyDigest', kind: 'toggle' },
     { key: 'billingAlerts', kind: 'toggle' },
     { key: 'incidentAlerts', kind: 'toggle' },
+  ],
+  sounds: [
+    { key: 'soundsConsole', kind: 'toggle' },
+    { key: 'soundsDashboard', kind: 'toggle' },
+    { key: 'soundsSchoolSites', kind: 'toggle' },
+    { key: 'soundsMarketingSite', kind: 'toggle' },
+    { key: 'soundsVolume', kind: 'volume', min: 5, max: 100 },
   ],
   maintenance: [
     { key: 'maintenanceMode', kind: 'toggle' },
@@ -292,6 +293,11 @@ const schema = z.object({
   weeklyDigest: z.boolean(),
   billingAlerts: z.boolean(),
   incidentAlerts: z.boolean(),
+  soundsConsole: z.boolean(),
+  soundsDashboard: z.boolean(),
+  soundsSchoolSites: z.boolean(),
+  soundsMarketingSite: z.boolean(),
+  soundsVolume: int(5, 100, 'validation.volumeRange'),
   maintenanceMode: z.boolean(),
   maintenanceMessage: maxLen(300),
   maintenanceExemptTenants: z.array(z.string()).max(100),

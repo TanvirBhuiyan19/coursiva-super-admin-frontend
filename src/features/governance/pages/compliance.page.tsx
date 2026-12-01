@@ -27,8 +27,9 @@ import { dueLabel } from '../components/format';
 import { SubProcessorsCard } from '../components/SubProcessorsCard';
 import { useT } from '../i18n';
 import { RETENTION_PERIODS, type Dsar, type DsarType, type RetentionPeriod, type RetentionSetting } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['dsars', 'retention', 'processors'] as const;
+const SECTIONS = SECTION_IDS.compliance;
 
 const COLS = 'minmax(0,1.6fr) minmax(0,1.5fr) minmax(0,0.9fr) minmax(0,0.9fr) minmax(0,1fr) minmax(0,1.3fr)';
 const TYPE_TONE: Record<DsarType, Tone> = { Access: 'info', Deletion: 'bad', Portability: 'warn' };
@@ -79,7 +80,7 @@ function DsarTable() {
   const list = useDsars(undefined, Number(f.dsarPage) || 1);
   if (list.error) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   return (
-    <Card title={t('compliance.dsars.title')} sub={t('compliance.dsars.sub')} className="table-scroll">
+    <Card id="compliance-dsars" title={t('compliance.dsars.title')} sub={t('compliance.dsars.sub')} className="table-scroll">
       <div role="table" aria-label={t('compliance.dsars.title')} aria-busy={list.isFetching}>
         <TRow cols={COLS} min={760} head>
           <div role="columnheader">{t('compliance.dsars.requester')}</div>

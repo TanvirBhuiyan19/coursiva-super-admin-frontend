@@ -30,6 +30,9 @@ export const SCREENS = [
   S('overview', 'tenants.view', '/'),
   S('tenants', 'tenants.view'),
   S('support', 'support.view'),
+  // The Coursiva Assistant (AI support chat in school dashboards): usage, content gaps, guide articles, settings
+  // (docs/api/assistant.md). A tab of Support, so it has no sidebar entry of its own.
+  S('assistant', 'support.view', '/support/assistant'),
   // Domain resale (docs/api/domains.md): registrations, /domains/tasks, /domains/orders, /domains/settings.
   S('domains', 'tenants.view'),
   S('revenue', 'billing.view'),
@@ -37,6 +40,13 @@ export const SCREENS = [
   S('ext', 'billing.view', '/extensions'),
   // Coursiva's own partner programme (docs/api/partners.md): partners, referrals, commissions, payouts, tax forms, terms.
   S('partners', 'partners.view'),
+  // coursiva.com trust claims (docs/api/website.md): facts, rating, testimonials, review badges, customer results.
+  S('proof', 'website.view', '/website/proof'),
+  // coursiva.com's blog (backend-golang/docs/marketing-blog-spec.md): posts and the full-page editor, categories & tags,
+  // author profiles and newsletter subscribers.
+  S('blog', 'website.view', '/website/blog'),
+  // coursiva.com's legal documents, the legal profile and signup acceptances (docs/api/legal.md); the API is governance.*.
+  S('sitelegal', 'governance.view', '/website/legal'),
   S('growth', 'analytics.view', '/analytics/growth'),
   S('usage', 'analytics.view', '/analytics/usage'),
   S('liveusage', 'analytics.view', '/analytics/live'),
@@ -46,11 +56,15 @@ export const SCREENS = [
   S('compliance', 'governance.view', '/governance/compliance'),
   S('moderation', 'governance.view', '/governance/moderation'),
   S('policies', 'governance.view', '/governance/policies'),
+  // The legal document editor (docs/api/legal.md): `/governance/legal/{scope}/{key}`; its list is Policies → Legal.
+  S('legal', 'governance.view', '/governance/legal'),
   S('regions', 'governance.view', '/governance/regions'),
   S('abuse', 'governance.view', '/governance/abuse'),
   S('audit', 'audit.view'),
   S('flags', 'platform.view', '/platform/flags'),
   S('connections', 'platform.view', '/platform/connections'),
+  // Prometheus, Alertmanager, Loki and Tempo, read by the server (docs/api/monitoring.md).
+  S('monitoring', 'platform.view', '/platform/monitoring'),
   // What schools can see at all (docs/api/platform.md#feature-availability): above plans, extensions and overrides.
   S('availability', 'platform.view', '/platform/availability'),
   S('media', 'platform.view', '/platform/media'),
@@ -80,6 +94,21 @@ export function screenForPath(pathname: string): ScreenDef | undefined {
     .filter((s) => s.path !== '/' && (clean === s.path || clean.startsWith(s.path + '/')))
     .sort((a, b) => b.path.length - a.path.length)[0];
 }
+
+/**
+ * Screens without a sidebar entry of their own that highlight their parent's entry instead. The legal document editor
+ * (`/governance/legal/{scope}/{key}`) belongs to the list it came from: coursiva.com's documents are on Website → Legal
+ * pages, the school templates on Governance → Policies & terms.
+ */
+const NAV_PARENT: Partial<Record<ScreenId, (path: string) => ScreenId>> = {
+  legal: (path) => (/^\/governance\/legal\/platform(\/|$)/.test(path) ? 'sitelegal' : 'policies'),
+};
+
+/** The screen whose sidebar entry is highlighted while `screen` is open at `path`. */
+export const navScreenOf = (screen: ScreenDef | undefined, path = ''): ScreenDef | undefined => {
+  const parent = screen ? NAV_PARENT[screen.id as ScreenId]?.(path) : undefined;
+  return parent ? screenById[parent] : screen;
+};
 
 /** Localised title of a screen. */
 export const screenTitle = (id: ScreenId) => screenById[id].title;
@@ -136,7 +165,7 @@ export const NAV: NavGroup[] = [
     item(
       'support',
       'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z',
-      { screen: 'support' },
+      { subs: [sub('support'), sub('assistant')] },
     ),
     item(
       'domains',
@@ -150,6 +179,10 @@ export const NAV: NavGroup[] = [
       subs: [sub('growth'), sub('usage'), sub('liveusage'), sub('health'), sub('ai'), sub('exp')],
     }),
     item('partners', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6', { screen: 'partners' }),
+    // Browser window: the public marketing site.
+    item('website', 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M7 6h.01M10 6h.01', {
+      subs: [sub('proof'), sub('blog'), sub('sitelegal')],
+    }),
   ]),
   group('trust', [
     item('governance', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4', {
@@ -163,6 +196,7 @@ export const NAV: NavGroup[] = [
       {
         subs: [
           sub('flags'),
+          sub('monitoring'),
           sub('connections'),
           sub('availability'),
           sub('media'),

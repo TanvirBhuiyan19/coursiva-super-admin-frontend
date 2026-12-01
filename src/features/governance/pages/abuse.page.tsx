@@ -14,6 +14,7 @@ import {
   SkeletonRows,
   Spinner,
   TRow,
+  enterRowRef,
 } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -30,8 +31,9 @@ import { useAbuseSignals, useBlockIp, useBlockedIps, useRateLimits, useResolveSi
 import { t as tStatic, useT } from '../i18n';
 import { isIpOrCidr } from '../ip';
 import type { AbuseSignal, RateLimit } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['signals', 'limits', 'blocked'] as const;
+const SECTIONS = SECTION_IDS.abuse;
 
 const COLS = 'minmax(0,0.8fr) minmax(0,1.6fr) minmax(0,2.4fr) minmax(0,1.7fr)';
 
@@ -330,7 +332,7 @@ function BlockedIpsCard() {
                 style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}
               >
                 {page.data.map((b) => (
-                  <li key={b.id} className="row wrap" style={{ padding: '10px 0', gap: '4px 12px' }}>
+                  <li ref={enterRowRef} key={b.id} className="row wrap" style={{ padding: '10px 0', gap: '4px 12px' }}>
                     <span className="mono t-strong">{b.ip}</span>
                     <span className="t-sm muted" style={{ flex: 1, minWidth: 140 }} title={formatDateTime(b.blockedAt)}>
                       {b.reason} · {timeAgo(b.blockedAt)}

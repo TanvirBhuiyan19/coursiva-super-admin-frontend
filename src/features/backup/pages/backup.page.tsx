@@ -1,4 +1,4 @@
-import { Card, CountUp, Empty, ErrorState, Pagination, QueryState, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import { Card, CountUp, Empty, ErrorState, Pagination, QueryState, Screen, Skeleton, SkeletonRows, enterRowRef } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { formatDate, formatDateTime, timeAgo } from '@/lib/format';
 import { useSection } from '@/lib/useSection';
@@ -10,8 +10,9 @@ import { RestorePoints } from '../components/RestorePoints';
 import { TenantExports } from '../components/TenantExports';
 import { t as tStatic, useT } from '../i18n';
 import type { BackupSummary } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['points', 'policy', 'exports', 'activity'] as const;
+const SECTIONS = SECTION_IDS.backup;
 
 const duration = (min: number) =>
   min >= 60 ? tStatic('duration.hours', { count: Math.round(min / 60) }) : tStatic('duration.minutes', { count: min });
@@ -86,7 +87,7 @@ function Activity() {
             <>
               <ol className="plain-list" aria-busy={q.isPlaceholderData} style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
                 {page.data.map((a) => (
-                  <li key={a.id} className="row" style={{ display: 'block', padding: '9px 0', fontSize: 12.5 }}>
+                  <li ref={enterRowRef} key={a.id} className="row" style={{ display: 'block', padding: '9px 0', fontSize: 12.5 }}>
                     <time className="faint" style={{ fontSize: 11 }} dateTime={a.createdAt} title={formatDateTime(a.createdAt)}>
                       {timeAgo(a.createdAt)}
                     </time>
@@ -116,7 +117,12 @@ export default function BackupPage() {
     <Screen max={1120} label={t('title')}>
       {summary.error ? <ErrorState error={summary.error} onRetry={() => void summary.refetch()} /> : <Kpis s={summary.data} />}
 
-      {active && <RestoreBanner restore={active} />}
+      {/* `#backup-restore`: the "staged a restore: a second staff member must approve it" notice lands here. */}
+      {active && (
+        <div id="backup-restore">
+          <RestoreBanner restore={active} />
+        </div>
+      )}
       {restores.error && <ErrorState error={restores.error} onRetry={() => void restores.refetch()} />}
 
       <SectionedPage

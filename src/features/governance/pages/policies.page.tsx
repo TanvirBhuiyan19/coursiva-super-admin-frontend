@@ -1,5 +1,5 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Suspense, useEffect, useState, type SyntheticEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Card,
@@ -16,6 +16,7 @@ import {
   Skeleton,
   SkeletonRows,
   Spinner,
+  enterRowRef,
 } from '@/components/ui';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
@@ -31,8 +32,10 @@ import { useDraftPolicy, usePolicies, usePolicyAcceptance, usePublishPolicy, use
 import { withinDay } from '../components/format';
 import { t as tStatic, useT } from '../i18n';
 import { POLICY_FAMILIES, type PolicyAcceptance, type PolicyDocument, type PolicyFamily, type PolicyState } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
+import { LegalSection } from '@/features/legal';
 
-const SECTIONS = ['documents', 'acceptance'] as const;
+const SECTIONS = SECTION_IDS.policies;
 
 const STATE_TONE: Record<PolicyState, Tone> = { Live: 'good', Draft: 'warn', Superseded: 'flat' };
 
@@ -121,7 +124,7 @@ function DocumentRow({ d }: { d: PolicyDocument }) {
   const can = useCan();
   const publish = usePublishPolicy();
   return (
-    <li className="row wrap t-sm" style={{ gap: 10, padding: '12px 0', opacity: d.state === 'Superseded' ? 0.7 : 1 }}>
+    <li ref={enterRowRef} className="row wrap t-sm" style={{ gap: 10, padding: '12px 0', opacity: d.state === 'Superseded' ? 0.7 : 1 }}>
       <div style={{ flex: 1, minWidth: 180 }}>
         <div className="t-strong">
           {d.name}{' '}
@@ -178,7 +181,7 @@ function AcceptanceRow({ a, doc }: { a: PolicyAcceptance; doc: PolicyDocument })
         .filter(Boolean)
         .join(' · ');
   return (
-    <li className="row t-sm" style={{ gap: 10 }}>
+    <li ref={enterRowRef} className="row t-sm" style={{ gap: 10 }}>
       <div className="min0" style={{ flex: 1 }}>
         <div className="ellipsis t-strong">{a.tenantName}</div>
         <div
@@ -365,6 +368,12 @@ export default function PoliciesPage() {
       >
         <SectionPanel active={section === 'documents'}>
           <Card title={t('policies.documents')} style={{ padding: '14px 18px 4px' }}>
+            <p className="t-sm muted" style={{ margin: '0 0 4px' }}>
+              {t('policies.legalText')}{' '}
+              <Link to="/website/legal#legal-platform" className="link">
+                {t('policies.legalLink')}
+              </Link>
+            </p>
             {can('governance.manage') && <DraftForm />}
             {q.isPending ? (
               <SkeletonRows rows={5} h={30} />
@@ -391,6 +400,12 @@ export default function PoliciesPage() {
           <div className="card note" style={{ padding: '16px 18px', fontSize: 12.5, lineHeight: 1.6 }}>
             {t('policies.note')}
           </div>
+        </SectionPanel>
+
+        <SectionPanel active={section === 'legal'}>
+          <Suspense fallback={<SkeletonRows rows={8} h={26} />}>
+            <LegalSection />
+          </Suspense>
         </SectionPanel>
       </SectionedPage>
     </Screen>

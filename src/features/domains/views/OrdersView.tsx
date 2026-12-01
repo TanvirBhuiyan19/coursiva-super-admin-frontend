@@ -41,22 +41,24 @@ export default function OrdersView() {
 
   return (
     <>
-      <ChipGroup
-        size="sm"
-        label={t('orders.statusLabel')}
-        options={[['all', t('all')] as const, ...STATUS_FILTERS.map((s) => [s, t(`orderStatus.${s}`)] as const)]}
-        value={status ?? 'all'}
-        onChange={(v) => setF({ status: v })}
-      />
-      <div className="hstack wrap">
-        <ChipGroup
-          size="sm"
-          label={t('orders.kindLabel')}
-          options={[['all', t('all')] as const, ...DOMAIN_ORDER_KINDS.map((k) => [k, t(`orderKind.${k}`)] as const)]}
-          value={kind ?? 'all'}
-          onChange={(v) => setF({ kind: v })}
-        />
-        {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup
+            label={t('orders.statusLabel')}
+            caption={tc('filters.status')}
+            options={[['all', t('all')] as const, ...STATUS_FILTERS.map((s) => [s, t(`orderStatus.${s}`)] as const)]}
+            value={status ?? 'all'}
+            onChange={(v) => setF({ status: v })}
+          />
+          <ChipGroup
+            label={t('orders.kindLabel')}
+            caption={tc('filters.kind')}
+            options={[['all', t('all')] as const, ...DOMAIN_ORDER_KINDS.map((k) => [k, t(`orderKind.${k}`)] as const)]}
+            value={kind ?? 'all'}
+            onChange={(v) => setF({ kind: v })}
+          />
+          {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
+        </div>
       </div>
 
       {list.error ? (
@@ -77,7 +79,7 @@ export default function OrdersView() {
             </TRow>
             {list.isPending && <SkeletonRows rows={8} h={22} />}
             {rows.map((o) => (
-              <TRow key={o.id} cols={COLS} min={MIN}>
+              <TRow key={o.id} id={`order-${o.id}`} cols={COLS} min={MIN}>
                 <div role="cell" className="min0">
                   {o.registrationId ? (
                     <Link to={`/domains/${o.registrationId}`} className="row-link ellipsis">

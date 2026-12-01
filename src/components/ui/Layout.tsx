@@ -1,5 +1,7 @@
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { cx } from '@/lib/cx';
+import { useDeepLinkTarget } from './deepLink';
+import { enterRow } from './motion';
 
 /** Below this, a screen is a narrow form page: same container, its content capped and kept on the shared left edge. */
 const NARROW = 1000;
@@ -9,6 +11,8 @@ const NARROW = 1000;
  * `max` only narrows form pages (under 1,000px); wider values are accepted for compatibility and use the shared width.
  */
 export function Screen({ max, gap, children, label }: { max?: number; gap?: number; children: ReactNode; label?: string }) {
+  // `#card-id` deep links: scroll to, focus and ring the card once it renders.
+  useDeepLinkTarget();
   const narrow = max != null && max < NARROW;
   return (
     <div
@@ -29,16 +33,19 @@ interface CardProps {
   tight?: boolean;
   flush?: boolean;
   style?: CSSProperties;
+  /** Stable, readable id that deep links target (`/path?section=x#this-id`; registry in `app/deepLinks.ts`). */
+  id?: string;
   children?: ReactNode;
 }
 
 /** Surface container. A titled card renders as a <section> labelled by its heading. */
-export function Card({ title, sub, right, className, tight, flush, style, children }: CardProps) {
+export function Card({ title, sub, right, className, tight, flush, style, id, children }: CardProps) {
   const headingId = useId();
   const hasHead = title != null || right != null || sub != null;
   const Tag = title != null ? 'section' : 'div';
   return (
     <Tag
+      id={id}
       className={cx('card', tight && 'card--tight', flush && 'card--flush', className)}
       style={style}
       aria-labelledby={title != null ? headingId : undefined}
@@ -69,14 +76,27 @@ interface TRowProps {
   children: ReactNode;
   style?: CSSProperties;
   selected?: boolean;
+  /** Deep-link target id (`…#order-123`). */
+  id?: string;
 }
 
-/** Grid-based table row. Put rows inside `.card.table-scroll`. */
-export function TRow({ cols, min, head, onClick, children, style, selected }: TRowProps) {
+/**
+ * Grid-based table row. Put rows inside `.card.table-scroll`.
+ * Motion: every new set of rows (first load, a page change, a new filter result) opens top to bottom with a capped
+ * stagger; a few rows that are new after a refetch fade down like fresh items (see `enterRow`). Moved (re-sorted) rows
+ * don't animate.
+ */
+export function TRow({ cols, min, head, onClick, children, style, selected, id }: TRowProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!head && ref.current) enterRow(ref.current);
+  }, [head]);
   return (
     // Row click is a mouse shortcut; every clickable row also renders a link/button for keyboard and AT users.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
     <div
+      ref={ref}
+      id={id}
       role="row"
       className={cx('trow', head && 'trow--head', onClick && 'trow--click', selected && 'is-selected')}
       onClick={onClick}

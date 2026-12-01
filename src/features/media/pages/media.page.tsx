@@ -4,8 +4,9 @@ import { useSection } from '@/lib/useSection';
 import { useDrm, useLiveRooms, useStorage } from '../api';
 import { DrmCard, LiveRoomsCard, StorageCard } from '../components/MediaSections';
 import { useT } from '../i18n';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['live', 'drm', 'storage'] as const;
+const SECTIONS = SECTION_IDS.media;
 
 const skeleton = (
   <Card>

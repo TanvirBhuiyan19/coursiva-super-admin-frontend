@@ -17,7 +17,7 @@ function PayingNote({ count, ext }: { count: number; ext: string }) {
   return (
     <p style={{ margin: '0 0 8px' }}>
       {t('availability.confirm.paying', { count, ext })}{' '}
-      <Link to={pathOf('revenue')} className="link">
+      <Link to={`${pathOf('ext')}#ext-catalogue`} className="link">
         {t('availability.confirm.billingLink')}
       </Link>
     </p>

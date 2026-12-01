@@ -1,9 +1,11 @@
 // Analytics → Live usage (GET /analytics/live): room minutes billed per school, sessions, attendees and peak
 // concurrency for a month, a six-month trend and the month's days.
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, Card, Empty, ErrorState, Kpi, Screen, Select, SkeletonRows, TRow } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { monthName, num } from '@/lib/format';
+import { useT as useCommonT } from '@/lib/i18n/common';
 import { useUrlState } from '@/lib/useUrlState';
 import { useLiveUsage } from '../api';
 import { FunnelBar, KpiSkeletons } from '../components/charts';
@@ -182,6 +184,8 @@ function Schools({ u }: { u: LiveUsage }) {
 
 export default function LiveUsagePage() {
   const t = useT();
+  const tc = useCommonT();
+  const monthId = useId();
   const [f, setF] = useUrlState({ period: '' });
   const q = useLiveUsage(f.period);
   const u = q.data;
@@ -197,15 +201,22 @@ export default function LiveUsagePage() {
 
   return (
     <Screen max={1150} label={t('live.title')}>
-      <div className="hstack wrap" style={{ gap: 12 }}>
-        <Select
-          label={t('live.month')}
-          value={f.period || (u?.period.slice(0, 7) ?? '')}
-          options={options.length ? options : [['', '…'] as const]}
-          onChange={(period) => setF({ period })}
-          disabled={!u}
-          style={{ width: 'auto' }}
-        />
+      {/* The period picker: a month list is long and grows, so it is always a compact select (as ChipGroup does past six). */}
+      <div className="toolbar">
+        <div className="filter-field">
+          <label className="filter-caption" htmlFor={monthId}>
+            {tc('filters.period')}
+          </label>
+          <Select
+            id={monthId}
+            className="select select--sm"
+            label={t('live.month')}
+            value={f.period || (u?.period.slice(0, 7) ?? '')}
+            options={options.length ? options : [['', '…'] as const]}
+            onChange={(period) => setF({ period })}
+            disabled={!u}
+          />
+        </div>
       </div>
       {u ? <Kpis u={u} /> : <KpiSkeletons n={4} />}
       {u ? (

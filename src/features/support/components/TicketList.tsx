@@ -1,4 +1,4 @@
-import { Badge, Dot, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { Badge, Dot, Empty, ErrorState, Pagination, SkeletonRows, enterRowRef } from '@/components/ui';
 import type { Paginated } from '@/lib/api/types';
 import { timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -22,6 +22,7 @@ export function TicketList({ query, selectedId, onSelect, onPage, onClear }: Pro
   const rows = query.data?.data ?? [];
   return (
     <section
+      id="support-tickets"
       className="card card--flush"
       aria-label={t('list.label')}
       aria-busy={query.isFetching}
@@ -47,7 +48,7 @@ export function TicketList({ query, selectedId, onSelect, onPage, onClear }: Pro
             const on = tk.id === selectedId;
             const tone = slaTone(tk.slaState);
             return (
-              <li key={tk.id}>
+              <li ref={enterRowRef} key={tk.id}>
                 <button
                   type="button"
                   aria-current={on ? 'true' : undefined}

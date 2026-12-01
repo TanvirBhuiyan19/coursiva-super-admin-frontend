@@ -1,12 +1,14 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { screenForPath } from '@/app/screens';
+import { useSession } from '@/features/auth/api';
 import { IdleLock } from '@/features/auth/IdleLock';
 import { isIdleLocked } from '@/features/auth/useIdleLock';
 import { PasswordConfirmPrompt } from '@/features/auth/PasswordConfirmPrompt';
 import { useT } from '@/features/shell/i18n';
 import { ProvisionTenantModal } from '@/features/tenants';
 import { lazyWithPreload, whenIdle } from '@/lib/lazy';
+import { configureSounds, installClickSounds } from '@/lib/sounds';
 import { useUi } from '@/store/ui';
 import { SkeletonRows } from '../ui/Misc';
 import Header from './Header';
@@ -34,6 +36,22 @@ export default function AppShell() {
   const onLockedChange = useCallback((value: boolean) => {
     setLocked(value);
     if (!value) setShellReady(true);
+  }, []);
+
+  // UI sound effects (backend-golang/docs/ui-sounds.md): the platform's choice for the console, from the session user;
+  // one delegated click listener for the whole shell. Signing out (unmount) silences them again.
+  const sounds = useSession().data?.uiSounds;
+  const soundsOn = sounds?.enabled === true;
+  const soundsVolume = sounds?.volume;
+  useEffect(() => {
+    configureSounds({ enabled: soundsOn, volume: soundsVolume });
+  }, [soundsOn, soundsVolume]);
+  useEffect(() => {
+    const uninstall = installClickSounds();
+    return () => {
+      uninstall();
+      configureSounds(null);
+    };
   }, []);
 
   useEffect(() => {

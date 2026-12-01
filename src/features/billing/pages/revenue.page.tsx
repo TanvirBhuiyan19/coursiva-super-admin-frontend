@@ -1,6 +1,6 @@
-import { Badge, Bar, Card, CountUp, ErrorState, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import { Badge, Bar, Card, CountUp, ErrorState, Screen, Skeleton, SkeletonRows, enterRowRef } from '@/components/ui';
 import type { Tone } from '@/lib/domain';
-import { formatDate, money, moneyCompact, monthName, num, toneDot, toneFg } from '@/lib/format';
+import { formatDate, money, moneyCompact, moneyExact, monthName, num, toneDot, toneFg } from '@/lib/format';
 import { useUrlState } from '@/lib/useUrlState';
 import { useRevenue } from '../api';
 import { DunningCard } from '../components/DunningCard';
@@ -17,7 +17,7 @@ function Kpis({ r }: { r: RevenueSummary | undefined }) {
   if (!r)
     return (
       <div className="grid-kpi">
-        {Array.from({ length: 4 }, (_, i) => (
+        {Array.from({ length: 5 }, (_, i) => (
           <div key={i} className="card card--tight">
             <Skeleton h={12} w="45%" />
             <Skeleton h={24} w="60%" style={{ marginTop: 8 }} />
@@ -25,20 +25,32 @@ function Kpis({ r }: { r: RevenueSummary | undefined }) {
         ))}
       </div>
     );
-  const items: [string, string, Tone?][] = [
+  const items: [string, string, Tone?, string?][] = [
     [t('revenue.kpis.mrr'), money(r.mrr)],
     [t('revenue.kpis.arr'), moneyCompact(r.arr)],
     [t('revenue.kpis.netChange', { month: monthName(r.movementMonth) }), signedMoney(r.netChange), r.netChange >= 0 ? 'good' : 'bad'],
     [t('revenue.kpis.pastDue'), num(r.pastDueTenants), r.pastDueTenants ? 'bad' : undefined],
+    // Domain sales: their own line, never part of MRR or plan revenue.
+    [
+      t('revenue.kpis.domainSales', { month: monthName(r.movementMonth) }),
+      moneyExact(r.domainSales.net),
+      undefined,
+      t('revenue.kpis.domainSalesNote', { count: r.domainSales.receipts, refunded: moneyExact(r.domainSales.refunded) }),
+    ],
   ];
   return (
     <div className="grid-kpi">
-      {items.map(([label, value, tone]) => (
+      {items.map(([label, value, tone, note]) => (
         <div key={label} className="card card--tight">
           <div className="kpi-label">{label}</div>
           <div className="kpi-value kpi-value--sm" style={{ marginTop: 4, color: tone ? toneFg(tone) : undefined }}>
             <CountUp value={value} />
           </div>
+          {note && (
+            <div className="t-xs muted" style={{ marginTop: 2 }}>
+              {note}
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -135,12 +147,12 @@ export default function RevenuePage() {
             <SkeletonRows rows={4} h={20} />
           )}
         </Card>
-        <Card title={t('revenue.payouts.title')}>
+        <Card id="revenue-payouts" title={t('revenue.payouts.title')}>
           {r ? (
             <>
               <ul className="plain-list">
                 {r.payouts.map((p) => (
-                  <li key={p.id} className="row" style={{ padding: '12px 0' }}>
+                  <li ref={enterRowRef} key={p.id} className="row" style={{ padding: '12px 0' }}>
                     <time dateTime={p.date} className="muted" style={{ width: 64 }}>
                       {formatDate(p.date)}
                     </time>

@@ -1,6 +1,20 @@
 import type { CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Avatar, Badge, Bar, Card, ChipGroup, CountUp, Dot, ErrorState, Kpi, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import {
+  Avatar,
+  Badge,
+  Bar,
+  Card,
+  ChipGroup,
+  CountUp,
+  Dot,
+  ErrorState,
+  Kpi,
+  Screen,
+  Skeleton,
+  SkeletonRows,
+  enterRowRef,
+} from '@/components/ui';
 import { useChangeFlash, useFreshRows } from '@/components/ui/freshRows';
 import { clampNum, useGrow } from '@/components/ui/grow';
 import { LiveStatus } from '@/components/ui/LiveStatus';
@@ -36,7 +50,7 @@ function queueItems(q: Overview['queue']) {
       n: q.dunning.count,
       label: tPlain('queue.dunning'),
       sub: q.dunning.count ? tPlain('queue.dunningAtStake', { amount: money(q.dunning.amount) }) : tPlain('queue.allCollected'),
-      to: pathOf('revenue'),
+      to: `${pathOf('revenue')}#revenue-dunning`,
       tone: q.dunning.count ? 'bad' : 'good',
     },
     {
@@ -44,7 +58,7 @@ function queueItems(q: Overview['queue']) {
       n: q.tickets.high,
       label: tPlain('queue.tickets'),
       sub: tPlain('queue.ticketsOpen', { count: q.tickets.open }),
-      to: pathOf('support'),
+      to: `${pathOf('support')}#support-tickets`,
       tone: q.tickets.high ? 'bad' : 'good',
     },
     {
@@ -60,7 +74,7 @@ function queueItems(q: Overview['queue']) {
       n: q.overages.count,
       label: tPlain('queue.overages'),
       sub: q.overages.count ? tPlain('queue.overagesReady', { amount: money(q.overages.amount) }) : tPlain('queue.everythingBilled'),
-      to: pathOf('revenue'),
+      to: `${pathOf('revenue')}#revenue-overages`,
       tone: q.overages.count ? 'warn' : 'good',
     },
     {
@@ -68,7 +82,7 @@ function queueItems(q: Overview['queue']) {
       n: q.privacy.dueSoon,
       label: tPlain('queue.privacy'),
       sub: privacyDetail,
-      to: pathOf('compliance'),
+      to: `${pathOf('compliance')}#compliance-dsars`,
       tone: q.privacy.overdue ? 'bad' : q.privacy.dueSoon ? 'warn' : 'good',
     },
   ] satisfies { key: string; n: number; label: string; sub: string; to: string; tone: Tone }[];
@@ -171,15 +185,15 @@ export default function OverviewPage() {
   return (
     <Screen max={1200} gap={20} label={t('title')}>
       {/* One toolbar: freshness on the left; the range the figures cover and the quick actions on the right. */}
-      <div className="hstack wrap" style={{ gap: 10, marginBottom: -4 }}>
+      <div className="toolbar" style={{ marginBottom: -4 }}>
         {o ? <LiveStatus state={liveState(overview)} updatedAt={overview.dataUpdatedAt} /> : <span />}
-        <div className="hstack wrap" style={{ gap: 10, marginLeft: 'auto' }}>
+        <div className="toolbar-group">
           <ChipGroup
             label={t('range.label')}
+            caption={tc('filters.period')}
             options={OVERVIEW_RANGES.map((r) => [r, t(`range.${r}`)] as const)}
             value={range}
             onChange={(r) => setF({ range: r })}
-            size="sm"
           />
           {can('announcements.send') && (
             <Link className="btn btn--sm" to={pathOf('announce')}>
@@ -187,7 +201,7 @@ export default function OverviewPage() {
             </Link>
           )}
           {can('billing.view') && (
-            <Link className="btn btn--sm" to={pathOf('revenue')}>
+            <Link className="btn btn--sm" to={`${pathOf('revenue')}#revenue-payouts`}>
               {t('actions.runPayout')}
             </Link>
           )}
@@ -266,7 +280,7 @@ export default function OverviewPage() {
           // Whether any school has limits that differ from its plan's defaults: it belongs with the plan breakdown.
           o &&
           can('platform.view') && (
-            <Link className="card-sub" to={pathOf('entitlements')}>
+            <Link className="card-sub" to={`${pathOf('entitlements')}#ent-summary`}>
               {o.entitlementOverrides ? t('entitlementOverrides', { count: o.entitlementOverrides }) : t('plansMatchDefaults')}
             </Link>
           )
@@ -392,7 +406,7 @@ export default function OverviewPage() {
           o.watchlist.length ? (
             <ul className="stack plain-list">
               {o.watchlist.map((w) => (
-                <li key={w.tenantId} className="row wrap">
+                <li ref={enterRowRef} key={w.tenantId} className="row wrap">
                   <Badge tone={healthTone(w.health)} style={{ width: 64, textAlign: 'center' }}>
                     {tc(`enums.tenantHealth.${w.health}`)}
                   </Badge>

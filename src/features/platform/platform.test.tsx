@@ -1,7 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { api } from '@/lib/api/client';
 import { audit, flags, platformStatus } from '@/mocks/collections';
+import { route } from '@/mocks/http';
+import { server } from '@/mocks/server';
 import { renderApp, signInAs } from '@/test/utils';
 import { apiKeys, certificates, connectionStore, deliveries, imports, policies, senders } from './mock';
 
@@ -12,6 +15,37 @@ const audited = (text: string | RegExp) =>
   audit.all().some((a) => (typeof text === 'string' ? a.action === text : text.test(a.action)) && a.actorName === 'Sam Ortega');
 
 describe('flags & system status', () => {
+  it('shows the domain readiness checks, and warns without apex IPs or near the rule limit', async () => {
+    signInAs('Owner');
+    renderApp('/platform/flags?section=status');
+    const ok = await screen.findByRole('list', { name: 'Domain readiness' });
+    expect(within(ok).getByText('Apex IPs configured')).toBeInTheDocument();
+    expect(within(ok).getByText('4 of 125')).toBeInTheDocument();
+    expect(within(ok).queryByText(/Near the Cloudflare rule limit/)).not.toBeInTheDocument();
+  });
+
+  it('warns when apex IPs are missing and the edge rules are near the limit', async () => {
+    server.use(
+      http.get(route('/platform/system'), () =>
+        HttpResponse.json({
+          data: {
+            incident: null,
+            status_page_url: 'https://status.example.com',
+            services: [],
+            readiness: { apex_ips_configured: false, edge_rules_near_limit: true, edge_rules_used: 100, edge_rules_limit: 125 },
+          },
+        }),
+      ),
+    );
+    signInAs('Owner');
+    renderApp('/platform/flags?section=status');
+    const list = await screen.findByRole('list', { name: 'Domain readiness' });
+    expect(within(list).getByText(/Schools can only connect www hostnames/)).toBeInTheDocument();
+    expect(within(list).getByText('No')).toBeInTheDocument();
+    expect(within(list).getByText('100 of 125')).toBeInTheDocument();
+    expect(within(list).getByText(/Near the Cloudflare rule limit/)).toBeInTheDocument();
+  });
+
   it('lists flags and persists a toggle and a rollout change', async () => {
     signInAs('Owner');
     const { user } = renderApp('/platform/flags');

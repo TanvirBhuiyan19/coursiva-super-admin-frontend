@@ -2,6 +2,7 @@ import { defineMessages } from '@/lib/i18n';
 
 export const { t, useT } = defineMessages('support', {
   title: 'Support',
+  areas: { label: 'Support areas', support: 'Tickets', assistant: 'AI assistant' },
   priority: { High: 'High', Medium: 'Medium', Low: 'Low' },
   status: { Open: 'Open', Pending: 'Pending', Resolved: 'Resolved' },
   channel: { Email: 'Email', 'In-app chat': 'In-app chat' },

@@ -59,13 +59,13 @@ export default function Editor(props: RichTextEditorProps) {
   const { features = STANDARD } = props;
   // Built once per field: features and the initial value are read on mount (later values arrive via the sync below).
   const [setup] = useState(() => {
-    const transformers = transformersFor(features);
+    const transformers = [...(props.extensions?.transformers ?? []), ...transformersFor(features)];
     const initial = props.value;
     const extension = defineExtension({
       name: '@coursiva/rich-text',
       namespace: 'coursiva-rte',
       theme: THEME,
-      nodes: [AutoLinkNode, ImageNode],
+      nodes: [AutoLinkNode, ImageNode, ...(props.extensions?.nodes ?? [])],
       html: { import: HTML_IMPORT },
       editable: !props.disabled,
       $initialEditorState: () => $convertFromMarkdownString(initial, transformers),
@@ -78,17 +78,24 @@ export default function Editor(props: RichTextEditorProps) {
         HorizontalRuleExtension,
       ],
     });
-    return { transformers, extension, initial };
+    return { transformers, extension, initial, keep: (props.extensions?.nodes ?? []).map((n) => n.getType()) };
   });
   return (
     <LexicalExtensionComposer extension={setup.extension} contentEditable={null}>
-      <Body {...props} features={features} transformers={setup.transformers} initial={setup.initial} />
+      <Body {...props} features={features} transformers={setup.transformers} initial={setup.initial} keep={setup.keep} />
     </LexicalExtensionComposer>
   );
 }
 
-function Body(props: RichTextEditorProps & { features: readonly EditorFeature[]; transformers: Transformer[]; initial: string }) {
-  const { value, onChange, features, transformers, disabled = false } = props;
+function Body(
+  props: RichTextEditorProps & {
+    features: readonly EditorFeature[];
+    transformers: Transformer[];
+    initial: string;
+    keep: readonly string[];
+  },
+) {
+  const { value, onChange, features, transformers, keep, disabled = false } = props;
   const t = useT();
   const [editor] = useLexicalComposerContext();
   const [source, setSource] = useState(false);
@@ -120,9 +127,9 @@ function Body(props: RichTextEditorProps & { features: readonly EditorFeature[];
           (format) => UNSTORED.has(format) || (format === 'code' && !features.includes('code')),
           COMMAND_PRIORITY_HIGH,
         ),
-        registerNormalize(editor, features),
+        registerNormalize(editor, features, keep),
       ),
-    [editor, features],
+    [editor, features, keep],
   );
 
   // A <label for> can't focus a contenteditable: clicking the field's label focuses the editor instead.
@@ -158,7 +165,7 @@ function Body(props: RichTextEditorProps & { features: readonly EditorFeature[];
       className={cx('rte', props.className, source && 'rte--source', disabled && 'is-disabled')}
       data-invalid={props['aria-invalid'] || undefined}
     >
-      <Toolbar features={features} source={source} onSource={setSource} disabled={disabled} />
+      <Toolbar features={features} source={source} onSource={setSource} disabled={disabled} onUploadImage={props.onUploadImage} />
       {source && (
         <textarea
           id={props.id}
@@ -191,6 +198,7 @@ function Body(props: RichTextEditorProps & { features: readonly EditorFeature[];
         />
       </div>
       <MarkdownShortcutPlugin transformers={transformers} />
+      {props.extensions?.children}
       <OnChangePlugin
         ignoreSelectionChange
         onChange={(state, _editor, tags) => {

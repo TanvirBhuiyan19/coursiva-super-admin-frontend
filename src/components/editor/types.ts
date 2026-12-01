@@ -1,4 +1,6 @@
-import type { Ref } from 'react';
+import type { Transformer } from '@lexical/markdown';
+import type { Klass, LexicalNode } from 'lexical';
+import type { ReactNode, Ref } from 'react';
 import type { EditorFeature } from './features';
 
 /** Imperative access for buttons outside the editor (e.g. merge tags). */
@@ -30,4 +32,21 @@ export interface RichTextEditorProps {
   className?: string;
   /** Set once the editor has loaded; null while it is loading or in the Markdown source view. */
   handle?: Ref<RichTextHandle | null>;
+  /** Extra nodes and Markdown transformers (read once, on mount) and plugins rendered inside the editor. */
+  extensions?: RichTextExtensions;
+  /**
+   * With the `image` feature: adds "Upload image" to the image panel. Resolves to the uploaded file's https URL (the
+   * server stores it); rejects with the error to show.
+   */
+  onUploadImage?: (file: File) => Promise<{ url: string }>;
+}
+
+/**
+ * A field-specific extension of the editor (e.g. the legal editor's variable chips): its nodes are kept by the
+ * normaliser, its transformers run before the standard ones, and `children` render inside the Lexical composer.
+ */
+export interface RichTextExtensions {
+  nodes?: readonly Klass<LexicalNode>[];
+  transformers?: readonly Transformer[];
+  children?: ReactNode;
 }

@@ -9,8 +9,9 @@ import { cents } from '../format';
 import { PartnerDrawer } from '../components/PartnerDrawer';
 import { PayoutsSection, SettingsSection, TaxFormsSection } from '../components/PartnerMoney';
 import { useT } from '../i18n';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['applications', 'partners', 'referrals', 'commissions', 'payouts', 'taxForms', 'settings'] as const;
+const SECTIONS = SECTION_IDS.partners;
 
 /** Coursiva's own partner programme (docs/api/partners.md). */
 export default function PartnersPage() {

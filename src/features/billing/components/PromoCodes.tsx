@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { z } from 'zod';
-import { ConfirmButton, Empty, ErrorState, FormError, Select, SkeletonRows, Spinner } from '@/components/ui';
+import { ConfirmButton, Empty, ErrorState, FormError, Select, SkeletonRows, Spinner, enterRowRef } from '@/components/ui';
 import { errorMessage } from '@/lib/api/errors';
 import { applyServerErrors, useZodForm } from '@/lib/useForm';
 import { toast } from '@/store/ui';
@@ -126,7 +126,13 @@ export function PromoCodes({ canManage, style }: { canManage: boolean; style?: R
             </div>
           </div>
           {promos.data.map((p) => (
-            <div key={p.id} role="row" className="trow" style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 8, fontSize: 12.5 }}>
+            <div
+              ref={enterRowRef}
+              key={p.id}
+              role="row"
+              className="trow"
+              style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 8, fontSize: 12.5 }}
+            >
               <div role="cell" className="ellipsis mono" style={{ fontWeight: 800, letterSpacing: '0.02em' }}>
                 {p.code}
               </div>

@@ -99,6 +99,11 @@ export const FIELD_LABELS: Record<SettingKey, string> = {
   weeklyDigest: 'weekly digest',
   billingAlerts: 'billing alerts',
   incidentAlerts: 'incident alerts',
+  soundsConsole: 'console sounds',
+  soundsDashboard: 'dashboard sounds',
+  soundsSchoolSites: 'school site sounds',
+  soundsMarketingSite: 'marketing site sounds',
+  soundsVolume: 'sound volume',
   maintenanceMode: 'maintenance mode',
   maintenanceMessage: 'maintenance message',
   maintenanceExemptTenants: 'maintenance exemptions',
@@ -172,6 +177,16 @@ const META: MetaRow[] = [
   ['weeklyDigest', 'notifications', true, 'Staff notification emails'],
   ['billingAlerts', 'notifications', true, 'Staff notification emails'],
   ['incidentAlerts', 'notifications', true, 'Staff notification emails'],
+  ['soundsConsole', 'sounds', true, 'Clicks in the platform console'],
+  ['soundsDashboard', 'sounds', true, 'Clicks in school dashboards'],
+  [
+    'soundsSchoolSites',
+    'sounds',
+    true,
+    'Lets schools turn sounds on for their site (Site builder → Settings); off here = off on every school site',
+  ],
+  ['soundsMarketingSite', 'sounds', false, 'Clicks on the marketing site'],
+  ['soundsVolume', 'sounds', 40, 'Loudness of every interface sound (percent)'],
   ['maintenanceMode', 'maintenance', false, 'Tenant dashboards and school sites (503 while on)'],
   ['maintenanceMessage', 'maintenance', '', 'Tenant dashboards and school sites (503 while on)'],
   ['maintenanceExemptTenants', 'maintenance', [], 'Tenant dashboards and school sites (503 while on)'],
@@ -225,6 +240,10 @@ const BOOLEAN_FIELDS = [
   'weeklyDigest',
   'billingAlerts',
   'incidentAlerts',
+  'soundsConsole',
+  'soundsDashboard',
+  'soundsSchoolSites',
+  'soundsMarketingSite',
   'maintenanceMode',
 ] as const satisfies readonly SettingKey[];
 const LOWERCASE_FIELDS: readonly SettingKey[] = [
@@ -348,6 +367,8 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
     e.invoiceFooterNote = 'Keep the footer note under 300 characters.';
   if (body.invoicePaymentTerms !== undefined && !isStr(body.invoicePaymentTerms, 500))
     e.invoicePaymentTerms = 'Keep the payment terms under 500 characters.';
+  // Sound effects
+  if (body.soundsVolume !== undefined && !isInt(body.soundsVolume, 5, 100)) e.soundsVolume = 'Volume must be between 5 and 100.';
   // Maintenance
   if (body.maintenanceMessage !== undefined && !isStr(body.maintenanceMessage, 300))
     e.maintenanceMessage = 'Keep the message under 300 characters.';

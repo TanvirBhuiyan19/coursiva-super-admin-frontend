@@ -56,7 +56,7 @@ reader, browser and exact speech.
 
 ### 3. Tenants directory and drawer
 
-- [ ] The filter chip groups are announced as groups, with the pressed state of each chip.
+- [ ] Single-choice filters (`ChipGroup`) are announced as radio groups with the checked option (arrow keys move and select); long ones (more than six options) as a labelled combo box.
 - [ ] Table navigation (NVDA: Ctrl+Alt+arrows; VO: VO+arrows) reads column headers with each cell.
 - [ ] Sort buttons announce the current sort direction.
 - [ ] Selecting rows with the checkboxes announces the bulk-action bar.

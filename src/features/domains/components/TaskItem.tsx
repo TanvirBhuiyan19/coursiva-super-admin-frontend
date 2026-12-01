@@ -25,6 +25,7 @@ export function TaskItem({ task, onTenant, inRegistration }: Props) {
   const settled = task.status !== 'open';
   return (
     <article
+      id={`task-${task.id}`}
       className="card card--tight"
       aria-label={t('tasks.itemLabel', { kind: t(`taskKind.${task.kind}`), domain: task.domain })}
       style={{ display: 'flex', flexDirection: 'column', gap: 8 }}

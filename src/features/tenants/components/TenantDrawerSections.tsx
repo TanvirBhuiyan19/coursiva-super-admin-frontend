@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { z } from 'zod';
+import { pathOf } from '@/app/screens';
 import { Badge, Bar, ConfirmButton, CountUp, FormError, Toggle } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { ApiError, errorMessage } from '@/lib/api/errors';
@@ -69,35 +71,6 @@ export function HealthCard({ t: tn }: { t: TenantDetail }) {
         {t('health.runPlaybook')}
       </button>
     </div>
-  );
-}
-
-export function DomainSection({ t: tn }: { t: TenantDetail }) {
-  const t = useT();
-  const can = useCan();
-  const action = useTenantAction(tn.id);
-  return (
-    <Section title={t('domain.title')}>
-      <div className="hstack t-sm" style={{ gap: 10, border: '1px solid var(--bd2)', borderRadius: 10, padding: '11px 13px' }}>
-        <span className="mono ellipsis" style={{ flex: 1 }}>
-          {tn.domain}
-        </span>
-        <span className="fg-good" style={{ fontWeight: 700, fontSize: 11.5 }}>
-          {t('domain.verified')}
-        </span>
-        {can('tenants.manage') && (
-          <button
-            type="button"
-            className="link"
-            style={{ fontSize: 12 }}
-            disabled={action.isPending}
-            onClick={() => action.mutate('reissue-ssl', { onSuccess: () => toast(t('domain.reissued', { domain: tn.domain })) })}
-          >
-            {t('domain.reissue')}
-          </button>
-        )}
-      </div>
-    </Section>
   );
 }
 
@@ -358,19 +331,36 @@ export function ModulesSection({ t: tn }: { t: TenantDetail }) {
       <div className="stack" style={{ marginTop: 6 }}>
         {rows.map((m) => (
           <div key={m.id} className="row t-sm" style={{ gap: 10, padding: '9px 0' }}>
-            <span className="ellipsis" style={{ flex: 1 }}>
-              {m.label}
-              <span className="faint"> · {m.group}</span>
+            <span className="min0" style={{ flex: 1 }}>
+              <span className="ellipsis" style={{ display: 'block' }}>
+                {m.label}
+                <span className="faint"> · {m.group}</span>
+              </span>
+              {/* A platform-wide Availability switch hides it for every school: no override can turn it on here. */}
+              {m.platformOff && (
+                <span className="t-xs muted" style={{ display: 'block', marginTop: 2 }}>
+                  {t('modules.platformOff')}
+                  {can('platform.view') && (
+                    <>
+                      {' '}
+                      <Link className="link" to={`${pathOf('availability')}#avail-cap-${m.availabilityKey ?? ''}`}>
+                        {t('modules.platformOffLink')}
+                      </Link>
+                    </>
+                  )}
+                </span>
+              )}
             </span>
+            {/* The stored override (it differs from the plan), shown even while availability keeps the module off. */}
             {m.overridden && (
               <Badge tag tone="warn">
-                {m.enabled ? t('modules.granted') : t('modules.revoked')}
+                {m.planDefault ? t('modules.revoked') : t('modules.granted')}
               </Badge>
             )}
             <Toggle
-              on={m.enabled}
-              label={t('modules.access', { module: m.label })}
-              disabled={disabled}
+              on={m.enabled && !m.platformOff}
+              label={m.platformOff ? t('modules.accessPlatformOff', { module: m.label }) : t('modules.access', { module: m.label })}
+              disabled={disabled || m.platformOff}
               onChange={(next) =>
                 setModule.mutate(
                   { moduleId: m.id, enabled: next === m.planDefault ? null : next },

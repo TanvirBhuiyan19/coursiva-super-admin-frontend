@@ -12,6 +12,7 @@ import {
   Skeleton,
   SkeletonRows,
   ToggleRow,
+  enterRowRef,
 } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -25,8 +26,9 @@ import { CommitNumberInput } from '@/components/ui';
 import { ExtensionCatalogueTable } from '../components/ExtensionCatalogue';
 import { t, useT } from '../i18n';
 import { EXTENSION_TRIAL_DAYS, type ExtensionSettings, type ExtensionTrialDays } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['catalogue', 'bundle', 'rules'] as const;
+const SECTIONS = SECTION_IDS.ext;
 
 const trialText = (d: number) => (d ? t('bundle.trialDays', { days: d }) : t('bundle.noTrial'));
 const trialOptions = () => EXTENSION_TRIAL_DAYS.map((d) => [String(d), trialText(d)] as const);
@@ -158,7 +160,7 @@ function BundleByPlan({ s }: { s: ExtensionSettings }) {
           </thead>
           <tbody>
             {s.byPlan.map((v) => (
-              <tr key={v.plan}>
+              <tr ref={enterRowRef} key={v.plan}>
                 <th scope="row" style={{ textAlign: 'left', fontWeight: 600 }}>
                   {tc(`enums.plan.${v.plan}`)}
                   <div className="faint" style={{ fontSize: 11, fontWeight: 400 }}>
@@ -261,6 +263,7 @@ export default function ExtensionsPage() {
             <ErrorState error={list.error} onRetry={() => void list.refetch()} />
           ) : (
             <section
+              id="ext-catalogue"
               className="card table-scroll"
               style={{ padding: '6px 18px 4px' }}
               aria-labelledby="ext-cat-title"

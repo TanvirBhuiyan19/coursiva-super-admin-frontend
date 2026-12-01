@@ -18,6 +18,7 @@ import {
 import {
   authorize,
   handle,
+  HttpError,
   invalid,
   notFound,
   ok,
@@ -32,7 +33,7 @@ import {
 import { EXTENSIONS, FEATURE_FLAGS, TENANT_OVERRIDABLE_FLAGS } from '@/mocks/reference';
 import { CAPABILITIES, unavailableCapabilities } from '@/features/platform/mock';
 import { LIMIT_KEYS, LIMIT_WIRE_KEYS, PLANS, REGIONS, type LimitKey, type TenantStatus } from '@/lib/domain';
-import type { BulkTenantAction, ProvisionTenantInput, Tenant, TenantDetail, TenantSegment, TenantUpdate } from './types';
+import type { BulkTenantAction, ProvisionTenantInput, Tenant, TenantDetail, TenantModule, TenantSegment, TenantUpdate } from './types';
 import { isTimezone } from '@/features/settings/validation';
 
 const DAY = 86_400_000;
@@ -115,6 +116,20 @@ function changeTrialEnd(t: TenantRow, raw: unknown) {
   );
 }
 
+/** The unavailable capability that hides a module for every school (Go availability.BlockingCapability), or null. */
+function blockingCapability(moduleId: string): string | null {
+  const off = unavailableCapabilities();
+  return CAPABILITIES.find((c) => off.includes(c.key) && c.modules?.includes(moduleId))?.key ?? null;
+}
+
+/** The drawer's modules: a module an unavailable capability blocks is off whatever the plan or an override says. */
+function drawerModules(t: TenantRow): TenantModule[] {
+  return tenantModules(t).map((m) => {
+    const availabilityKey = blockingCapability(m.id);
+    return { ...m, enabled: m.enabled && !availabilityKey, platformOff: !!availabilityKey, availabilityKey };
+  });
+}
+
 function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
   const limits = effectiveLimits(t);
   const defaults = planLimits(t.plan);
@@ -135,7 +150,7 @@ function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
       planDefault: defaults[key],
       overridden: t.limitOverrides[key] != null,
     })),
-    modules: tenantModules(t),
+    modules: drawerModules(t),
     extensions: EXTENSIONS.filter((e) => ['ai', 'app', 'drm', 'scorm', 'exam'].includes(e.key)).map((e) => {
       // An extension whose capability is unavailable is not billed: a paying school is paused (docs/api/tenants.md).
       const off = unavailableCapabilities();
@@ -284,7 +299,10 @@ function runTenantAction(action: TenantActionName, t: TenantRow, body: Record<st
       recordAudit(`Sent password reset to the owner of ${t.name}`, 'Security', t.id);
       break;
     case 'reissue-ssl':
+      // The primary custom address only (409 when the primary is the platform subdomain).
       authorize('tenants.manage');
+      if (t.domain.endsWith(`.${platformSettings.get().primaryDomain}`))
+        throw new HttpError(409, 'Verify the domain’s DNS before issuing a certificate.', undefined, 'conflict');
       recordAudit(`Reissued SSL certificate for ${t.domain}`, 'Security', t.id);
       break;
   }
@@ -576,10 +594,18 @@ export const handlers = [
       if (!mod) throw notFound('Module');
       const { enabled } = await readBody<{ enabled: boolean | null }>(request);
       const next = { ...t.entitlementOverrides };
-      if (enabled === null || enabled === mod.planDefault) Reflect.deleteProperty(next, mod.id);
+      const reset = enabled === null || enabled === mod.planDefault;
+      if (reset) Reflect.deleteProperty(next, mod.id);
       else next[mod.id] = enabled;
-      tenants.update(t.id, { entitlementOverrides: next });
-      recordAudit(`${(enabled ?? mod.planDefault) ? 'Granted' : 'Revoked'} ${mod.label} for ${t.name}`, 'Tenants', t.id);
+      // Audited only when the stored override changes, as what staff did relative to the plan (not the effective state).
+      if (next[mod.id] !== t.entitlementOverrides[mod.id]) {
+        tenants.update(t.id, { entitlementOverrides: next });
+        const text = reset
+          ? `Reset ${mod.label} to the plan default for ${t.name}`
+          : `${enabled ? 'Granted' : 'Revoked'} ${mod.label} for ${t.name}`;
+        const blocked = blockingCapability(mod.id) ? ' (still off for every school — Availability)' : '';
+        recordAudit(`${text}${blocked}`, 'Tenants', t.id);
+      }
       return ok(toDetail(t, viewer));
     }),
   ),

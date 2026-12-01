@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Chip, ErrorState, KpiRow, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import { ChipGroup, ErrorState, KpiRow, Screen, Skeleton, SkeletonRows } from '@/components/ui';
 import { num, shortDuration, timeAgo } from '@/lib/format';
+import { useT as useCommonT } from '@/lib/i18n/common';
 import { useDebounced } from '@/lib/useDebounced';
 import { useUrlState } from '@/lib/useUrlState';
 import { useSupportSummary, useTicket, useTickets } from '../api';
@@ -29,6 +30,7 @@ function DetailSkeleton() {
 
 export default function SupportPage() {
   const t = useT();
+  const tc = useCommonT();
   const [f, setF] = useUrlState(DEFAULTS);
   const [search, setSearch] = useState(f.q);
   const debounced = useDebounced(search, 300);
@@ -89,25 +91,30 @@ export default function SupportPage() {
         </div>
       )}
 
-      <div className="hstack wrap">
-        <div className="hstack wrap" style={{ gap: 6 }} role="group" aria-label={t('views.label')}>
-          {TICKET_VIEWS.map((v) => (
-            <Chip key={v} size="sm" on={view === v} onClick={() => setF({ view: v, ticket: '' })}>
-              {s ? t('views.withCount', { view: t(`views.${v}`), count: s.views.find((x) => x.view === v)?.count ?? 0 }) : t(`views.${v}`)}
-            </Chip>
-          ))}
-        </div>
-        {f.tenant && (
-          <span className="hstack wrap" style={{ gap: 8 }}>
-            <span className="t-sm muted">
-              {list.data?.data[0] ? t('list.tenantFilter', { tenant: list.data.data[0].tenant.name }) : t('list.tenantFilterSchool')}
+      {/* One toolbar: the queue view (and a school filter) on the start side; search on the end side. */}
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup<TicketView>
+            label={t('views.label')}
+            caption={tc('filters.view')}
+            options={TICKET_VIEWS.map((v) => {
+              const label = t(`views.${v}`);
+              return [v, s ? t('views.withCount', { view: label, count: s.views.find((x) => x.view === v)?.count ?? 0 }) : label] as const;
+            })}
+            value={view}
+            onChange={(v) => setF({ view: v, ticket: '' })}
+          />
+          {f.tenant && (
+            <span className="hstack wrap" style={{ gap: 8 }}>
+              <span className="t-sm muted">
+                {list.data?.data[0] ? t('list.tenantFilter', { tenant: list.data.data[0].tenant.name }) : t('list.tenantFilterSchool')}
+              </span>
+              <button type="button" className="btn btn--sm" onClick={() => setF({ tenant: '', ticket: '' })}>
+                {t('list.allSchools')}
+              </button>
             </span>
-            <button type="button" className="btn btn--sm" onClick={() => setF({ tenant: '', ticket: '' })}>
-              {t('list.allSchools')}
-            </button>
-          </span>
-        )}
-        <div className="spacer" style={{ minWidth: 8 }} />
+          )}
+        </div>
         <input
           className="input"
           type="search"

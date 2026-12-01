@@ -76,7 +76,7 @@ function CapCard({ ai }: { ai: AiUsage }) {
     .join(' · ');
 
   return (
-    <Card title={t('ai.cap.title')} right={<span className="card-sub">{t('ai.cap.usedThisMonth', { pct: ratio })}</span>}>
+    <Card id="ai-cap" title={t('ai.cap.title')} right={<span className="card-sub">{t('ai.cap.usedThisMonth', { pct: ratio })}</span>}>
       <div className="hstack wrap" style={{ gap: 12, alignItems: 'flex-start', marginTop: 4 }}>
         <form onSubmit={(e) => void onSubmit(e)} noValidate className="hstack wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
           <Field label={t('ai.cap.field')} error={form.formState.errors.monthlyCap?.message}>

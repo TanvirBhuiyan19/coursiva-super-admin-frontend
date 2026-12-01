@@ -66,6 +66,7 @@ export const { t, useT } = defineMessages('entitlements', {
       aiCredits: 'AI credits',
       smsCredits: 'SMS credits',
       liveSessions: 'Live sessions at once',
+      customDomains: 'Custom domains',
     },
     perMonth: '{value}/mo',
     byoOnly: 'BYO only',

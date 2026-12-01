@@ -99,6 +99,124 @@ export interface ModerationReport {
   reporterNotifiedAt: string | null;
   /** How many people reported the item: later reports about it are merged into this one (severity only rises). */
   reporterCount?: number;
+  /** Response deadline: received + 24h (High), 72h (Medium) or 7 days (Low). */
+  dueAt: string;
+  /** Still open past `dueAt`. */
+  overdue: boolean;
+  /** The reported item's canonical path on the school's site, e.g. `/courses/intro`. */
+  contentPath: string | null;
+  /** The statement of reasons for a removal or limit; the school reads it in its notice. */
+  reason: string | null;
+  /** The staff member reviewing it. */
+  assignee: { id: string; name: string; assignedAt: string | null } | null;
+}
+
+/** `GET /governance/reports/{id}` — the report with everything needed to decide it (console only). */
+export interface ModerationReportDetail extends ModerationReport {
+  /** The reported page on the school's site. */
+  siteUrl: string | null;
+  /** The reported item as it is now in the school; null when the report names only a URL. */
+  content: ReportedContent | null;
+  reporters: ReportReporter[];
+  school: ReportSchool;
+  /** Other reports on the school: about the same item first. */
+  related: RelatedReport[];
+  /** The policy notice the school received for this report, with its appeal. */
+  notice: ReportNotice | null;
+  /** Internal notes between platform staff. */
+  notes: ReportNote[];
+  timeline: ReportEvent[];
+}
+
+export interface ReportedContent {
+  type: ReportContentType;
+  id: string;
+  path: string | null;
+  /** Found in the school's database (false: deleted, or `unavailable`). */
+  exists: boolean;
+  /** The school's database couldn't be read. */
+  unavailable: boolean;
+  title: string | null;
+  /** Up to 600 characters of the item's text; always null for a child-safety report. */
+  excerpt: string | null;
+  status: string | null;
+  author: { name: string; email: string | null } | null;
+  createdAt: string | null;
+}
+
+export interface ReportReporter {
+  name: string | null;
+  email: string | null;
+  source: string;
+  category: string;
+  receivedAt: string | null;
+  /** The reporter confirmed their email (only then do they hear the outcome). */
+  confirmedAt: string | null;
+  notifiedAt: string | null;
+  /** This reporter's track record across every report: how many, and how many were upheld. */
+  history: { reports: number; upheld: number };
+}
+
+export interface ReportSchool {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  state: string;
+  strikes: number;
+  strikeLimit: number;
+  publishingSuspended: boolean;
+  openReports: number;
+  totalReports: number;
+  upheldReports: number;
+}
+
+export interface RelatedReport {
+  id: string;
+  kind: string;
+  category: ReportCategory | null;
+  severity: Severity;
+  decision: ModerationDecision | null;
+  receivedAt: string | null;
+  location: string;
+  sameContent: boolean;
+}
+
+export interface ReportNotice {
+  id: string;
+  kind: string;
+  where: string;
+  detail: string;
+  issuedAt: string | null;
+  appealedAt: string | null;
+  appealText: string | null;
+  appealedBy: string | null;
+}
+
+export interface ReportNote {
+  id: string;
+  authorName: string;
+  body: string;
+  createdAt: string | null;
+}
+
+export const REPORT_EVENTS = [
+  'received',
+  'reporter_added',
+  'assigned',
+  'note',
+  'limited',
+  'decided',
+  'notice_issued',
+  'reporter_notified',
+  'appealed',
+] as const;
+export type ReportEventType = (typeof REPORT_EVENTS)[number];
+export interface ReportEvent {
+  at: string | null;
+  type: ReportEventType;
+  actor: string | null;
+  detail: string | null;
 }
 
 export const REPORT_CATEGORIES = ['csam', 'illegal', 'copyright', 'harassment', 'privacy', 'impersonation', 'spam', 'other'] as const;
@@ -111,6 +229,11 @@ export type ReportStatus = 'open' | 'decided';
 export interface ReportListParams {
   status?: ReportStatus;
   severity?: Severity;
+  /** An exact reference, or text in the school's name, the location, the details or a reporter's email. */
+  q?: string;
+  category?: ReportCategory;
+  /** `me`: assigned to the signed-in staff member; `none`: nobody is on it. */
+  assigned?: 'me' | 'none';
   page?: number;
   perPage?: number;
 }

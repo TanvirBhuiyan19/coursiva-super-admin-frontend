@@ -103,11 +103,13 @@ export function Toolbar({
   source,
   onSource,
   disabled,
+  onUploadImage,
 }: {
   features: readonly EditorFeature[];
   source: boolean;
   onSource: (on: boolean) => void;
   disabled: boolean;
+  onUploadImage?: (file: File) => Promise<{ url: string }>;
 }) {
   const t = useT();
   const [editor] = useLexicalComposerContext();
@@ -328,6 +330,7 @@ export function Toolbar({
       {panel?.kind === 'image' && (
         <ImagePanel
           onCancel={closePanel}
+          onUpload={onUploadImage}
           onInsert={(src, alt) => {
             applyAt(editor, panel.selection, () => $insertNodes([$createImageNode(src, alt)]));
             closePanel();
@@ -490,13 +493,42 @@ function LinkPanel({
   );
 }
 
-function ImagePanel({ onInsert, onCancel }: { onInsert: (src: string, alt: string) => void; onCancel: () => void }) {
+function ImagePanel({
+  onInsert,
+  onCancel,
+  onUpload,
+}: {
+  onInsert: (src: string, alt: string) => void;
+  onCancel: () => void;
+  onUpload?: (file: File) => Promise<{ url: string }>;
+}) {
   const t = useT();
   const tc = useCommonT();
   const id = useId();
+  const file = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const [alt, setAlt] = useState('');
   const [errors, setErrors] = useState<{ url?: string; alt?: string }>({});
+  const [uploading, setUploading] = useState(false);
+  const [uploaded, setUploaded] = useState(false);
+  const upload = (f: File | undefined) => {
+    if (!f || !onUpload) return;
+    setUploading(true);
+    setErrors({});
+    onUpload(f).then(
+      (r) => {
+        setUploading(false);
+        setUploaded(true);
+        setUrl(r.url);
+        // Alt text is still needed: focus it.
+        document.getElementById(`${id}-alt`)?.focus();
+      },
+      (e: unknown) => {
+        setUploading(false);
+        setErrors({ url: e instanceof Error && e.message ? e.message : t('image.uploadFailed') });
+      },
+    );
+  };
   const submit = () => {
     const src = normalizeImageSrc(url);
     setErrors({ ...(src ? {} : { url: t('image.invalid') }), ...(alt.trim() ? {} : { alt: t('image.altRequired') }) });
@@ -505,8 +537,31 @@ function ImagePanel({ onInsert, onCancel }: { onInsert: (src: string, alt: strin
   const keys = panelKeys(submit, onCancel);
   return (
     <PanelShell title={t('image.title')}>
+      {onUpload && (
+        <div className="rte-panel-upload">
+          <input
+            ref={file}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            tabIndex={-1}
+            aria-label={t('image.uploadLabel')}
+            disabled={uploading}
+            onChange={(e) => {
+              upload(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          <button type="button" className="btn btn--sm" disabled={uploading} onClick={() => file.current?.click()}>
+            {uploading ? t('image.uploading') : t('image.upload')}
+          </button>
+          <span className="field-hint" role="status">
+            {uploaded ? t('image.uploaded') : t('image.uploadHint')}
+          </span>
+        </div>
+      )}
       <label className="rte-panel-label" htmlFor={`${id}-url`}>
-        {t('image.url')}
+        {onUpload ? t('image.urlOr') : t('image.url')}
       </label>
       <input
         id={`${id}-url`}

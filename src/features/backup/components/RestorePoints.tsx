@@ -1,6 +1,20 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import { Badge, Card, Empty, Field, FormError, Input, Pagination, SkeletonRows, Spinner, Toggle, TRow, ErrorState } from '@/components/ui';
+import {
+  Badge,
+  Card,
+  Empty,
+  Field,
+  FormError,
+  Input,
+  Pagination,
+  SkeletonRows,
+  Spinner,
+  Toggle,
+  TRow,
+  ErrorState,
+  enterRowRef,
+} from '@/components/ui';
 import { SearchPicker } from '@/components/ui/SearchPicker';
 import { useCan } from '@/features/auth/useCan';
 import { useTenantSearch } from '@/features/tenants/api';
@@ -213,7 +227,7 @@ function RestoreHistory() {
       </h3>
       <ul className="plain-list" aria-busy={q.isPlaceholderData} style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
         {q.data.data.map((r) => (
-          <li key={r.id} className="row wrap" style={{ gap: 10, fontSize: 12.5 }}>
+          <li ref={enterRowRef} key={r.id} className="row wrap" style={{ gap: 10, fontSize: 12.5 }}>
             <span className="min0" style={{ flex: 1, minWidth: 220 }}>
               <span style={{ fontWeight: 600 }}>
                 {t('points.historyLine', { kind: r.dryRun ? t('banner.dryRun') : t('banner.live'), scope: r.scopeLabel })}
@@ -245,6 +259,7 @@ export function RestorePoints({ walDays, active }: { walDays: number; active: Re
 
   return (
     <Card
+      id="backup-points"
       title={t('points.title')}
       right={
         can('platform.manage') ? (

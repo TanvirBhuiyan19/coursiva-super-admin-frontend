@@ -1,10 +1,10 @@
 import { Badge } from '@/components/ui';
-import { money } from '@/lib/format';
+import { money, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { staffSeatsText, storageText, studentsText } from '../format';
 import { t as tBilling, useT } from '../i18n';
 import type { PlanPricing } from '../types';
-import type { PricingForm } from './pricingForm';
+import { annualPrice, draftNumber, type PricingForm, type PricingFormIn } from './pricingForm';
 
 function bullets(p: PlanPricing) {
   const { staffSeats, students, storageGb, liveRoomMinutes } = p.limits;
@@ -16,16 +16,29 @@ function bullets(p: PlanPricing) {
   ];
 }
 
-export function PlanCards({ plans, form, canManage }: { plans: PlanPricing[]; form: PricingForm; canManage: boolean }) {
+interface Props {
+  plans: PlanPricing[];
+  /** The saved discount: the fallback while the draft one is empty or invalid. */
+  annualDiscountPct: number;
+  form: PricingForm;
+  canManage: boolean;
+}
+
+export function PlanCards({ plans, annualDiscountPct, form, canManage }: Props) {
   const t = useT();
   const tc = useCommonT();
   const errors = form.formState.errors.prices;
+  // Undefined until the server values are loaded into the form.
+  const draftPrices = form.watch('prices') as PricingFormIn['prices'] | undefined;
+  const discount = Math.min(60, Math.floor(draftNumber(form.watch('annualDiscountPct'), annualDiscountPct)));
   return (
     <div className="grid-3" style={{ alignItems: 'stretch' }}>
       {plans.map((p) => {
         const error = errors?.[p.plan]?.message;
         const errId = `price-${p.plan}-error`;
         const planLabel = tc(`enums.plan.${p.plan}`);
+        // Live from the draft list price and discount, so the operator sees what a school is charged before saving.
+        const yearly = annualPrice(draftNumber(draftPrices?.[p.plan], p.price), discount);
         return (
           <section key={p.plan} className="card stack" style={{ borderRadius: 14, gap: 12 }} aria-labelledby={`plan-${p.plan}`}>
             <div className="hstack" style={{ gap: 10 }}>
@@ -58,6 +71,9 @@ export function PlanCards({ plans, form, canManage }: { plans: PlanPricing[]; fo
                 <span className="muted" style={{ fontSize: 13 }}>
                   {t('perMonth')}
                 </span>
+              </div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 6 }} data-testid={`billed-yearly-${p.plan}`}>
+                {t('planCards.billedYearly', { perMonth: moneyExact(yearly.perMonth), perYear: moneyExact(yearly.perYear) })}
               </div>
               {error && (
                 <div id={errId} className="field-error" role="alert">

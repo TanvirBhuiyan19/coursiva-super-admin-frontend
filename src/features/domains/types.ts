@@ -87,6 +87,15 @@ export interface DomainSettingsUpdate {
 
 export const CUSTOM_DOMAIN_STATUSES = ['pending', 'verified', 'failed'] as const;
 
+/** One of the school's addresses under a registration's domain (learn.school.com under a bought school.com). */
+export interface RegistrationAddress {
+  id: string;
+  domain: string;
+  status: (typeof CUSTOM_DOMAIN_STATUSES)[number];
+  role: 'primary' | 'alias';
+  health: 'healthy' | 'pending' | 'warning' | 'failing';
+}
+
 /** The school's custom-domain row for a registered domain ("dom_…"). */
 export interface CustomDomainLink {
   id: string;
@@ -129,9 +138,12 @@ export interface RegistrationRow {
   renewalCost: number | null;
   currency: 'USD';
   openTasks: number;
-  /** customDomain !== null. */
+  /** Any of the school's addresses is under this domain (addresses not empty). */
   connected: boolean;
+  /** The registered name itself when connected, else the primary-or-first address under it (compatibility). */
   customDomain: CustomDomainLink | null;
+  /** Every address of the school under this domain, the primary first. */
+  addresses: RegistrationAddress[];
   /** A contact change waits for a contact_update task. */
   contactPending: boolean;
   createdAt: string;

@@ -78,8 +78,16 @@ type RegistrationRow = {
   renewal_cost: number | null; // registrar cost
   currency: 'USD';
   open_tasks: number;
-  connected: boolean; // custom_domain !== null
-  custom_domain: CustomDomainLink | null; // the school's custom-domain row for this domain
+  connected: boolean; // any of the school's addresses is under this domain (addresses not empty)
+  custom_domain: CustomDomainLink | null; // the registered name itself when connected, else the primary-or-first address under it
+  // Every address of the school under this domain (learn.school.com under school.com), the primary first.
+  addresses: {
+    id: string;
+    domain: string;
+    status: 'pending' | 'verified' | 'failed';
+    role: 'primary' | 'alias';
+    health: 'healthy' | 'pending' | 'warning' | 'failing';
+  }[];
   contact_pending: boolean; // a contact change waits for a contact_update task
   created_at: string;
 };
@@ -274,8 +282,13 @@ Audit `Completed {kind} task for {domain}` (Tenants).
 ## `POST /domains/tasks/{id}/cancel`
 
 `tenants.manage` + password. Body `{ note?: string ≤ 500 }` → `{ data: RegistrarTask }`; not `open` → the same `409
-task_closed`. Cancelling a `registration_review` fails the order and refunds the school; cancelling a `renew` whose
-renewal was paid refunds it (both to the card, else account credit). Audit `Cancelled {kind} task for {domain}`
+task_closed`. Cancelling a `registration_review` fails the order and refunds the school in full to its card — only when the
+registrar definitively did not register the domain (failed, rejected or no registration): registered → `409 conflict`
+`reason: registered_at_registrar` (complete it instead); still pending, needing action or the registrar unreachable →
+`409 conflict` `reason: registrar_pending` (wait until the registrar settles, or cancel it there). Cancelling a `renew`
+whose renewal was paid refunds it to the card — only when the registrar confirms it did not renew (expiry unchanged, its
+own auto-renew off): renewed → `409 conflict` `reason: renewed_at_registrar`; unreadable, missing or auto-renew still on →
+`409 conflict` `reason: registrar_pending`; the task stays open. Never account credit. The 409 message is shown in the dialog. Audit `Cancelled {kind} task for {domain}`
 (Tenants).
 
 ## `GET /domains/orders`

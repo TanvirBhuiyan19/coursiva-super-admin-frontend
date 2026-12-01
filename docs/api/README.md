@@ -73,7 +73,7 @@ See [auth.md](auth.md) for login and two-factor authentication.
 ## Audit log
 
 The **server** writes an audit entry for every significant action (the client never posts to the audit log).
-Each doc lists the entry text and category per endpoint. Categories: `Tenants`, `Billing`, `Flags`, `Security`, `Auth`.
+Each doc lists the entry text and category per endpoint. Categories: `Tenants`, `Billing`, `Flags`, `Security`, `Auth`, `Website`.
 Entries record `actor_id`, `actor_name` (or `System`), `ip`, and `tenant_id` where relevant.
 
 ## Permissions
@@ -96,14 +96,18 @@ other roles' permissions are editable from the Staff screen.
 | [entitlements.md](entitlements.md)   | `/entitlements/*`                                                                                             |
 | [media.md](media.md)                 | `/media/*` — live rooms, DRM, storage                                                                         |
 | [support.md](support.md)             | `/support/*`                                                                                                  |
+| [assistant.md](assistant.md)         | `/assistant/*` — Coursiva Assistant: settings, usage overview, content gaps, transcripts, guide articles      |
 | [announcements.md](announcements.md) | `/announcements/*` (also the Flags & status banner)                                                           |
 | [partners.md](partners.md)           | `/partners/*` (Coursiva's own partner programme: partners, referrals, commissions, payouts, tax forms, terms) |
 | [analytics.md](analytics.md)         | `/analytics/*`                                                                                                |
 | [governance.md](governance.md)       | `/governance/*` — privacy, moderation, policies, residency, abuse                                             |
+| [legal.md](legal.md)                 | `/legal/*` — coursiva.com legal documents and school templates: drafts, versions, preview, variables, profile |
 | [platform.md](platform.md)           | `/platform/*` — flags, incidents, deliverability, certificates, standards, API keys, webhooks                 |
+| [monitoring.md](monitoring.md)       | `/monitoring/*` — Prometheus panels, SLOs, alerts & silences, Loki logs, Tempo traces (read by the server)    |
 | [backup.md](backup.md)               | `/backup/*`                                                                                                   |
 | [domains.md](domains.md)             | `/domains/*` — domain resale: settings, registrations, registrar tasks, orders                                |
 | [settings.md](settings.md)           | `/settings/*`                                                                                                 |
+| [website.md](website.md)             | `/website/proof/*` — coursiva.com social proof: facts, rating, testimonials, badges, results                  |
 | [staff.md](staff.md)                 | `/staff/*`                                                                                                    |
 | [telemetry.md](telemetry.md)         | Web Vitals beacon (real-user monitoring)                                                                      |
 
@@ -121,3 +125,4 @@ These values have exactly one owner. Every endpoint that reports them must deriv
 | Module access per plan                                                         | Entitlements (overrides) over tier / extension defaults                                          | tenant drawer, tenant app                                                      |
 | Role permissions                                                               | Staff (permission matrix); Owner always complete; just-in-time elevation grants all until expiry | `/auth/me`, every endpoint                                                     |
 | Broadcast banners                                                              | Announcements (`channel: Banner`)                                                                | Flags & status panel                                                           |
+| Marketing-site trust claims (facts, rating, testimonials, badges, results)     | Website → Social proof                                                                           | marketing site `GET /marketing/v1/proof`                                       |

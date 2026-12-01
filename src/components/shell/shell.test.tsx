@@ -11,7 +11,9 @@ describe('app shell accessibility', () => {
     const status = () => screen.getAllByRole('status').find((el) => el.classList.contains('sr-only'));
     expect(status()?.textContent).toBe(''); // nothing announced on first load
 
-    await user.click(screen.getByRole('link', { name: /support/i }));
+    // Support is a sidebar group: expand it, then open Tickets.
+    await user.click(screen.getByRole('button', { name: /^Support/ }));
+    await user.click(screen.getByRole('link', { name: /^Tickets/ }));
     await waitFor(() => expect(status()?.textContent).toBe('Support page'));
     expect(document.activeElement).toBe(document.getElementById('main'));
   });

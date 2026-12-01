@@ -25,6 +25,10 @@ describe('revenue', () => {
     expect(within(dunning).getByText('Bloom Floristry Courses')).toBeInTheDocument();
     expect(within(dunning).getByText('Attempt 2 of 4')).toBeInTheDocument();
     expect(await screen.findByText('$210')).toBeInTheDocument(); // unbilled overages
+    // Domain sales are their own line, never in MRR.
+    expect(screen.getByText(/^Domain sales · /)).toBeInTheDocument();
+    expect(await screen.findByText('$143.88')).toBeInTheDocument();
+    expect(screen.getByText('13 receipts, $11.99 refunded · not in MRR')).toBeInTheDocument();
   });
 
   it('retries a failed charge: invoice paid, tenant active, audited', async () => {
@@ -222,6 +226,50 @@ describe('plans & pricing', () => {
     expect(audited('Changed free trial length from 14 to 21 days')).toBe(true);
   });
 
+  it('turns monthly billing on and off through the pricing form', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/plans');
+    // On by default: schools choose yearly (preselected) or monthly.
+    const toggle = await screen.findByRole('switch', { name: 'Offer monthly billing' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/On: schools choose yearly \(preselected\) or monthly/)).toBeInTheDocument();
+    const save = screen.getByRole('button', { name: 'Save pricing' });
+    expect(save).toBeDisabled();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(save).toBeEnabled();
+    await user.click(save);
+    expect(await screen.findByText('Pricing saved — applies to new signups')).toBeInTheDocument();
+    expect(pricing.get().monthlyBilling).toBe(false);
+    expect(audited('Turned monthly billing off')).toBe(true);
+    await waitFor(() => expect(save).toBeDisabled());
+    await user.click(screen.getByRole('switch', { name: 'Offer monthly billing' }));
+    await user.click(save);
+    await waitFor(() => expect(pricing.get().monthlyBilling).toBe(true));
+    expect(audited('Turned monthly billing on')).toBe(true);
+  });
+
+  it('rejects a non-boolean monthly billing value', async () => {
+    signInAs('Owner');
+    await expect(api.put('/billing/pricing', { monthlyBilling: 'yes' })).rejects.toMatchObject({ status: 422 });
+    expect(pricing.get().monthlyBilling).toBe(true);
+  });
+
+  it('shows each plan billed yearly, live with the draft price and discount', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/plans');
+    const growth = await screen.findByTestId('billed-yearly-Growth');
+    expect(growth).toHaveTextContent('Billed yearly: $319.20/mo · $3,830.40/yr'); // $399 × 80%
+    const discount = screen.getByLabelText('Annual billing discount');
+    await user.clear(discount);
+    await user.type(discount, '10');
+    expect(growth).toHaveTextContent('Billed yearly: $359.10/mo · $4,309.20/yr');
+    const price = screen.getByLabelText('Growth monthly price');
+    await user.clear(price);
+    await user.type(price, '500');
+    expect(growth).toHaveTextContent('Billed yearly: $450/mo · $5,400/yr');
+  });
+
   it('validates prices and trial length before saving', async () => {
     signInAs('Owner');
     const { user } = renderApp('/plans');
@@ -320,6 +368,7 @@ describe('billing permissions', () => {
     signInReadOnly();
     const { user } = renderApp('/plans');
     expect(await screen.findByLabelText('Growth monthly price')).toHaveAttribute('readonly');
+    expect(screen.getByRole('switch', { name: 'Offer monthly billing' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save pricing' })).not.toBeInTheDocument();
     await user.click(sectionLink('Promo codes'));
     expect(await screen.findByRole('table', { name: 'Active promo codes' })).toBeInTheDocument();
@@ -328,7 +377,9 @@ describe('billing permissions', () => {
     await user.click(sectionLink('Feature matrix'));
     expect(await screen.findByRole('button', { name: 'SSO (SAML) on Growth' })).toBeDisabled();
     await expect(api.put('/billing/pricing', { prices: [{ plan: 'Growth', price: 1 }] })).rejects.toMatchObject({ status: 403 });
+    await expect(api.put('/billing/pricing', { monthlyBilling: false })).rejects.toMatchObject({ status: 403 });
     expect(pricing.get().prices.Growth).toBe(399);
+    expect(pricing.get().monthlyBilling).toBe(true);
   });
 });
 

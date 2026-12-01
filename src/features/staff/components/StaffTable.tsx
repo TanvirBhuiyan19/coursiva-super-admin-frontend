@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Avatar, Badge, ConfirmButton, ConfirmDialog, Empty, Select, SkeletonRows, TRow } from '@/components/ui';
+import { Avatar, Badge, ConfirmButton, ConfirmDialog, Empty, Select, SkeletonRows, TRow, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { cx } from '@/lib/cx';
 import type { Tone } from '@/lib/domain';
@@ -122,6 +122,7 @@ function StaffRowView({ m, highlighted }: { m: StaffMember; highlighted: boolean
 
   return (
     <div
+      ref={enterRowRef}
       id={`staff-${m.id}`}
       role="row"
       tabIndex={-1}

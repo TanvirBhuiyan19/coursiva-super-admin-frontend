@@ -19,6 +19,11 @@ export interface RevenueSummary {
   movementCount: number;
   churnReasons: { reason: string; pct: number }[];
   payouts: { id: string; date: string; amount: number; status: 'Scheduled' | 'Paid' }[];
+  /**
+   * Domain sales of `movementMonth` — their own line, never in MRR or plan revenue: domain receipts paid in the month
+   * (`gross`, `receipts`) less the card refunds of those same receipts, whenever made (`refunded`; never a stray capture's late refund); `net = gross - refunded`, never below 0.
+   */
+  domainSales: { gross: number; refunded: number; net: number; receipts: number };
 }
 
 /**
@@ -139,6 +144,11 @@ export interface PlanFeature {
 export interface PricingConfig {
   plans: PlanPricing[];
   annualDiscountPct: number;
+  /**
+   * Whether schools may choose monthly billing. On (default) = schools choose yearly (the first, preselected option) or
+   * monthly. Off = every plan is billed yearly at the annual price; schools already on monthly keep it until they switch.
+   */
+  monthlyBilling: boolean;
   /** Free-trial length of new schools, 0–90 (0 = pay at sign-up). The single source: also `GET /settings` → `trialDays`. */
   trialDays: number;
   addons: Addon[];
@@ -152,6 +162,8 @@ export type Rollout = (typeof ROLLOUTS)[number];
 export interface PricingUpdate {
   prices: { plan: Plan; price: number }[];
   annualDiscountPct: number;
+  /** Offer monthly billing (off = yearly only). Omitted = unchanged. */
+  monthlyBilling: boolean;
   /** 0–90; saved to the same platform setting as `PATCH /settings` → `trialDays`. */
   trialDays: number;
   addons: { key: string; price: number }[];

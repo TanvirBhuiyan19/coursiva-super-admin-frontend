@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Badge,
   Bar,
+  ChipGroup,
   CountUp,
   Dot,
   Empty,
@@ -75,6 +76,7 @@ type RegionFilter = Region | 'all';
 /** Every live school's data region, 25 a page (search by name, filter by region); page and filters in the URL. */
 function ResidencyTable({ regions }: { regions: RegionInfo[] }) {
   const t = useT();
+  const tc = useCommonT();
   const [f, setF] = useUrlState({ regionQ: '', region: 'all', regionPage: '' });
   const [search, setSearch] = useState(f.regionQ);
   const debounced = useDebounced(search, 300);
@@ -85,22 +87,23 @@ function ResidencyTable({ regions }: { regions: RegionInfo[] }) {
   const q = useRegionTenants({ page: Number(f.regionPage) || 1, search: f.regionQ || undefined, region });
   return (
     <div className="card table-scroll" style={{ padding: '6px 18px 4px' }}>
-      <div className="hstack wrap" style={{ gap: 8, padding: '10px 0' }}>
+      {/* One toolbar: the region filter on the start side, search on the end side. */}
+      <div className="toolbar" style={{ padding: '10px 0' }}>
+        <ChipGroup<RegionFilter>
+          value={f.region as RegionFilter}
+          options={[['all', t('regions.allRegions')] as const, ...regions.map((r) => [r.region, r.label] as const)]}
+          label={t('regions.filterLabel')}
+          caption={tc('filters.region')}
+          onChange={(v) => setF({ region: v, regionPage: '' })}
+        />
         <input
           className="input"
           type="search"
-          style={{ width: 240 }}
+          style={{ width: 240, maxWidth: '100%' }}
           placeholder={t('regions.searchPlaceholder')}
           aria-label={t('regions.searchLabel')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-        />
-        <Select<RegionFilter>
-          value={f.region as RegionFilter}
-          options={[['all', t('regions.allRegions')] as const, ...regions.map((r) => [r.region, r.label] as const)]}
-          label={t('regions.filterLabel')}
-          style={{ width: 'auto' }}
-          onChange={(v) => setF({ region: v, regionPage: '' })}
         />
       </div>
       {q.error ? (

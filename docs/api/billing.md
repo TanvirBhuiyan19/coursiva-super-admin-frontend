@@ -14,16 +14,17 @@ suspended — see `src/mocks/derive.ts`), so Revenue, Overview and Tenants alway
 
 `RevenueSummary`:
 
-| Field              | Notes                                                                                                                                                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mrr`, `arr`       | Platform MRR and `mrr × 12`                                                                                                                                                            |
-| `net_change`       | Sum of **every** movement of the month (not only the listed ones)                                                                                                                      |
-| `past_due_tenants` | Tenants with status `Past due`                                                                                                                                                         |
-| `movement_month`   | ISO date, first day of the last closed month                                                                                                                                           |
-| `movements`        | `[{ id, kind: new\|expansion\|contraction\|churn, label, detail, amount }]` — signed USD, from the MRR ledger; the 12 largest by absolute amount, biggest first (`id` is a stable key) |
-| `movement_count`   | How many movements the month had (the console says "+ N smaller movements")                                                                                                            |
-| `churn_reasons`    | `[{ reason, pct }]` over the last 90 days                                                                                                                                              |
-| `payouts`          | `[{ id, date, amount, status: Scheduled\|Paid }]` — Stripe payouts (1st and 15th), net of fees, newest first                                                                           |
+| Field              | Notes                                                                                                                                                                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mrr`, `arr`       | Platform MRR and `mrr × 12`                                                                                                                                                                                                                                                                                                                |
+| `net_change`       | Sum of **every** movement of the month (not only the listed ones)                                                                                                                                                                                                                                                                          |
+| `past_due_tenants` | Tenants with status `Past due`                                                                                                                                                                                                                                                                                                             |
+| `movement_month`   | ISO date, first day of the last closed month                                                                                                                                                                                                                                                                                               |
+| `movements`        | `[{ id, kind: new\|expansion\|contraction\|churn, label, detail, amount }]` — signed USD, from the MRR ledger; the 12 largest by absolute amount, biggest first (`id` is a stable key)                                                                                                                                                     |
+| `movement_count`   | How many movements the month had (the console says "+ N smaller movements")                                                                                                                                                                                                                                                                |
+| `churn_reasons`    | `[{ reason, pct }]` over the last 90 days                                                                                                                                                                                                                                                                                                  |
+| `payouts`          | `[{ id, date, amount, status: Scheduled\|Paid }]` — Stripe payouts (1st and 15th), net of fees, newest first                                                                                                                                                                                                                               |
+| `domain_sales`     | `{ gross, refunded, net, receipts }` for `movement_month` — **domain sales, their own line, never in MRR or plan revenue**: domain receipts paid in the month (`gross`, `receipts`) less the card refunds of those same receipts, whenever made (`refunded`; never a stray capture's late refund); `net = gross - refunded`, never below 0 |
 
 ### `GET /billing/invoices`
 
@@ -173,6 +174,7 @@ Audit: `Added ${amount} {meter} overage to {tenant}’s next invoice`.
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `plans`               | `[{ plan, price, tenants, paying_tenants, mrr, limits: { staff_seats, students, storage_gb, live_room_minutes }, highlight }]`. `highlight` is a boolean: the recommended plan (Growth), shown as a "Recommended" badge. `price` is the list price for new signups; `limits` are plan defaults (`0` = unlimited, except `live_room_minutes` where `0` = no built-in rooms, tenants bring Zoom/Meet/Teams). |
 | `annual_discount_pct` | Discount for annual billing                                                                                                                                                                                                                                                                                                                                                                                |
+| `monthly_billing`     | Boolean, default `true`. On = schools choose **yearly** (always the first, preselected option) or monthly. Off = every plan is billed yearly at the annual price (list × (100 − `annual_discount_pct`) / 100 per month, × 12 per invoice); schools already on monthly keep it until they switch to annual and can't switch back. A missing stored value counts as on.                                      |
 | `trial_days`          | Platform free-trial length, 0–90 — the single source, also `GET /settings` → `trial_days` (card-first trials: see Settings → `trial_requires_card`, `card_check_amount`)                                                                                                                                                                                                                                   |
 | `addons`              | `[{ key, label, price, availability }]` — capacity add-ons, per month                                                                                                                                                                                                                                                                                                                                      |
 | `features`            | `[{ key, label, plans: Plan[] }]` — commercial plan flags (LMS modules are in Entitlements)                                                                                                                                                                                                                                                                                                                |
@@ -186,6 +188,7 @@ new signups only → `Σ (draft − price) × tenants` (projection); migrate →
 {
   "prices": [{ "plan": "Growth", "price": 449 }],
   "annual_discount_pct": 20,
+  "monthly_billing": true,
   "trial_days": 14,
   "addons": [{ "key": "seat", "price": 9 }],
   "rollout": "new_signups"
@@ -197,7 +200,7 @@ All keys optional. `rollout`: `new_signups` (default — existing tenants keep t
 → `{ data: { pricing: PricingConfig, migrated_tenants } }`.
 
 422: `prices.{i}.price` (0–100,000), `prices.{i}.plan`, `addons.{i}.price`, `addons.{i}.key`, `annual_discount_pct` (integer 0–60),
-`trial_days` (integer 0–90), `rollout`.
+`trial_days` (integer 0–90), `monthly_billing` (boolean), `rollout`. Saving revalidates the marketing pricing page.
 
 Audit (one entry per actual change):
 
@@ -205,6 +208,7 @@ Audit (one entry per actual change):
 - `Changed {add-on} add-on price from ${a} to ${b}/mo`
 - `Changed annual billing discount from {a}% to {b}%`
 - `Changed free trial length from {a} to {b} days`
+- `Turned monthly billing on` / `Turned monthly billing off`
 
 ### `PUT /billing/plan-features/{key}/plans/{plan}`
 

@@ -11,6 +11,7 @@ import { useConnect, useDisconnect, type ConnectionKind } from '../api';
 import { useT } from '../i18n';
 import type { Connection, ConnectionTest, CredentialsInput } from '../types';
 import { WebhookSetup } from './WebhookSetup';
+import { maskedSecret } from '@/lib/secretMask';
 
 type SaveInput = CredentialsInput & { key: string };
 
@@ -77,6 +78,7 @@ export function ConnectionCard({
 
   return (
     <section
+      id={`conn-${c.key}`}
       aria-label={c.name}
       style={{ border: '1px solid var(--bd)', borderRadius: 11, padding: 14, minWidth: 0, display: 'flex', flexDirection: 'column' }}
     >
@@ -168,8 +170,10 @@ export function ConnectionCard({
                     fd.value
                       ? t('connection.valuePlaceholder', { label: fd.label, value: fd.value })
                       : fd.configured
-                        ? t('connection.configuredPlaceholder', { label: fd.label, last4: fd.last4 ?? '' })
-                        : fd.label
+                        ? t('connection.configuredPlaceholder', { label: fd.label, mask: maskedSecret(fd.last4) })
+                        : fd.default
+                          ? t('connection.defaultPlaceholder', { label: fd.label, value: fd.default })
+                          : fd.label
                   }
                   aria-label={t('connection.fieldLabel', { name: c.name, label: fd.label })}
                   aria-invalid={err ? true : undefined}

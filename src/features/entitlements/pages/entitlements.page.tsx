@@ -14,8 +14,9 @@ import { toast } from '@/store/ui';
 import { useEntitlements, usePlanLimits, useResetEntitlements, useSetEntitlements } from '../api';
 import { t as msg, useT } from '../i18n';
 import type { EntitlementCell, EntitlementMatrix, EntitlementModule, PlanLimit } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['modules', 'limits'] as const;
+const SECTIONS = SECTION_IDS.entitlements;
 const COLS = 'minmax(0,1.8fr) repeat(3, minmax(0,90px))';
 const MIN = 520;
 const TAG_STYLE = { background: 'transparent', padding: '1px 5px', flexShrink: 0 } as const;
@@ -143,7 +144,7 @@ function Summary({ m }: { m: EntitlementMatrix }) {
   const reset = useResetEntitlements();
   const [f, setF] = useUrlState({ q: '' });
   return (
-    <Card>
+    <Card id="ent-summary">
       <div className="hstack wrap" style={{ gap: 10 }}>
         <h2 className="card-title" style={{ minWidth: 180, flex: 1 }}>
           {t('summary.title')}
@@ -212,7 +213,7 @@ function Matrix({ m }: { m: EntitlementMatrix }) {
     }))
     .filter((g) => g.mods.length);
   return (
-    <div className="card table-scroll" style={{ padding: '6px 20px 14px' }}>
+    <div id="ent-modules" className="card table-scroll" style={{ padding: '6px 20px 14px' }}>
       <div role="table" aria-label={t('matrix.label')}>
         <PlanHead first={t('matrix.module')} sticky />
         {groups.length === 0 && (
@@ -250,13 +251,13 @@ function Matrix({ m }: { m: EntitlementMatrix }) {
 function Limits({ rows }: { rows: PlanLimit[] }) {
   const t = useT();
   return (
-    <section className="card table-scroll" aria-labelledby="ent-limits-title">
+    <section id="ent-limits" className="card table-scroll" aria-labelledby="ent-limits-title">
       <h2 id="ent-limits-title" className="card-title">
         {t('limits.title')}
       </h2>
       <p className="muted t-sm" style={{ marginTop: 3 }}>
         {t('limits.note')} {t('limits.liveRoomEditedIn')}{' '}
-        <Link className="link" to={pathOf('media')}>
+        <Link className="link" to={`${pathOf('media')}#media-live-rooms`}>
           {t('limits.mediaLink')}
         </Link>
         .

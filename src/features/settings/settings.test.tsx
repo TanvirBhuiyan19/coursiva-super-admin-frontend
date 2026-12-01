@@ -25,6 +25,7 @@ describe('console settings — sections', () => {
       'Billing & dunning',
       'Tax & invoicing',
       'Notifications',
+      'Sound effects',
       'Integrations',
       'Maintenance',
       'Appearance',
@@ -325,7 +326,10 @@ describe('console settings — saving', () => {
     expect(within(f).getByText(/Lemon Squeezy bills plans only/)).toBeInTheDocument();
     // The seed connects Paddle only.
     expect(await within(f).findByText(/Lemon Squeezy isn’t connected yet/)).toBeInTheDocument();
-    expect(within(f).getByRole('link', { name: 'Platform → Connections.' })).toHaveAttribute('href', '/platform/connections');
+    expect(within(f).getByRole('link', { name: 'Platform → Connections.' })).toHaveAttribute(
+      'href',
+      '/platform/connections?section=payments#conn-lemon_squeezy',
+    );
 
     await user.click(within(group).getByRole('radio', { name: 'Lemon Squeezy' }));
     await user.click(within(f).getByRole('button', { name: 'Save billing & dunning' }));
@@ -365,6 +369,100 @@ describe('console settings — saving', () => {
     await user.click(within(f).getByRole('button', { name: 'Send a test email' }));
     expect(await screen.findByText('Test email sent to sam@coursiva.io')).toBeInTheDocument();
     expect(audit.all().some((a) => a.action === 'Sent a test platform email to sam@coursiva.io')).toBe(true);
+  });
+});
+
+/** A stand-in Web Audio context that records the master gain of each sound played. */
+function fakeAudio() {
+  const gains: number[] = [];
+  const param = () => ({ value: 0, setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined });
+  const node = <T extends object>(extra: T) => ({ ...extra, connect: (n: unknown) => n });
+  class FakeAudioContext {
+    state = 'running';
+    currentTime = 0;
+    destination = {};
+    createGain() {
+      const gain = param();
+      const g = node({ gain });
+      // The master gain's value is set right after creation; record it on the next microtask.
+      queueMicrotask(() => {
+        if (gain.value > 0) gains.push(gain.value);
+      });
+      return g;
+    }
+    createBiquadFilter() {
+      return node({ type: '', frequency: param() });
+    }
+    createOscillator() {
+      return node({ type: '', frequency: param(), start: () => undefined, stop: () => undefined });
+    }
+    resume() {
+      return Promise.resolve();
+    }
+  }
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  return gains;
+}
+
+describe('console settings — sound effects', () => {
+  it('saves where sounds play and the volume, and audits them', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=sounds');
+    const f = await form('Sound effects');
+    expect(within(f).getByRole('switch', { name: 'Console' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(f).getByRole('switch', { name: 'Marketing site' })).toHaveAttribute('aria-checked', 'false');
+    expect(within(f).getByText(/Each school still chooses in Site builder → Settings/)).toBeInTheDocument();
+    const volume = within(f).getByRole('slider', { name: 'Volume' });
+    expect(volume).toHaveValue('40');
+    fireEvent.change(volume, { target: { value: '65' } });
+    expect(within(f).getByText('65%')).toBeInTheDocument();
+    await user.click(within(f).getByRole('switch', { name: 'Marketing site' }));
+    await user.click(within(f).getByRole('button', { name: 'Save sound effects' }));
+    await waitFor(() => expect(platformSettings.get()).toMatchObject({ soundsVolume: 65, soundsMarketingSite: true }));
+    expect(
+      audit.all().some((a) => a.action === 'Updated platform settings: marketing site sounds, sound volume' && a.category === 'Security'),
+    ).toBe(true);
+    const me = await api.get<{ data: { uiSounds: { enabled: boolean; volume: number } } }>('/auth/me');
+    expect(me.data.uiSounds).toEqual({ enabled: true, volume: 65 });
+  });
+
+  it('previews the chosen, unsaved volume even while console sounds are off', async () => {
+    const gains = fakeAudio();
+    platformSettings.patch({ soundsConsole: false });
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=sounds');
+    const f = await form('Sound effects');
+    fireEvent.change(within(f).getByRole('slider', { name: 'Volume' }), { target: { value: '100' } });
+    await user.click(within(f).getByRole('button', { name: 'Preview sound' }));
+    await waitFor(() => expect(gains).toContain(0.6));
+    expect(platformSettings.get().soundsVolume).toBe(40);
+    vi.unstubAllGlobals();
+  });
+
+  it('validates the volume and the switches on the server', async () => {
+    signInAs('Owner');
+    await expect(api.patch('/settings', { soundsVolume: 4 })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { soundsVolume: ['Volume must be between 5 and 100.'] },
+    });
+    await expect(api.patch('/settings', { soundsVolume: 101 })).rejects.toMatchObject({ status: 422 });
+    await expect(api.patch('/settings', { soundsConsole: 'yes' })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { soundsConsole: ['Must be on or off.'] },
+    });
+  });
+
+  it('restores the shipped sound defaults', async () => {
+    signInAs('Owner');
+    platformSettings.patch({ soundsVolume: 90, soundsSchoolSites: false });
+    await api.post('/settings/sections/sounds/reset');
+    expect(platformSettings.get()).toMatchObject({
+      soundsConsole: true,
+      soundsDashboard: true,
+      soundsSchoolSites: true,
+      soundsMarketingSite: false,
+      soundsVolume: 40,
+    });
   });
 });
 
@@ -455,7 +553,10 @@ describe('console settings — other sections', () => {
   it('points integration policies at Feature availability (the old policy switches are gone)', async () => {
     signInAs('Owner');
     renderApp('/settings?section=integrations');
-    expect(await screen.findByRole('link', { name: 'Feature availability.' })).toHaveAttribute('href', '/platform/availability');
+    expect(await screen.findByRole('link', { name: 'Feature availability.' })).toHaveAttribute(
+      'href',
+      '/platform/availability#avail-integrations',
+    );
     expect(screen.queryByRole('switch', { name: 'Let tenants use their own processor' })).not.toBeInTheDocument();
   });
 

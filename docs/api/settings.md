@@ -58,6 +58,7 @@ The screen groups `PlatformSettings` into sections (`SettingsSection`); each has
 | `security`      | `require_staff_two_factor` · `enforce_sso` · `session_hours` · `idle_lock_minutes` (above) · `console_ip_allowlist` (≤ 50 IPv4/IPv6 addresses or CIDR ranges; **422 when it would lock out the request's own IP**) · `impersonation_requires_reason` (bool) · `impersonation_max_minutes` (15–240) · `google_one_tap_schools` (bool, default `false`) · `google_one_tap_hosts` (≤ 200 host names, see [Google One Tap](#get-settingsgoogle-one-tap))                      |
 | `billing`       | `billing_provider` (below) · `dunning_retries` · `auto_suspend` (above) · `invoice_paper_size` (`auto` · `a4` · `letter`; auto = Letter for schools in North America, else A4) · `invoice_footer_note` (≤ 300) · `invoice_payment_terms` (≤ 500)                                                                                                                                                                                                                          |
 | `notifications` | `weekly_digest`, `billing_alerts`, `incident_alerts`                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `sounds`        | `sounds_console`, `sounds_dashboard`, `sounds_school_sites` (bool, default `true`) · `sounds_marketing_site` (bool, default `false`) · `sounds_volume` (integer 5–100, default `40`). See [UI sound effects](#ui-sound-effects)                                                                                                                                                                                                                                           |
 | `maintenance`   | `maintenance_mode` (bool) · `maintenance_message` (≤ 300, **required when turning maintenance on**) · `maintenance_exempt_tenants` (≤ 100 existing tenant ids)                                                                                                                                                                                                                                                                                                            |
 
 Shipped defaults (as `GET /settings/meta` reports them): `platform_name` app name · `support_email`, `mail_from_address`,
@@ -66,7 +67,7 @@ Shipped defaults (as `GET /settings/meta` reports them): `platform_name` app nam
 `trial_requires_card` `true` · `card_check_amount` `50` ·
 `min_subdomain_length` `3` · `default_brand_color` `#4F46E5` · `default_data_region` `US` · `require_staff_two_factor`,
 `enforce_sso`, `google_one_tap_schools` `false` · `session_hours` `12` · `impersonation_requires_reason` `true` · `impersonation_max_minutes` `30` ·
-notifications `true` · `maintenance_mode` `false` · strings `''` · lists `[]`.
+notifications `true` · sounds as above · `maintenance_mode` `false` · strings `''` · lists `[]`.
 
 Normalisation: emails and `primary_domain` lowercased, strings trimmed, `default_brand_color` uppercased; list items
 trimmed, blanks and duplicates dropped (`reserved_subdomains` lowercased). A list longer than its limit is a 422 on the
@@ -76,6 +77,30 @@ field (`console_ip_allowlist: Add up to 50 IP addresses or CIDR ranges, like 203
 `console_ip_allowlist: Your own address ({ip}) isn’t on the list — saving it would lock you out.` and, when an operator
 without 2FA turns the requirement on,
 `require_staff_two_factor: Turn on two-factor authentication for your own account first (Account → Security) — requiring it now would lock you out.`
+
+### UI sound effects
+
+Section `sounds` (between `notifications` and `maintenance`) decides where short click sounds play. The full contract
+is `backend-golang/docs/ui-sounds.md`; Laravel and Go serve the same one.
+
+| Key                     | Default | Effect (`GET /settings/meta`)                                                                             |
+| ----------------------- | ------- | --------------------------------------------------------------------------------------------------------- |
+| `sounds_console`        | `true`  | Clicks in the platform console                                                                            |
+| `sounds_dashboard`      | `true`  | Clicks in school dashboards                                                                               |
+| `sounds_school_sites`   | `true`  | Lets schools turn sounds on for their site (Site builder → Settings); off here = off on every school site |
+| `sounds_marketing_site` | `false` | Clicks on the marketing site                                                                              |
+| `sounds_volume`         | `40`    | Loudness of every interface sound (percent)                                                               |
+
+- 422: the booleans `Must be on or off.`; `sounds_volume: Volume must be between 5 and 100.`
+- Audit labels: `console sounds`, `dashboard sounds`, `school site sounds`, `marketing site sounds`, `sound volume`.
+- Read by: `GET /auth/me` → `ui_sounds` (console, see [auth.md](auth.md)), `GET /tenant/auth/me` → `ui_sounds` (dashboard,
+  plus `school_sites`), `GET /site` → `ui_sounds` (school sites), `GET /marketing/branding` → `ui_sounds`.
+- After a change (or a section reset that changes them): `sounds_marketing_site` / `sounds_volume` revalidate the marketing
+  tag `m:branding`; `sounds_school_sites` / `sounds_volume` queue a revalidation of every ready school's `t:<slug>:content`.
+- UI: four toggles and a Volume slider (5–100, step 5) with its value shown and a **Preview sound** button that plays the
+  `tap` sound at the chosen, unsaved volume (even while console sounds are off; not while this device has muted sounds).
+- Each staff member can mute sounds on their own device (Account → Sound effects, `localStorage` `coursiva.sounds`); the
+  switch is hidden while `sounds_console` is off.
 
 ### `billing_provider`
 

@@ -15,6 +15,7 @@ import {
   SkeletonRows,
   Toggle,
   ToggleRow,
+  enterRowRef,
 } from '@/components/ui';
 import { useSession } from '@/features/auth/api';
 import { useCan } from '@/features/auth/useCan';
@@ -82,10 +83,10 @@ export function LiveRoomsCard({ s }: { s: LiveRoomSettings }) {
   const manage = can('platform.manage');
   const update = useUpdateLiveRooms();
   return (
-    <Card title={t('liveRooms.title')}>
+    <Card id="media-live-rooms" title={t('liveRooms.title')}>
       <p className="muted t-sm" style={{ lineHeight: 1.55 }}>
         {t('liveRooms.intro')} {t('liveRooms.availabilityNote')}{' '}
-        <Link to={pathOf('availability')} className="link">
+        <Link to={`${pathOf('availability')}#avail-video`} className="link">
           {t('liveRooms.availabilityLink')}
         </Link>
       </p>
@@ -192,7 +193,7 @@ function LiveRoomUsageList() {
             {q.data.data.map((u) => {
               const pctUsed = u.allowanceMinutes ? Math.min(100, Math.round((u.usedMinutes / u.allowanceMinutes) * 100)) : 0;
               return (
-                <li key={u.tenantId} className="row wrap" style={{ padding: '10px 0', fontSize: 12.5 }}>
+                <li ref={enterRowRef} key={u.tenantId} className="row wrap" style={{ padding: '10px 0', fontSize: 12.5 }}>
                   <span className="min0" style={{ fontWeight: 600, flex: 1, minWidth: 180 }}>
                     <Link className="row-link" style={{ display: 'inline' }} to={`/tenants/${u.tenantId}`}>
                       {u.name}
@@ -544,6 +545,7 @@ export function StorageCard({ s }: { s: StorageSettings }) {
           </div>
           {s.footprint.map((r) => (
             <div
+              ref={enterRowRef}
               key={r.name}
               role="row"
               style={{

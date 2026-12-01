@@ -20,12 +20,12 @@ describe('connections', () => {
     signInAs('Owner');
     const { user, router } = renderApp('/platform/connections');
     expect(await screen.findByRole('region', { name: 'Stripe' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Video & storage.' })).toHaveAttribute('href', '/platform/media');
+    expect(screen.getByRole('link', { name: 'Video & storage.' })).toHaveAttribute('href', '/platform/media?section=storage');
     await user.click(sectionLink('Custom domains'));
     expect(router.state.location.search).toBe('?section=cdn');
     const cf = await screen.findByRole('region', { name: 'Cloudflare for SaaS' });
     expect(within(cf).getByText('Connected')).toBeInTheDocument();
-    expect(within(cf).getByLabelText('Cloudflare for SaaS API token')).toHaveAttribute('placeholder', 'API token · •••• f03a');
+    expect(within(cf).getByLabelText('Cloudflare for SaaS API token')).toHaveAttribute('placeholder', 'API token · ••••••••••••f03a');
     expect(document.body.innerHTML).not.toContain('cf-tok-9d2a61c4e8b7f03a');
     await user.click(sectionLink('Sign-in apps'));
     const zoom = await screen.findByRole('region', { name: 'Zoom OAuth app' });
@@ -57,7 +57,7 @@ describe('connections', () => {
     await user.click(within(card).getByRole('button', { name: 'Connect & verify' }));
     await waitFor(() => expect(stored('stripe')?.values.secret_key).toBe('sk_test_51Mock0123456789'));
     expect(await screen.findByText('Stripe connected — credentials verified')).toBeInTheDocument();
-    expect(within(card).getByLabelText('Stripe Secret key')).toHaveAttribute('placeholder', 'Secret key · •••• 6789');
+    expect(within(card).getByLabelText('Stripe Secret key')).toHaveAttribute('placeholder', 'Secret key · ••••••••••••6789');
     expect(within(card).getByLabelText('Stripe Publishable key')).toHaveAttribute('placeholder', 'Publishable key · pk_test_51abc');
     expect(hasAudit('Connected Stripe')).toBe(true);
   });
@@ -156,7 +156,7 @@ describe('connections', () => {
     await user.click(within(card).getByRole('button', { name: 'Connect & verify' }));
     await waitFor(() => expect(stored('expo')?.values.access_token).toBe('expo-access-token-3f9c1a7e5b2d'));
     expect(await screen.findByText('Expo push connected — credentials verified')).toBeInTheDocument();
-    expect(within(card).getByLabelText('Expo push Access token')).toHaveAttribute('placeholder', 'Access token · •••• 5b2d');
+    expect(within(card).getByLabelText('Expo push Access token')).toHaveAttribute('placeholder', 'Access token · ••••••••••••5b2d');
     expect(hasAudit('Connected Expo push')).toBe(true);
   });
 
@@ -247,7 +247,10 @@ describe('connections', () => {
     await user.click(within(card).getByRole('button', { name: 'Connect & verify' }));
     await waitFor(() => expect(stored('google_crux')?.values.api_key).toBe(good));
     expect(await screen.findByText('Chrome UX Report API connected — credentials verified')).toBeInTheDocument();
-    expect(within(card).getByLabelText('Chrome UX Report API API key')).toHaveAttribute('placeholder', `API key · •••• ${good.slice(-4)}`);
+    expect(within(card).getByLabelText('Chrome UX Report API API key')).toHaveAttribute(
+      'placeholder',
+      `API key · ••••••••••••${good.slice(-4)}`,
+    );
     expect(hasAudit('Connected Chrome UX Report API')).toBe(true);
   });
 
@@ -261,7 +264,7 @@ describe('connections', () => {
       within(section)
         .getAllByRole('region')
         .map((r) => r.getAttribute('aria-label')),
-    ).toEqual(['Anthropic', 'AssemblyAI']);
+    ).toEqual(['Anthropic', 'OpenAI', 'Google Gemini', 'Perplexity', 'AssemblyAI']);
 
     const anthropic = within(section).getByRole('region', { name: 'Anthropic' });
     const claudeKey = within(anthropic).getByLabelText('Anthropic API key');
@@ -290,6 +293,69 @@ describe('connections', () => {
     await user.click(within(assembly).getByRole('button', { name: 'Connect & verify' }));
     await waitFor(() => expect(stored('assemblyai')?.values.api_key).toBe('0123456789abcdef0123456789abcdef'));
     expect(hasAudit('Connected AssemblyAI')).toBe(true);
+  });
+
+  it('connects the AI visibility answer engines (OpenAI, Gemini, Perplexity) with an optional model and prices', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/platform/connections?section=ai');
+    const openai = await screen.findByRole('region', { name: 'OpenAI' });
+    const gemini = screen.getByRole('region', { name: 'Google Gemini' });
+    const pplx = screen.getByRole('region', { name: 'Perplexity' });
+    // Descriptions and brand marks (Gemini and Perplexity have marks; OpenAI falls back to a monogram).
+    expect(within(openai).getByText(/ChatGPT answers with web search for AI visibility/)).toBeInTheDocument();
+    expect(gemini.querySelector('svg')).not.toBeNull();
+    expect(pplx.querySelector('svg')).not.toBeNull();
+    // The model's default shows in its placeholder; Perplexity has none.
+    expect(within(openai).getByLabelText('OpenAI Model')).toHaveAttribute('placeholder', 'Model · default gpt-6-luna');
+    expect(within(gemini).getByLabelText('Google Gemini Model')).toHaveAttribute('placeholder', 'Model · default gemini-3.5-flash-lite');
+    expect(within(pplx).getByLabelText('Perplexity Model')).toHaveAttribute('placeholder', 'Model');
+    // Model and prices are plain text fields (not secrets): no Show/Hide toggle.
+    expect(within(openai).queryByRole('button', { name: 'Show OpenAI Model' })).toBeNull();
+    expect(within(openai).getByRole('button', { name: 'Show OpenAI API key' })).toBeInTheDocument();
+
+    // OpenAI: a bad key, model and price are refused field by field; nothing is saved.
+    await user.type(within(openai).getByLabelText('OpenAI API key'), 'pk-not-openai');
+    await user.type(within(openai).getByLabelText('OpenAI Model'), '-bad model');
+    await user.type(within(openai).getByLabelText('OpenAI Input price ($ per million tokens)'), 'ten');
+    await user.click(within(openai).getByRole('button', { name: 'Connect & verify' }));
+    expect(await within(openai).findByText('An OpenAI API key starts with sk- (OpenAI platform → API keys).')).toBeInTheDocument();
+    expect(within(openai).getByText('Enter a model id as the provider lists it (letters, digits, . - _ / :).')).toBeInTheDocument();
+    expect(within(openai).getByText('Enter dollars per million tokens, e.g. 0.10.')).toBeInTheDocument();
+    expect(stored('openai')).toBeUndefined();
+
+    const key = 'sk-proj-mock0Key1Abcdefghij_klmno';
+    await user.clear(within(openai).getByLabelText('OpenAI API key'));
+    await user.type(within(openai).getByLabelText('OpenAI API key'), key);
+    await user.clear(within(openai).getByLabelText('OpenAI Model'));
+    await user.type(within(openai).getByLabelText('OpenAI Model'), 'gpt-6-luna-mini');
+    await user.clear(within(openai).getByLabelText('OpenAI Input price ($ per million tokens)'));
+    await user.type(within(openai).getByLabelText('OpenAI Input price ($ per million tokens)'), '0.10');
+    await user.type(within(openai).getByLabelText('OpenAI Output price ($ per million tokens)'), '0.40');
+    await user.click(within(openai).getByRole('button', { name: 'Connect & verify' }));
+    await waitFor(() =>
+      expect(stored('openai')?.values).toEqual({ api_key: key, model: 'gpt-6-luna-mini', input_price: '0.10', output_price: '0.40' }),
+    );
+    expect(await screen.findByText('OpenAI connected — credentials verified')).toBeInTheDocument();
+    expect(hasAudit('Connected OpenAI')).toBe(true);
+    // The stored model and price come back as values (non-secret); the key only as a mask.
+    expect(await within(openai).findByLabelText('OpenAI Model')).toHaveAttribute('placeholder', 'Model · gpt-6-luna-mini');
+
+    // Gemini: the key alone (model and prices are optional), then re-verified.
+    await user.type(within(gemini).getByLabelText('Google Gemini API key'), 'AIzaSyMockGeminiKey0123456789abcdef');
+    await user.click(within(gemini).getByRole('button', { name: 'Connect & verify' }));
+    await waitFor(() => expect(stored('gemini')?.values).toEqual({ api_key: 'AIzaSyMockGeminiKey0123456789abcdef' }));
+    await user.click(await within(gemini).findByRole('button', { name: 'Test' }));
+    expect(await screen.findByText(/Google Gemini accepted the credentials/)).toBeInTheDocument();
+
+    // Perplexity: format check only (no verify call at the provider); the test re-checks it.
+    await user.type(within(pplx).getByLabelText('Perplexity API key'), 'pplx-short');
+    await user.click(within(pplx).getByRole('button', { name: 'Connect & verify' }));
+    expect(await within(pplx).findByText('A Perplexity API key starts with pplx- (Perplexity → API settings).')).toBeInTheDocument();
+    await user.clear(within(pplx).getByLabelText('Perplexity API key'));
+    await user.type(within(pplx).getByLabelText('Perplexity API key'), 'pplx-mock0Key1Abcdefghij_klmno');
+    await user.click(within(pplx).getByRole('button', { name: 'Connect & verify' }));
+    await waitFor(() => expect(stored('perplexity')?.values.api_key).toBe('pplx-mock0Key1Abcdefghij_klmno'));
+    expect(hasAudit('Connected Perplexity')).toBe(true);
   });
 
   it('connects ClamAV under Security, refusing a bad host and a daemon that does not answer PING', async () => {
@@ -346,7 +412,10 @@ describe('connections', () => {
     await user.click(within(card).getByRole('button', { name: 'Connect & verify' }));
     await waitFor(() => expect(stored('metrics')?.values.token).toBe(good));
     expect(await screen.findByText('Prometheus metrics connected — credentials verified')).toBeInTheDocument();
-    expect(within(card).getByLabelText('Prometheus metrics Scrape token')).toHaveAttribute('placeholder', 'Scrape token · •••• 0a08');
+    expect(within(card).getByLabelText('Prometheus metrics Scrape token')).toHaveAttribute(
+      'placeholder',
+      'Scrape token · ••••••••••••0a08',
+    );
     expect(document.body.innerHTML).not.toContain(good);
     expect(hasAudit('Connected Prometheus metrics')).toBe(true);
   });
@@ -466,7 +535,7 @@ describe('connections', () => {
     expect(await screen.findByText('Discord OAuth app connected — credentials verified')).toBeInTheDocument();
     expect(within(card).getByLabelText(label)).toHaveAttribute(
       'placeholder',
-      `Bot token (Bot → Reset Token in the Discord developer portal) · •••• ${good.slice(-4)}`,
+      `Bot token (Bot → Reset Token in the Discord developer portal) · ••••••••••••${good.slice(-4)}`,
     );
     expect(hasAudit('Connected Discord OAuth app')).toBe(true);
   });

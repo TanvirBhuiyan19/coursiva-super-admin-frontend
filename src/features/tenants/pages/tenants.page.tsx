@@ -6,7 +6,6 @@ import {
   Avatar,
   Badge,
   Bar,
-  Chip,
   ChipGroup,
   ConfirmDialog,
   CountUp,
@@ -17,6 +16,7 @@ import {
   Skeleton,
   SkeletonRows,
   TRow,
+  enterRowRef,
 } from '@/components/ui';
 import { Can } from '@/features/auth/Can';
 import { useCan } from '@/features/auth/useCan';
@@ -164,44 +164,48 @@ export default function TenantsPage() {
             ))}
       </div>
 
-      <div className="hstack wrap" style={{ gap: 6 }} role="group" aria-label={t('directory.segmentsLabel')}>
-        {TENANT_SEGMENTS.map((seg) => (
-          <Chip key={seg} size="sm" on={f.segment === seg} onClick={() => setF({ segment: seg })}>
-            {t(`directory.segments.${seg}`)}
-            {s ? ` · ${s.segments.find((x) => x.segment === seg)?.count ?? 0}` : ''}
-          </Chip>
-        ))}
-      </div>
-
-      <div className="hstack wrap">
-        <input
-          className="input"
-          style={{ width: 240 }}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t('directory.searchPlaceholder')}
-          aria-label={t('directory.searchLabel')}
-          type="search"
-        />
-        <ChipGroup
-          label={t('directory.filterPlan')}
-          caption={t('directory.planCaption')}
-          options={[['all', t('directory.all')] as const, ...PLANS.map((p) => [p, tc(`enums.plan.${p}`)] as const)]}
-          value={f.plan}
-          onChange={(v) => setF({ plan: v })}
-        />
-        <span className="divider-v" aria-hidden="true" />
-        <ChipGroup
-          label={t('directory.filterStatus')}
-          caption={t('directory.statusCaption')}
-          options={[['all', t('directory.all')] as const, ...TENANT_STATUSES.map((p) => [p, tc(`enums.tenantStatus.${p}`)] as const)]}
-          value={f.status}
-          onChange={(v) => setF({ status: v })}
-        />
-        <div className="spacer" />
-        <button type="button" className="btn" onClick={() => void exportCsv()} disabled={exporting}>
-          {exporting ? t('directory.exporting') : tc('actions.exportCsv')}
-        </button>
+      {/* One toolbar: segment, plan and status filters on the start side; search and export on the end side. */}
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup
+            label={t('directory.segmentsLabel')}
+            caption={tc('filters.segment')}
+            options={TENANT_SEGMENTS.map((seg) => {
+              const label = t(`directory.segments.${seg}`);
+              return [seg, s ? `${label} · ${String(s.segments.find((x) => x.segment === seg)?.count ?? 0)}` : label] as const;
+            })}
+            value={f.segment}
+            onChange={(v) => setF({ segment: v })}
+          />
+          <ChipGroup
+            label={t('directory.filterPlan')}
+            caption={t('directory.planCaption')}
+            options={[['all', t('directory.all')] as const, ...PLANS.map((p) => [p, tc(`enums.plan.${p}`)] as const)]}
+            value={f.plan}
+            onChange={(v) => setF({ plan: v })}
+          />
+          <ChipGroup
+            label={t('directory.filterStatus')}
+            caption={t('directory.statusCaption')}
+            options={[['all', t('directory.all')] as const, ...TENANT_STATUSES.map((p) => [p, tc(`enums.tenantStatus.${p}`)] as const)]}
+            value={f.status}
+            onChange={(v) => setF({ status: v })}
+          />
+        </div>
+        <div className="toolbar-group">
+          <input
+            className="input"
+            style={{ width: 240, maxWidth: '100%' }}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('directory.searchPlaceholder')}
+            aria-label={t('directory.searchLabel')}
+            type="search"
+          />
+          <button type="button" className="btn" onClick={() => void exportCsv()} disabled={exporting}>
+            {exporting ? t('directory.exporting') : tc('actions.exportCsv')}
+          </button>
+        </div>
       </div>
 
       {selected.length > 0 && (
@@ -279,6 +283,7 @@ export default function TenantsPage() {
               // Row click is a mouse shortcut; the tenant name link is the keyboard/AT target.
               // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
               <div
+                ref={enterRowRef}
                 key={tn.id}
                 role="row"
                 className="trow trow--click"

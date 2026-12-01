@@ -13,6 +13,7 @@ import {
   SkeletonRows,
   Spinner,
   Toggle,
+  enterRowRef,
 } from '@/components/ui';
 import { useChangeFlash } from '@/components/ui/freshRows';
 import { LiveStatus } from '@/components/ui/LiveStatus';
@@ -83,7 +84,7 @@ export function FlagsCard() {
       ) : (
         <ul className="plain-list">
           {flags.data.map((f) => (
-            <li key={f.key} className="row wrap" style={{ gap: 14, padding: '13px 0' }}>
+            <li ref={enterRowRef} key={f.key} className="row wrap" style={{ gap: 14, padding: '13px 0' }}>
               <div className="min0" style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>{f.name}</div>
                 <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
@@ -201,7 +202,7 @@ function ServiceRow({ service: sv }: { service: SystemStatus['services'][number]
   const tone = serviceTone(sv.status);
   const flash = useChangeFlash(sv.status);
   return (
-    <li className={cx('row wrap', flash && 'fx-flash', flash)}>
+    <li ref={enterRowRef} className={cx('row wrap', flash && 'fx-flash', flash)}>
       <Dot tone={tone} size={9} />
       <span style={{ fontWeight: 600, flex: 1, minWidth: 170 }}>{sv.name}</span>
       <span className="muted t-sm">{t('status.uptime', { pct: sv.uptime90d.toFixed(2) })}</span>
@@ -212,6 +213,40 @@ function ServiceRow({ service: sv }: { service: SystemStatus['services'][number]
         {t(`enums.serviceStatus.${sv.status}`)}
       </span>
     </li>
+  );
+}
+
+/** The domain readiness checks under the services: apex IPs set, and how full the zone's redirect-rule allowance is. */
+function ReadinessRows({ readiness: r }: { readiness: SystemStatus['readiness'] }) {
+  const t = useT();
+  const unknown = r.edgeRulesUsed === null;
+  return (
+    <ul className="plain-list" aria-label={t('status.readiness.title')} style={{ marginTop: 8 }}>
+      <li className="row wrap">
+        <Dot tone={r.apexIpsConfigured ? 'good' : 'warn'} size={9} />
+        <span style={{ fontWeight: 600, flex: 1, minWidth: 170 }}>{t('status.readiness.apexIps')}</span>
+        {!r.apexIpsConfigured && <span className="muted t-sm">{t('status.readiness.apexHint')}</span>}
+        <span
+          className={r.apexIpsConfigured ? 'fg-good' : 'fg-warn'}
+          style={{ fontSize: 11.5, fontWeight: 700, minWidth: 76, textAlign: 'right' }}
+        >
+          {t(r.apexIpsConfigured ? 'status.readiness.yes' : 'status.readiness.no')}
+        </span>
+      </li>
+      <li className="row wrap">
+        <Dot tone={r.edgeRulesNearLimit ? 'warn' : 'good'} size={9} />
+        <span style={{ fontWeight: 600, flex: 1, minWidth: 170 }}>{t('status.readiness.edgeRules')}</span>
+        {r.edgeRulesNearLimit && <span className="muted t-sm">{t('status.readiness.edgeRulesNear')}</span>}
+        <span
+          className={r.edgeRulesNearLimit ? 'fg-warn' : 'fg-good'}
+          style={{ fontSize: 11.5, fontWeight: 700, minWidth: 76, textAlign: 'right' }}
+        >
+          {unknown
+            ? t('status.readiness.edgeRulesUnknown', { limit: r.edgeRulesLimit })
+            : t('status.readiness.edgeRulesValue', { used: r.edgeRulesUsed, limit: r.edgeRulesLimit })}
+        </span>
+      </li>
+    </ul>
   );
 }
 
@@ -247,6 +282,7 @@ export function SystemStatusCard({ visible = true }: { visible?: boolean }) {
 
   return (
     <Card
+      id="system-status"
       title={t('status.title')}
       right={
         <div className="hstack wrap" style={{ gap: 12 }}>
@@ -281,6 +317,7 @@ export function SystemStatusCard({ visible = true }: { visible?: boolean }) {
               <ServiceRow key={sv.id} service={sv} />
             ))}
           </ul>
+          <ReadinessRows readiness={status.data.readiness} />
         </>
       )}
     </Card>

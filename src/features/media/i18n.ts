@@ -7,8 +7,10 @@ export const { t, useT } = defineMessages('media', {
     connected: 'Connected',
     notConnected: 'Not connected',
     verified: ' · verified {ago}',
-    configuredPlaceholder: '{label} · •••• {last4}',
+    configuredPlaceholder: '{label} · {mask}',
     valuePlaceholder: '{label} · {value}',
+    /** A text field with a value in effect while none is stored (e.g. an answer engine's model). */
+    defaultPlaceholder: '{label} · default {value}',
     fieldLabel: '{name} {label}',
     show: 'Show',
     hide: 'Hide',

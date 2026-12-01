@@ -16,6 +16,7 @@ export const SETTINGS_SECTIONS = [
   'security',
   'billing',
   'notifications',
+  'sounds',
   'maintenance',
 ] as const;
 /** Sections of `PlatformSettings` (each has its own Save, Restore defaults and "where these values are read"). */
@@ -149,6 +150,26 @@ export interface PlatformSettings {
   weeklyDigest: boolean;
   billingAlerts: boolean;
   incidentAlerts: boolean;
+
+  // Sound effects (backend-golang/docs/ui-sounds.md): short, quiet click sounds. Each person can still mute them on
+  // their own device.
+  /** Clicks in this console (`GET /auth/me` → `ui_sounds.enabled`). Default true. */
+  soundsConsole: boolean;
+  /** Clicks in school dashboards (`GET /tenant/auth/me` → `ui_sounds.enabled`). Default true. */
+  soundsDashboard: boolean;
+  /**
+   * Lets schools turn click sounds on for their own site (Site builder → Settings). Off = off on every school site,
+   * whatever the school chose. Default true.
+   */
+  soundsSchoolSites: boolean;
+  /** Clicks on the marketing site (`GET /marketing/branding` → `ui_sounds.enabled`). Default false. */
+  soundsMarketingSite: boolean;
+  /**
+   * Loudness of every interface sound, 5–100 (percent). Default 40.
+   * @minimum 5
+   * @maximum 100
+   */
+  soundsVolume: number;
 
   // Maintenance
   /** Tenant dashboards and school sites answer 503 with `maintenanceMessage`; the console keeps working. */

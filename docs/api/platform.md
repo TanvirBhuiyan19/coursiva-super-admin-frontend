@@ -37,9 +37,15 @@ The incident is the same record the header reads from `GET /status` (see [shell.
 { data: {
   incident: { title, posted_at, service_ids: [] } | null,
   status_page_url: "https://status.{primary_domain}",
-  services: [{ id, name, uptime_90d, status: Operational|Degraded }]
+  services: [{ id, name, uptime_90d, status: Operational|Degraded }],
+  readiness: { apex_ips_configured: bool, edge_rules_near_limit: bool, edge_rules_used: int | null, edge_rules_limit: int }
 } }
 ```
+
+`readiness` is the domain readiness block: `apex_ips_configured` is false while `PLATFORM_APEX_IPS` is empty (schools can only connect `www.{apex}`);
+`edge_rules_near_limit` is true once the redirect rules we write to the Cloudflare zone (hosts share rules, so far fewer than domains) reach 80% of
+`CLOUDFLARE_RULES_LIMIT` (default 125; non-positive reads as the default). `edge_rules_used` is null (and near-limit false) when the count could not
+be read. The console renders both under the services list. Identical in both backends.
 
 A service is `Degraded` while an open incident lists it in `service_ids`.
 
@@ -214,7 +220,7 @@ needed when the Expo project enables enhanced push security; Expo refuses → `E
 access token was refused`) · `postmark` (server token, optional message stream, optional secret `webhook_password` — 24+ characters without spaces or
 colons, else 422 `Use at least 24 characters without spaces or colons, e.g. from \`openssl rand -hex 24\`.`; the HTTP Basic
 auth password of the bounce/complaint webhook `{API}/api/v1/webhooks/postmark`, backend docs/communications.md) · `smtp`(host, port, security`STARTTLS`/`SSL/TLS`, username, password;
-Postmark wins when both are connected) · `google_ads`, `microsoft_ads`, `google_crux`(below) ·`anthropic`, `assemblyai`(below) ·`clamav`, `turnstile`, `metrics`(below) ·`daily`(below) ·`oauth_{provider}` (below).
+Postmark wins when both are connected) · `google_ads`, `microsoft_ads`, `google_crux`(below) ·`anthropic`, `openai`, `gemini`, `perplexity`, `assemblyai`(below) ·`clamav`, `turnstile`, `metrics`(below) ·`daily`(below) ·`oauth_{provider}` (below).
 
 Screen sections, in this order: Payments · Custom domains · Push notifications · Platform email · Ads & channels ·
 Insights · AI studio · Security · Monitoring · Live video · Sign-in apps
@@ -278,6 +284,25 @@ live** with the provider (refused → 422 `credentials`):
 
 Descriptions: `Claude for the AI studio (outlines, quizzes, grading, copy, captions translation, tutor) · an API key from
 the Claude Console` · `Speech-to-text for AI captions and lesson transcripts`.
+
+**AI visibility answer engines** (school SEO v2 wave 5, backend docs/website.md → SEO v2, wave 5): each school's tracked
+prompts are also asked to ChatGPT, Gemini and Perplexity through their APIs with web search (Claude keeps the
+`anthropic` key). Same `kind: ai` section, in this order after `anthropic`: `openai`, `gemini`, `perplexity`, then
+`assemblyai`. No environment fallback.
+
+| Key          | Name          | Fields                                                                                                    | Check (message)                                                                                                                                                                                                                  |
+| ------------ | ------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openai`     | OpenAI        | `api_key` (secret), `model` (optional, `default: "gpt-6-luna"`), `input_price`, `output_price` (optional) | `^sk-[A-Za-z0-9_-]{20,}$` — `An OpenAI API key starts with sk- (OpenAI platform → API keys).` Verified live (`GET /v1/models`).                                                                                                  |
+| `gemini`     | Google Gemini | `api_key` (secret), `model` (optional, `default: "gemini-3.5-flash-lite"`), prices                        | `^[A-Za-z0-9_-]{30,64}$` — `A Gemini API key is 30–64 letters, digits, - or _ (Google AI Studio → API keys).` Verified live (`GET /v1beta/models`).                                                                              |
+| `perplexity` | Perplexity    | `api_key` (secret), `model` (optional, `default: null` = the fast preset's model), prices                 | `^pplx-[A-Za-z0-9_-]{20,}$` — `A Perplexity API key starts with pplx- (Perplexity → API settings).` Format check only (its model list is unauthenticated), so `…/test` answers `ok: true` once the stored key passes the format. |
+
+- `model` (non-secret): `^[A-Za-z0-9][A-Za-z0-9._/:-]{1,99}$` — `Enter a model id as the provider lists it (letters, digits, . - _ / :).`
+  An empty text field with a `default` shows it in the placeholder (`Model · default gpt-6-luna`).
+- `input_price` / `output_price` (non-secret, "Input price ($ per million tokens)" / "Output price ($ per million
+  tokens)"): `^\d{1,4}(\.\d{1,4})?$` — `Enter dollars per million tokens, e.g. 0.10.` Only for the recorded cost (0 when unset).
+- Descriptions: `ChatGPT answers with web search for AI visibility (Responses API, web_search tool) · an API key from the
+OpenAI platform` · `Gemini answers grounded with Google Search for AI visibility · an API key from Google AI Studio` ·
+  `Perplexity answers with web search for AI visibility (Agent API, effort fast) · an API key from the Perplexity API settings`.
 
 ### Security (`kind: security`) and monitoring (`kind: monitoring`)
 

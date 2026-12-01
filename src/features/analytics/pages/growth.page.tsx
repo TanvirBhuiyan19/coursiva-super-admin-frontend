@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { Bar, Card, Empty, ErrorState, Kpi, Pagination, Screen, SkeletonRows } from '@/components/ui';
+import { Bar, Card, Empty, ErrorState, Kpi, Pagination, Screen, SkeletonRows, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { money, monthName, num, scoreTone, toneDot, toneFg } from '@/lib/format';
 import { useUrlState } from '@/lib/useUrlState';
@@ -201,7 +201,7 @@ function HealthRows({ rows, link }: { rows: HealthScore[]; link: (id: string, na
   return (
     <ul className="stack plain-list">
       {rows.map((h) => (
-        <li key={h.tenantId} className="row wrap" style={{ gap: 14 }}>
+        <li ref={enterRowRef} key={h.tenantId} className="row wrap" style={{ gap: 14 }}>
           <span className="ellipsis" style={{ width: 190, fontWeight: 600, flexShrink: 0 }}>
             {link(h.tenantId, h.name)}
           </span>
@@ -319,7 +319,7 @@ export default function GrowthPage() {
           ) : g.stuck.length ? (
             <ul className="stack plain-list">
               {g.stuck.map((s) => (
-                <li key={s.tenantId} className="row" style={{ display: 'block' }}>
+                <li ref={enterRowRef} key={s.tenantId} className="row" style={{ display: 'block' }}>
                   <div style={{ fontWeight: 600 }}>{tenantLink(s.tenantId, s.name)}</div>
                   <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
                     {t('growth.stuck.line', { stage: onboardingLabel(s.stage), count: s.days })}

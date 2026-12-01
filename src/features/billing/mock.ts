@@ -169,7 +169,7 @@ function payouts(mrr: number): RevenueSummary['payouts'] {
 }
 
 function pricingConfig(): PricingConfig {
-  const { prices, annualDiscountPct } = pricing.get();
+  const { prices, annualDiscountPct, monthlyBilling } = pricing.get();
   const all = tenants.all();
   const live = liveRoomAllowance.get();
   return {
@@ -188,6 +188,8 @@ function pricingConfig(): PricingConfig {
       };
     }),
     annualDiscountPct,
+    // Missing in an older stored row → true (monthly offered, yearly preselected), like the backends' price book default.
+    monthlyBilling: monthlyBilling ?? true,
     trialDays: platformSettings.get().trialDays,
     addons: billingAddons.all().map((a) => ({ key: a.id, label: a.label, price: a.price, availability: a.availability })),
     features: planFeatures.all().map((f) => ({ key: f.id, label: f.label, plans: PLANS.filter((p) => f.plans.includes(p)) })),
@@ -235,6 +237,8 @@ export const handlers = [
         movementCount: movements.length,
         churnReasons: CHURN_REASONS,
         payouts: payouts(mrr),
+        // Domain sales are their own line (never in MRR): receipts paid in the month less card refunds on them.
+        domainSales: { gross: 155.87, refunded: 11.99, net: 143.88, receipts: 13 },
       };
       return ok(body);
     }),
@@ -404,6 +408,9 @@ export const handlers = [
         errors.annualDiscountPct = 'The annual discount must be a whole number from 0 to 60%.';
       if (body.trialDays !== undefined && !isWholeIn(body.trialDays, 0, 90))
         errors.trialDays = 'The trial length must be a whole number of days from 0 to 90.';
+      const monthlyInput: unknown = body.monthlyBilling;
+      if (monthlyInput !== undefined && typeof monthlyInput !== 'boolean')
+        errors.monthlyBilling = 'The monthly billing field must be true or false.';
       const rollout = body.rollout ?? 'new_signups';
       if (!ROLLOUTS.includes(rollout)) errors.rollout = 'The selected rollout is invalid.';
       if (Object.keys(errors).length) throw invalid(errors);
@@ -425,7 +432,10 @@ export const handlers = [
       const annualDiscountPct = body.annualDiscountPct ?? current.annualDiscountPct;
       if (annualDiscountPct !== current.annualDiscountPct)
         recordAudit(`Changed annual billing discount from ${current.annualDiscountPct}% to ${annualDiscountPct}%`, 'Billing');
-      pricing.set({ prices: nextPrices, annualDiscountPct });
+      const wasMonthly = current.monthlyBilling ?? true;
+      const monthlyBilling = body.monthlyBilling ?? wasMonthly;
+      if (monthlyBilling !== wasMonthly) recordAudit(`Turned monthly billing ${monthlyBilling ? 'on' : 'off'}`, 'Billing');
+      pricing.set({ prices: nextPrices, annualDiscountPct, monthlyBilling });
 
       for (const { key, price } of addons) {
         const row = billingAddons.find(key)!;

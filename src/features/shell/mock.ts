@@ -83,7 +83,7 @@ export const handlers = [
               // Laravel ConsoleHomeController::search.
               label: v.number,
               sublabel: `${tenantName(v.tenantId)} · $${v.amount}`,
-              href: `/revenue?invoice=${v.id}`,
+              href: `/revenue?invoice=${v.id}#revenue-invoices`,
             }),
           );
       if (want('ticket') && perms.includes('support.view'))

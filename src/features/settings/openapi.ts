@@ -53,7 +53,7 @@ export const spec = defineSpec({
       path_params: {
         section: {
           type: 'string',
-          enum: ['platform', 'signup', 'branding', 'legal', 'email', 'security', 'billing', 'notifications', 'maintenance'],
+          enum: ['platform', 'signup', 'branding', 'legal', 'email', 'security', 'billing', 'notifications', 'sounds', 'maintenance'],
           description: 'Settings section.',
         },
       },

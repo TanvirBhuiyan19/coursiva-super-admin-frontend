@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows, enterRowRef } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
 import { money, moneyExact, moneyFine, monthName, num } from '@/lib/format';
@@ -24,6 +24,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
 
   return (
     <Card
+      id="revenue-overages"
       title={d ? t('overages.titlePeriod', { month: monthName(d.period, 'long') }) : t('overages.title')}
       className="table-scroll"
       right={
@@ -54,6 +55,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
           </div>
           {list.data.data.items.map((o) => (
             <div
+              ref={enterRowRef}
               key={o.id}
               role="row"
               className="trow"
@@ -99,7 +101,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
       {list.data && list.data.meta.lastPage > 1 && <Pagination meta={list.data.meta} onPage={onPage} noun={t('overages.noun')} />}
       <div className="faint" style={{ fontSize: 11.5, marginTop: 10 }}>
         {t('overages.footer')}{' '}
-        <Link className="link" style={{ fontSize: 11.5 }} to={pathOf('plans')}>
+        <Link className="link" style={{ fontSize: 11.5 }} to={`${pathOf('plans')}#plans-addons`}>
           {t('overages.footerLink')}
         </Link>
         .

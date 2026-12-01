@@ -130,9 +130,10 @@ export const spec = defineSpec({
     {
       method: 'PUT',
       path: '/billing/pricing',
-      summary: 'Update prices, annual discount, trial length and add-on prices',
+      summary: 'Update prices, annual discount, monthly billing, trial length and add-on prices',
       description:
-        'All keys optional. `rollout`: `new_signups` (default — existing tenants keep their locked-in price) or `migrate_all` ' +
+        'All keys optional. `monthly_billing` (boolean, default true): offer monthly billing next to yearly (yearly is always the first, ' +
+        'preselected option); off = every plan is billed yearly and schools already on monthly keep it until they switch. `rollout`: `new_signups` (default — existing tenants keep their locked-in price) or `migrate_all` ' +
         '(every tenant on a changed plan moves to the new price). One audit entry per actual change.',
       auth: 'billing.manage',
       body: ref('PricingUpdateInput'),
@@ -141,13 +142,14 @@ export const spec = defineSpec({
         text:
           'Changed {plan} plan price from ${a} to ${b} (new signups only | migrated {n} tenants) · ' +
           'Changed annual billing discount from {a}% to {b}% · Changed {add-on} add-on price from ${a} to ${b}/mo · ' +
-          'Changed free trial length from {a} to {b} days',
+          'Changed free trial length from {a} to {b} days · Turned monthly billing on | off',
         category: 'Billing',
       },
       example: {
         body: {
           prices: [{ plan: 'Growth', price: 449 }],
           annual_discount_pct: 20,
+          monthly_billing: true,
           trial_days: 21,
           addons: [{ key: 'seat', price: 9 }],
           rollout: 'migrate_all',
