@@ -1,6 +1,15 @@
 // Mock implementation of the auth endpoints (Laravel Sanctum SPA + Fortify-style 2FA).
 import { http } from 'msw';
-import { audit, issuePasswordReset, passwordResets, platformSettings, session, staff, type StaffRow } from '@/mocks/collections';
+import {
+  audit,
+  issuePasswordReset,
+  passwordResets,
+  platformSettings,
+  session,
+  staff,
+  type PlatformSettings,
+  type StaffRow,
+} from '@/mocks/collections';
 import { id } from '@/mocks/db';
 import {
   authenticate,
@@ -40,7 +49,14 @@ export const toUser = (s: StaffRow): User => ({
   twoFactorSetupRequired: twoFactorSetupRequired(s),
   permissions: permissionsOf(s),
   idleLockMinutes: platformSettings.get().idleLockMinutes,
+  // Rows persisted before sound effects existed have no sounds_* keys: the shipped defaults apply.
+  uiSounds: uiSounds(platformSettings.get()),
 });
+
+/** `ui_sounds` of the console (`sounds_console`, `sounds_volume`); a row persisted before sounds existed gets the defaults. */
+function uiSounds(row: Partial<Pick<PlatformSettings, 'soundsConsole' | 'soundsVolume'>>): User['uiSounds'] {
+  return { enabled: row.soundsConsole ?? true, volume: row.soundsVolume ?? 40 };
+}
 
 /** Mock 2FA code (a real backend verifies a TOTP). */
 export const MOCK_TOTP = '123456';

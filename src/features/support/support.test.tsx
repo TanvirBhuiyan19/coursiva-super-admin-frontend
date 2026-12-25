@@ -17,8 +17,8 @@ describe('support inbox', () => {
     const first = within(inbox).getAllByRole('listitem')[0]!;
     expect(first).toHaveTextContent('Webhook deliveries delayed');
     expect(first).toHaveTextContent(/First reply 1h late/);
-    expect(await screen.findByRole('button', { name: 'Breaching SLA · 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Everything · 4' })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: 'Breaching SLA · 1' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Everything · 4' })).toBeInTheDocument();
     // The first ticket opens by default.
     expect(await screen.findByRole('heading', { name: 'Webhook deliveries delayed ~10 min' })).toBeInTheDocument();
   });
@@ -26,13 +26,13 @@ describe('support inbox', () => {
   it('filters by view and search, keeping both in the URL', async () => {
     signInAs('Owner');
     const { user, router } = renderApp('/support');
-    await user.click(await screen.findByRole('button', { name: 'Resolved · 1' }));
+    await user.click(await screen.findByRole('radio', { name: 'Resolved · 1' }));
     await waitFor(() => expect(router.state.location.search).toContain('view=resolved'));
     const inbox = await list();
     await waitFor(() => expect(within(inbox).getAllByRole('listitem')).toHaveLength(1));
     expect(within(inbox).getByText('Feature request: cohort analytics')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Everything · 4' }));
+    await user.click(screen.getByRole('radio', { name: 'Everything · 4' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search tickets' }), 'kodo');
     await waitFor(() => expect(router.state.location.search).toContain('q=kodo'));
     await waitFor(() => expect(within(inbox).getAllByRole('listitem')).toHaveLength(1));
@@ -83,7 +83,7 @@ describe('support inbox', () => {
     const thread = await conversation();
     expect(within(thread).getByText('We are replaying the queue now.')).toBeInTheDocument();
     // The first reply stops the first-reply SLA clock.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Breaching SLA · 0' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Breaching SLA · 0' })).toBeInTheDocument());
     expect(audit.all().some((a) => a.action === 'Replied to ticket #1040 (DevPath Bootcamp)' && a.category === 'Tenants')).toBe(true);
   });
 

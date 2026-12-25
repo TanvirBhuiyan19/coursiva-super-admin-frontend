@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import type { Resource } from '@/lib/api/types';
-import { audit, liveRoomAllowance, staff } from '@/mocks/collections';
+import { audit, liveRoomAllowance, staff, tenants } from '@/mocks/collections';
 import { renderApp, signInAs } from '@/test/utils';
 import type { TenantDetail } from '@/features/tenants/types';
 import { mediaStore } from './mock';
-import type { DrmSettings } from './types';
+import type { DrmSettings, StorageSettings } from './types';
 
 const hasAudit = (action: string, category: string) => audit.all().some((a) => a.action === action && a.category === category);
 const sectionLink = (name: string) =>
@@ -24,7 +24,7 @@ describe('video & storage', () => {
     expect(router.state.location.search).toBe('?section=drm');
     const mux = await screen.findByRole('region', { name: 'Mux' });
     expect(within(mux).getByText('Connected')).toBeInTheDocument();
-    expect(within(mux).getByLabelText('Mux Token secret')).toHaveAttribute('placeholder', 'Token secret · •••• c4d3');
+    expect(within(mux).getByLabelText('Mux Token secret')).toHaveAttribute('placeholder', 'Token secret · ••••••••••••c4d3');
     await user.click(sectionLink('Storage & delivery'));
     expect(await screen.findByRole('region', { name: 'Cloudflare R2' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Mux' })).not.toBeInTheDocument(); // hidden, not shown
@@ -122,7 +122,7 @@ describe('video & storage', () => {
     const { user } = renderApp('/platform/media?section=drm');
     const mux = await screen.findByRole('region', { name: 'Mux' });
     const key = within(mux).getByLabelText('Mux Signing private key (base64, as Mux shows it)');
-    expect(key).toHaveAttribute('placeholder', 'Signing private key (base64, as Mux shows it) · •••• LQo=');
+    expect(key).toHaveAttribute('placeholder', 'Signing private key (base64, as Mux shows it) · ••••••••••••LQo=');
     expect(within(mux).getByLabelText('Mux Webhook signing secret')).toHaveAttribute('placeholder', 'Webhook signing secret');
     expect(within(mux).getByLabelText('Mux DRM configuration ID')).toHaveAttribute('placeholder', 'DRM configuration ID');
 
@@ -224,5 +224,55 @@ describe('video & storage', () => {
     await expect(api.patch('/media/live-rooms', { allowances: [{ plan: 'Growth', minutes: 1 }] })).rejects.toMatchObject({ status: 403 });
     await expect(api.post('/media/drm/rotate-keys')).rejects.toMatchObject({ status: 403 });
     expect(liveRoomAllowance.get().Growth).toBe(2000);
+  });
+  it('shows exact storage usage readably and recalculates on demand', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/platform/media?section=storage');
+    const usage = await screen.findByRole('region', { name: 'Stored in our buckets' });
+    const { data } = await api.get<Resource<StorageSettings>>('/media/storage');
+    // Exact bytes on the wire; readable, locale-formatted sizes on screen.
+    expect(Number.isInteger(data.storedBytes)).toBe(true);
+    expect(data.storedBytes).toBe(data.tenantsBytes + data.platform.bytes);
+    expect(within(usage).getByText(/stored$/)).toHaveTextContent(/^[\d.,]+ (GB|TB) stored$/);
+    expect(within(usage).getByText(/^6 schools measured · Updated/)).toBeInTheDocument();
+
+    // The breakdown: a picture (stacked bar) plus a real table for screen readers.
+    const table = within(usage).getByRole('table', { name: 'Schools’ storage by category' });
+    expect(within(table).getAllByRole('row')).toHaveLength(7);
+    expect(within(table).getByRole('rowheader', { name: 'Video & audio' })).toBeInTheDocument();
+
+    // Footprint rows: bytes, not TB placeholders; a school without a bandwidth snapshot shows "Not measured", never 0.
+    const footprint = screen.getByRole('table', { name: 'Top tenants by media footprint' });
+    const devpath = within(footprint).getByRole('link', { name: 'DevPath Bootcamp' }).closest('[role="row"]') as HTMLElement;
+    expect(devpath).toHaveTextContent('1.9 TB');
+    expect(devpath).toHaveTextContent('4.1 TB');
+    expect(within(footprint).getAllByText('Not measured').length).toBeGreaterThan(0);
+    expect(within(footprint).getByText(`All other tenants (1)`)).toBeInTheDocument();
+
+    // Recalculate now: pending → toast with the count → audited; a second click finds them already queued.
+    const schools = tenants.all().length;
+    await user.click(within(usage).getByRole('button', { name: 'Recalculate now' }));
+    expect(await screen.findByText(`Recalculating ${schools} schools — the numbers update here within a minute`)).toBeInTheDocument();
+    expect(hasAudit(`Recalculated storage usage (${schools} of ${schools} schools queued)`, 'Security')).toBe(true);
+    await user.click(within(usage).getByRole('button', { name: 'Recalculate now' }));
+    expect(
+      await screen.findByText('Every school already has a measure queued — the numbers update here within a minute'),
+    ).toBeInTheDocument();
+    expect(hasAudit(`Recalculated storage usage (0 of ${schools} schools queued)`, 'Security')).toBe(true);
+  });
+
+  it('says bandwidth is not measured when nothing records it, and hides Recalculate without platform.manage', async () => {
+    mediaStore.patch({ storageMeasures: mediaStore.get().storageMeasures.map((m) => ({ ...m, bandwidthGb: null })) });
+    staff.where((x) => x.role === 'Read-only').forEach((x) => staff.update(x.id, { status: 'Active' }));
+    signInAs('Read-only');
+    renderApp('/platform/media?section=storage');
+    const usage = await screen.findByRole('region', { name: 'Stored in our buckets' });
+    expect(within(usage).getByText('Not measured')).toBeInTheDocument();
+    expect(within(usage).getByText(/No bandwidth snapshot this month/)).toBeInTheDocument();
+    expect(within(usage).queryByRole('button', { name: 'Recalculate now' })).not.toBeInTheDocument();
+    const { data } = await api.get<Resource<StorageSettings>>('/media/storage');
+    expect(data.bandwidth).toMatchObject({ measured: false, totalGb: null });
+    expect(data.footprint.every((r) => r.bandwidthGb === null && r.bandwidthTb === null)).toBe(true);
+    await expect(api.post('/media/storage/measure')).rejects.toMatchObject({ status: 403 });
   });
 });

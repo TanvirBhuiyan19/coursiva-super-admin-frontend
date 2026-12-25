@@ -492,6 +492,18 @@ function toRow(r: RegistrationRowDb): RegistrationRow {
     openTasks: openTaskCount(r.id),
     connected: r.customDomain !== null,
     customDomain: r.customDomain,
+    // The mock links at most one address per registration (the registered name itself).
+    addresses: r.customDomain
+      ? [
+          {
+            id: r.customDomain.id,
+            domain: r.customDomain.domain,
+            status: r.customDomain.status,
+            role: r.customDomain.isPrimary ? 'primary' : 'alias',
+            health: r.customDomain.status === 'verified' ? 'healthy' : r.customDomain.status === 'failed' ? 'failing' : 'pending',
+          },
+        ]
+      : [],
     contactPending: r.contactPending,
     createdAt: r.createdAt,
   };

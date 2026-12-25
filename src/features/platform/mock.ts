@@ -3,7 +3,6 @@
 // standards imports, API keys and webhooks, connections and feature availability.
 import { http } from 'msw';
 import { CONNECTIONS as MEDIA_CONNECTIONS, mediaStore } from '@/features/media/mock';
-import { PLANS } from '@/lib/domain';
 import { flags, invoices, platformSettings, platformStatus, tenants, type FlagRow, type TenantRow } from '@/mocks/collections';
 import { ago, collection, id, singleton } from '@/mocks/db';
 import { tenantModules } from '@/mocks/derive';
@@ -415,6 +414,7 @@ function systemStatus(): SystemStatus {
   return {
     incident: incident ? { ...incident, serviceIds: affected } : null,
     statusPageUrl: `https://status.${platformSettings.get().primaryDomain}`,
+    readiness: { apexIpsConfigured: true, edgeRulesNearLimit: false, edgeRulesUsed: 4, edgeRulesLimit: 125 },
     services: services.all().map((s) => ({
       id: s.id,
       name: s.name,
@@ -608,7 +608,6 @@ const hex = (label: string, n: number) => (v: string) =>
   new RegExp(`^[0-9a-f]{${n}}$`, 'i').test(v) ? undefined : `The ${label} is ${n} hexadecimal characters.`;
 const minLength = (label: string, n: number) => (v: string) =>
   v.length < n || /[ \t]/.test(v) ? `That ${label} looks too short.` : undefined;
-const digits = (label: string) => (v: string) => (/^[1-9]\d{0,18}$/.test(v) ? undefined : `The ${label} is a number, e.g. 12345.`);
 const oneOf =
   (label: string, ...options: string[]) =>
   (v: string) =>
@@ -641,6 +640,37 @@ const OAUTH_PROVIDERS: [key: string, name: string][] = [
 ];
 
 const optional = (fd: ReturnType<typeof f>) => ({ ...fd, optional: true });
+/** An answer engine's model id (PlatformConnectionCatalogue::modelId). */
+const modelId = (v: string) =>
+  /^[A-Za-z0-9][A-Za-z0-9._/:-]{1,99}$/.test(v) ? undefined : 'Enter a model id as the provider lists it (letters, digits, . - _ / :).';
+/** Optional per-MTok token prices in dollars, for the recorded cost (PlatformConnectionCatalogue::priceFields). */
+const priceFields = (): CredentialFieldDef[] => {
+  const price = (v: string) => (/^\d{1,4}(\.\d{1,4})?$/.test(v) ? undefined : 'Enter dollars per million tokens, e.g. 0.10.');
+  return [
+    optional(f('input_price', 'Input price ($ per million tokens)', false, price)),
+    optional(f('output_price', 'Output price ($ per million tokens)', false, price)),
+  ];
+};
+/** A monitoring service URL: http(s), a host, no credentials, query or fragment (the backend's CheckURL). */
+const monitoringUrl = (label: string) => (v: string) => {
+  try {
+    const u = new URL(v);
+    return /^https?:$/.test(u.protocol) &&
+      u.hostname &&
+      !u.username &&
+      !u.password &&
+      !u.search &&
+      !u.hash &&
+      v.length <= 300 &&
+      !/\s/.test(v)
+      ? undefined
+      : `The ${label} is an http:// or https:// address without credentials, e.g. http://prometheus.internal:9090.`;
+  } catch {
+    return `The ${label} is an http:// or https:// address without credentials, e.g. http://prometheus.internal:9090.`;
+  }
+};
+/** A monitoring URL whose service "doesn't answer" in the mock. */
+export const MONITORING_UNREACHABLE_HOST = 'tempo.unreachable.test';
 
 /** The client fields of a provider's OAuth app (OAuthProvider clientSecretFrom / clientParams / clientFields). */
 function oauthFields(key: string) {
@@ -699,27 +729,6 @@ export const CONNECTIONS: Def[] = [
         return 'the API key and the client-side token are from different environments (sandbox and live)';
       return undefined;
     },
-  },
-  {
-    key: 'lemon_squeezy',
-    kind: 'payments',
-    name: 'Lemon Squeezy',
-    description:
-      'School subscriptions through Lemon Squeezy (merchant of record) · plans only: one subscription variant per plan and cycle',
-    role: null,
-    // The backend checks each variant is a monthly/yearly subscription of the store priced like the price book.
-    fields: [
-      f('api_key', 'API key', true, minLength('API key', 40)),
-      f('store_id', 'Store ID', false, digits('store ID')),
-      f('webhook_secret', 'Webhook signing secret', true, (v) =>
-        v.length >= 6 && v.length <= 40 ? undefined : 'The webhook signing secret is 6–40 characters.',
-      ),
-      ...PLANS.flatMap((plan) =>
-        (['monthly', 'annual'] as const).map((cycle) =>
-          f(`variant_${plan.toLowerCase()}_${cycle}`, `${plan} ${cycle} variant ID`, false, digits(`${plan} ${cycle} variant ID`)),
-        ),
-      ),
-    ],
   },
   {
     key: 'cloudflare',
@@ -896,6 +905,52 @@ export const CONNECTIONS: Def[] = [
       ),
     ],
   },
+  // AI visibility (school SEO, wave 5): each school's tracked prompts are also asked to ChatGPT, Gemini and Perplexity
+  // through their APIs with web search. OpenAI and Gemini are verified with a no-cost model list; Perplexity's list is
+  // unauthenticated, so its key is format-checked only. Prices are optional, for the recorded cost only.
+  {
+    key: 'openai',
+    kind: 'ai',
+    name: 'OpenAI',
+    description: 'ChatGPT answers with web search for AI visibility (Responses API, web_search tool) · an API key from the OpenAI platform',
+    role: null,
+    fields: [
+      f('api_key', 'API key', true, (v) =>
+        /^sk-[A-Za-z0-9_-]{20,}$/.test(v) ? undefined : 'An OpenAI API key starts with sk- (OpenAI platform → API keys).',
+      ),
+      { ...optional(f('model', 'Model', false, modelId)), default: 'gpt-6-luna' },
+      ...priceFields(),
+    ],
+  },
+  {
+    key: 'gemini',
+    kind: 'ai',
+    name: 'Google Gemini',
+    description: 'Gemini answers grounded with Google Search for AI visibility · an API key from Google AI Studio',
+    role: null,
+    fields: [
+      f('api_key', 'API key', true, (v) =>
+        /^[A-Za-z0-9_-]{30,64}$/.test(v) ? undefined : 'A Gemini API key is 30–64 letters, digits, - or _ (Google AI Studio → API keys).',
+      ),
+      { ...optional(f('model', 'Model', false, modelId)), default: 'gemini-3.5-flash-lite' },
+      ...priceFields(),
+    ],
+  },
+  {
+    key: 'perplexity',
+    kind: 'ai',
+    name: 'Perplexity',
+    description:
+      'Perplexity answers with web search for AI visibility (Agent API, effort fast) · an API key from the Perplexity API settings',
+    role: null,
+    fields: [
+      f('api_key', 'API key', true, (v) =>
+        /^pplx-[A-Za-z0-9_-]{20,}$/.test(v) ? undefined : 'A Perplexity API key starts with pplx- (Perplexity → API settings).',
+      ),
+      optional(f('model', 'Model', false, modelId)),
+      ...priceFields(),
+    ],
+  },
   {
     key: 'assemblyai',
     kind: 'ai',
@@ -952,6 +1007,51 @@ export const CONNECTIONS: Def[] = [
           : 'Use a random token of at least 32 characters (for example: openssl rand -hex 32).',
       ),
     ],
+  },
+  // The console's Monitoring area (features/monitoring): the stack's URLs, usually on the private network, with optional
+  // basic auth (username + password) or a bearer token per service. The backend pings each configured service.
+  {
+    key: 'monitoring',
+    kind: 'monitoring',
+    name: 'Monitoring stack',
+    description:
+      'Prometheus, Alertmanager, Loki and Tempo for Platform → Monitoring (read by the server, never the browser) · Grafana for links · each with optional basic auth or a bearer token',
+    role: null,
+    fields: [
+      ...(['prometheus', 'alertmanager', 'loki', 'tempo'] as const).flatMap((svc) => {
+        const name = { prometheus: 'Prometheus', alertmanager: 'Alertmanager', loki: 'Loki', tempo: 'Tempo' }[svc];
+        const url = f(`${svc}_url`, `${name} URL`, false, monitoringUrl(`${name} URL`));
+        return [
+          svc === 'prometheus' ? url : optional(url),
+          optional(
+            f(`${svc}_username`, `${name} username (basic auth)`, false, (v) =>
+              v.length <= 100 && !/[:\s]/.test(v) ? undefined : 'The username is at most 100 characters, without spaces or colons.',
+            ),
+          ),
+          optional(f(`${svc}_secret`, `${name} password or bearer token`, true)),
+        ];
+      }),
+      optional(f('grafana_url', 'Grafana URL (links only)', false, monitoringUrl('Grafana URL'))),
+      optional(f('runbook_base_url', 'Runbook base URL', false, monitoringUrl('runbook base URL'))),
+      optional(
+        f('environment', 'Environment (env label)', false, (v) =>
+          /^[A-Za-z0-9_.:-]{1,64}$/.test(v)
+            ? undefined
+            : 'The environment is the env label of your metrics and logs, e.g. production (letters, digits, . _ : -).',
+        ),
+      ),
+      // The stack's private ops endpoints (/api/ops/monitoring/*): Alertmanager's webhook and Prometheus' http_sd.
+      ...(['alerts_token', 'targets_token'] as const).map((k) =>
+        optional(
+          f(k, k === 'alerts_token' ? 'Alertmanager webhook token' : 'Prometheus uptime targets token', true, (v) =>
+            /^[A-Za-z0-9._~+/=-]{32,256}$/.test(v)
+              ? undefined
+              : 'Use a random token of at least 32 characters (for example: openssl rand -hex 32).',
+          ),
+        ),
+      ),
+    ],
+    verify: (v) => (Object.values(v).some((x) => x.includes(MONITORING_UNREACHABLE_HOST)) ? 'Tempo didn’t answer at its URL' : undefined),
   },
   // Virus scanning of every upload: a clamd daemon, usually on the private network. The backend verifies it with
   // PING → PONG; the mock's clamd answers on every host except CLAMAV_UNREACHABLE_HOST.
@@ -1091,7 +1191,7 @@ function find(key: string | readonly string[] | undefined) {
 
 /** A merchant of record can't be disconnected while it is the billing provider or still bills schools. */
 function assertDisconnectable(d: Def) {
-  if (d.key !== 'paddle' && d.key !== 'lemon_squeezy') return;
+  if (d.key !== 'paddle') return;
   if (platformSettings.get().billingProvider === d.key)
     throw new HttpError(409, `${d.name} is the billing provider. Choose another one in Settings → Billing & dunning first.`);
   // A real backend counts live subscriptions at the provider; the mock counts schools with its invoices.

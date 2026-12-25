@@ -8,15 +8,17 @@ interface FieldProps {
   hint?: ReactNode;
   children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode;
   style?: React.CSSProperties;
+  /** Stable id deep links target (`…#this-id`): the field is ringed and its control focused (`app/deepLinks.ts`). */
+  anchor?: string;
 }
 
 /** Label + control + hint/error, wired for screen readers. Render-prop gives the control its id/aria props. */
-export function Field({ label, error, hint, children, style }: FieldProps) {
+export function Field({ label, error, hint, children, style, anchor }: FieldProps) {
   const id = useId();
   const msgId = `${id}-msg`;
   const hasMsg = !!error || hint != null;
   return (
-    <div style={style}>
+    <div style={style} id={anchor} data-deeplink-field={anchor ? '' : undefined}>
       {/* The id lets controls that can't be <label for> targets (the rich text editor) use aria-labelledby. */}
       <label className="field-label" htmlFor={id} id={`${id}-label`}>
         {label}

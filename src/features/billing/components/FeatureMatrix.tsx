@@ -7,6 +7,7 @@ import { toast } from '@/store/ui';
 import { useSetPlanFeature } from '../api';
 import { useT } from '../i18n';
 import type { PlanFeature } from '../types';
+import { enterRowRef } from '@/components/ui';
 
 const COLS = 'minmax(0,2fr) repeat(3, minmax(0,1fr))';
 const MIN = 460;
@@ -23,7 +24,7 @@ export function FeatureMatrix({ features, canManage }: { features: PlanFeature[]
       <p className="muted" style={{ fontSize: 12.5, margin: '0 0 10px' }}>
         {canManage ? t('featureMatrix.introManage') : t('featureMatrix.introView')} {t('featureMatrix.modulesBefore')}{' '}
         <b>{t('featureMatrix.modules')}</b> {t('featureMatrix.modulesAfter')}{' '}
-        <Link className="link" style={{ fontSize: 12.5 }} to={pathOf('entitlements')}>
+        <Link className="link" style={{ fontSize: 12.5 }} to={`${pathOf('entitlements')}#ent-modules`}>
           {t('featureMatrix.modulesLink')}
         </Link>
         .
@@ -38,7 +39,13 @@ export function FeatureMatrix({ features, canManage }: { features: PlanFeature[]
           ))}
         </div>
         {features.map((f) => (
-          <div key={f.key} role="row" className="trow" style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 10, padding: '9px 0' }}>
+          <div
+            ref={enterRowRef}
+            key={f.key}
+            role="row"
+            className="trow"
+            style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 10, padding: '9px 0' }}
+          >
             <div role="rowheader" style={{ fontWeight: 600 }}>
               {f.label}
             </div>

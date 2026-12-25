@@ -11,9 +11,11 @@ import {
   Pagination,
   QueryState,
   Screen,
-  SkeletonRows,
+  SkTableRows,
   Spinner,
   TRow,
+  UnsavedChangesGuard,
+  enterRowRef,
 } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -30,8 +32,9 @@ import { useAbuseSignals, useBlockIp, useBlockedIps, useRateLimits, useResolveSi
 import { t as tStatic, useT } from '../i18n';
 import { isIpOrCidr } from '../ip';
 import type { AbuseSignal, RateLimit } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['signals', 'limits', 'blocked'] as const;
+const SECTIONS = SECTION_IDS.abuse;
 
 const COLS = 'minmax(0,0.8fr) minmax(0,1.6fr) minmax(0,2.4fr) minmax(0,1.7fr)';
 
@@ -114,7 +117,13 @@ function SignalsCard() {
   const q = useAbuseSignals(Number(f.signalsPage) || 1);
   return (
     <Card title={t('abuse.signals')} className="table-scroll">
-      <QueryState query={q} skeleton={<SkeletonRows rows={3} h={24} />} compact>
+      <QueryState
+        query={q}
+        skeleton={
+          <SkTableRows template={COLS} min={700} rows={3} cells={[{ w: 60, h: 22, r: 11 }, 'two', '80%', { w: 90, h: 22, r: 8 }]} />
+        }
+        compact
+      >
         {(page) =>
           page.data.length ? (
             <>
@@ -166,12 +175,14 @@ function RateLimitForm({ limits }: { limits: RateLimit[] }) {
     save.mutate(
       PLANS.map((plan) => ({ plan, perMinute: v[plan] })),
       {
-        onSuccess: () =>
+        onSuccess: () => {
+          form.reset(Object.fromEntries(PLANS.map((p) => [p, String(v[p])])));
           toast(
             t('abuse.rateLimits.applied', {
               limits: PLANS.map((p) => t('abuse.rateLimits.appliedItem', { plan: tc(`enums.plan.${p}`), count: v[p] })).join(' · '),
             }),
-          ),
+          );
+        },
         onError: (err) => {
           if (!applyServerErrors(form, err)) setFormError(errorMessage(err));
         },
@@ -181,6 +192,7 @@ function RateLimitForm({ limits }: { limits: RateLimit[] }) {
 
   return (
     <form onSubmit={(e) => void onSubmit(e)} noValidate>
+      <UnsavedChangesGuard when={form.formState.isDirty} />
       <ul className="plain-list">
         {PLANS.map((plan) => {
           const l = byPlan[plan];
@@ -319,7 +331,11 @@ function BlockedIpsCard() {
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      <QueryState query={q} skeleton={<SkeletonRows rows={3} h={20} />} compact>
+      <QueryState
+        query={q}
+        skeleton={<SkTableRows template="140px minmax(0,1fr) 80px" rows={3} rowStyle={{ padding: '10px 0' }} cells={[110, '70%', 60]} />}
+        compact
+      >
         {(page) =>
           page.data.length ? (
             <>
@@ -330,7 +346,7 @@ function BlockedIpsCard() {
                 style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}
               >
                 {page.data.map((b) => (
-                  <li key={b.id} className="row wrap" style={{ padding: '10px 0', gap: '4px 12px' }}>
+                  <li ref={enterRowRef} key={b.id} className="row wrap" style={{ padding: '10px 0', gap: '4px 12px' }}>
                     <span className="mono t-strong">{b.ip}</span>
                     <span className="t-sm muted" style={{ flex: 1, minWidth: 140 }} title={formatDateTime(b.blockedAt)}>
                       {b.reason} · {timeAgo(b.blockedAt)}
@@ -387,7 +403,12 @@ export default function AbusePage() {
             {limits.error ? (
               <ErrorState error={limits.error} onRetry={() => void limits.refetch()} compact />
             ) : limits.isPending ? (
-              <SkeletonRows rows={3} h={28} />
+              <SkTableRows
+                template="70px 90px minmax(0,1fr) 120px"
+                rows={3}
+                rowStyle={{ padding: '12px 0' }}
+                cells={[56, { w: 90, h: 34, r: 8 }, 100, 110]}
+              />
             ) : (
               <RateLimitForm limits={limits.data} />
             )}

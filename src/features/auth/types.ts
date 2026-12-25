@@ -1,3 +1,4 @@
+import type { ImageDescriptor } from '@/lib/api/types';
 import type { Permission, Role } from './permissions';
 
 export interface User {
@@ -14,6 +15,19 @@ export interface User {
   permissions: Permission[];
   /** Minutes without activity before the console locks (platform policy). */
   idleLockMinutes: number;
+  /** UI sound effects in the console (settings `sounds_console`, `sounds_volume`; backend-golang/docs/ui-sounds.md). */
+  uiSounds: UiSounds;
+}
+
+/** Whether click sounds play on this surface, and how loud. Each device can still mute them. */
+export interface UiSounds {
+  enabled: boolean;
+  /**
+   * Loudness, 5–100 (percent).
+   * @minimum 5
+   * @maximum 100
+   */
+  volume: number;
 }
 
 /** `POST /auth/forgot-password` body. Always answers `{ sent: true }` (no account enumeration). */
@@ -83,4 +97,8 @@ export interface Branding {
   logoUrl: string | null;
   logoDarkUrl: string | null;
   faviconUrl: string | null;
+  /** Image descriptors of the three (docs/api/README.md → Image descriptors); null for none or a legacy file. */
+  logoImage?: ImageDescriptor | null;
+  logoDarkImage?: ImageDescriptor | null;
+  faviconImage?: ImageDescriptor | null;
 }

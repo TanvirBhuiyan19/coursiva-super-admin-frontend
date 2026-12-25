@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Pagination, enterRowRef, SkTableRows } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
-import { money, moneyFine, monthName, num } from '@/lib/format';
+import { money, moneyExact, moneyFine, monthName, num } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useBillOverage, useOverages } from '../api';
 import { useT } from '../i18n';
@@ -20,10 +20,11 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
   const d = list.data?.data;
 
   const addToInvoice = (o: Overage) =>
-    bill.mutate(o.id, { onSuccess: () => toast(t('overages.toasts.added', { amount: money(o.amount), tenant: o.tenantName })) });
+    bill.mutate(o.id, { onSuccess: () => toast(t('overages.toasts.added', { amount: moneyExact(o.amount), tenant: o.tenantName })) });
 
   return (
     <Card
+      id="revenue-overages"
       title={d ? t('overages.titlePeriod', { month: monthName(d.period, 'long') }) : t('overages.title')}
       className="table-scroll"
       right={
@@ -35,7 +36,14 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
       }
     >
       {list.isPending ? (
-        <SkeletonRows rows={4} h={20} />
+        <SkTableRows
+          template={COLS}
+          min={MIN}
+          head
+          rows={4}
+          cells={['70%', 70, 80, 50, 48, { w: 90, h: 33, r: 8 }]}
+          rowStyle={{ gap: 10, padding: '11px 0' }}
+        />
       ) : list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : !list.data.data.items.length ? (
@@ -54,6 +62,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
           </div>
           {list.data.data.items.map((o) => (
             <div
+              ref={enterRowRef}
               key={o.id}
               role="row"
               className="trow"
@@ -70,7 +79,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
                 {t('overages.rate', { price: moneyFine(o.rate), per: num(o.per) })}
               </div>
               <div role="cell" style={{ fontWeight: 700 }}>
-                {money(o.amount)}
+                {moneyExact(o.amount)}
               </div>
               <div role="cell" style={{ textAlign: 'right' }}>
                 {o.billedAt ? (
@@ -99,7 +108,7 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
       {list.data && list.data.meta.lastPage > 1 && <Pagination meta={list.data.meta} onPage={onPage} noun={t('overages.noun')} />}
       <div className="faint" style={{ fontSize: 11.5, marginTop: 10 }}>
         {t('overages.footer')}{' '}
-        <Link className="link" style={{ fontSize: 11.5 }} to={pathOf('plans')}>
+        <Link className="link" style={{ fontSize: 11.5 }} to={`${pathOf('plans')}#plans-addons`}>
           {t('overages.footerLink')}
         </Link>
         .

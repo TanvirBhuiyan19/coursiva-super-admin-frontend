@@ -242,6 +242,15 @@
   font-weight: 600;
   font-size: 12.5px;
 }
+.rte-panel-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--bd2);
+  margin-bottom: 2px;
+}
 .rte-panel-label {
   font-size: 11.5px;
   font-weight: 600;
@@ -264,6 +273,25 @@
 .rte-count.is-over {
   color: var(--rFg);
   font-weight: 600;
+}
+
+/* InlineEditor: a single-paragraph field (plain text + inline chips), sized like a two-line textarea. */
+.rte--inline .rte-content {
+  min-height: 0;
+  max-height: none;
+  /* A chip's tooltip opens below the line: never clip it. */
+  overflow: visible;
+  padding: 7px 11px;
+  line-height: 1.6;
+}
+.rte--inline .rte-placeholder {
+  top: 7px;
+  left: 11px;
+  right: 11px;
+  line-height: 1.6;
+}
+.rte--inline .rte-p {
+  margin: 0;
 }
 
 /* Loading placeholder: same frame, so nothing shifts when the editor arrives. */
@@ -294,4 +322,234 @@
   left: 18px;
   font-size: 15px;
   line-height: 1.75;
+}
+
+/* Legal documents (features/legal): {{variable}} chips, Markdown table blocks, the `.legal-doc` preview (the public
+   pages' look) and version diffs. Here because they load with the editor chunk the legal editor always uses. */
+.rte-var-host {
+  display: inline;
+}
+.rte-var {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+}
+.rte-var-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 1px;
+  padding: 0 7px;
+  border: 1px solid var(--ac);
+  border-radius: 999px;
+  background: var(--acT);
+  color: var(--tx);
+  font: inherit;
+  font-size: 0.92em;
+  font-weight: 600;
+  line-height: 1.55;
+  cursor: default;
+  white-space: nowrap;
+}
+.rte-var-chip:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+.rte-var.is-missing .rte-var-chip {
+  border-color: var(--aBd);
+  background: var(--aTint2);
+  border-style: dashed;
+}
+.rte-var.is-unknown .rte-var-chip {
+  border-color: var(--rBd);
+  background: var(--rTint2);
+  color: var(--rFg);
+  text-decoration: line-through;
+}
+.rte-var--block {
+  display: flex;
+}
+.rte-var--block .rte-var-chip {
+  width: 100%;
+  justify-content: center;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.rte-var-tip {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: calc(100% + 6px);
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: 300px;
+  padding: 8px 10px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shPop);
+  color: var(--tx2);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+}
+.rte-var-tip[hidden] {
+  display: none;
+}
+.rte-var-tip-title {
+  color: var(--tx);
+  font-weight: 700;
+}
+.rte-var-tip-key {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--tx3);
+}
+.rte-var-tip-source {
+  color: var(--tx3);
+}
+
+.rte-mdtable {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--bd);
+  border-radius: 8px;
+  background: var(--pg2);
+}
+.rte-mdtable-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tx3);
+}
+.rte-mdtable-input {
+  width: 100%;
+  min-height: 70px;
+  padding: 6px 8px;
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--tx);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+  white-space: pre;
+}
+.rte-mdtable-input:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+.rte-mdtable-hint {
+  font-size: 11px;
+  color: var(--tx3);
+}
+
+.legal-doc {
+  color: var(--tx);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.legal-doc-title {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.25;
+}
+.legal-doc-section + .legal-doc-section {
+  margin-top: 22px;
+}
+.legal-doc h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.legal-doc-body h3,
+.legal-doc-body h4 {
+  margin: 14px 0 4px;
+  font-size: 14px;
+}
+.legal-doc-body p,
+.legal-doc-body ul,
+.legal-doc-body ol {
+  margin: 0 0 10px;
+}
+.legal-doc-body ul,
+.legal-doc-body ol {
+  padding-left: 22px;
+}
+.legal-doc-body a {
+  color: var(--ac);
+}
+.legal-doc-summary {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--ac);
+  border-radius: 0 8px 8px 0;
+  background: var(--acT);
+}
+.legal-doc [data-legal-missing] {
+  background: var(--aTint2);
+  outline: 1px dashed var(--aBd);
+  border-radius: 3px;
+}
+.legal-doc table {
+  width: 100%;
+  margin: 0 0 12px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.legal-doc .legal-table {
+  overflow-x: auto;
+}
+.legal-doc caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 0 0 6px;
+}
+.legal-doc th,
+.legal-doc td {
+  padding: 6px 8px;
+  border: 1px solid var(--bd);
+  text-align: left;
+  vertical-align: top;
+}
+.legal-doc th {
+  background: var(--pg2);
+}
+
+.legal-diff-section {
+  padding: 12px 0;
+  border-top: 1px solid var(--bd2);
+}
+.legal-diff-body {
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.legal-ins {
+  background: var(--gTint);
+  color: var(--gFg);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.legal-del {
+  background: var(--rTint);
+  color: var(--rFg);
+  text-decoration: line-through;
+}
+
+@media (forced-colors: active) {
+  .rte-var-chip {
+    border: 1px solid CanvasText;
+  }
+  .legal-ins,
+  .legal-del {
+    background: none;
+  }
 }

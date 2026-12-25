@@ -37,3 +37,16 @@ export interface CursorPage<T> {
   data: T[];
   meta: CursorMeta;
 }
+
+/**
+ * An uploaded image's descriptor (image pipeline; docs/api/README.md → Image descriptors): the master (`src`, its
+ * pixel size), the edge widths (`srcset`, WebP; null while edge delivery is off, for an animated GIF or when no width
+ * fits) and a 16 px WebP data-URI `placeholder`. Sent beside every `*_url` as `*_image` (null for none or a legacy file).
+ */
+export interface ImageDescriptor {
+  src: string;
+  width: number;
+  height: number;
+  srcset: string | null;
+  placeholder: string;
+}

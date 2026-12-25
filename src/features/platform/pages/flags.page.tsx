@@ -4,8 +4,9 @@ import { useCan } from '@/features/auth/useCan';
 import { useSection } from '@/lib/useSection';
 import { BroadcastPanel, FlagsCard, SystemStatusCard } from '../components/FlagsSections';
 import { useT } from '../i18n';
+import type { SECTION_IDS } from '@/app/deepLinks';
 
-type Section = 'flags' | 'status' | 'broadcast';
+type Section = (typeof SECTION_IDS.flags)[number];
 
 export default function FlagsPage() {
   const t = useT();

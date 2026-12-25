@@ -61,7 +61,12 @@ export function EmailComposer({ ids, onClose, onSent }: { ids: string[]; onClose
   });
 
   return (
-    <Modal onClose={onClose} width={620} label={t('email.title', { count: n })}>
+    <Modal
+      onClose={onClose}
+      width={620}
+      label={t('email.title', { count: n })}
+      dirty={form.watch('subject').trim() !== '' || form.watch('body').trim() !== ''}
+    >
       <form onSubmit={(e) => void onSubmit(e)} noValidate>
         <div className="hstack" style={{ justifyContent: 'space-between' }}>
           <h2 className="display" style={{ fontWeight: 700, fontSize: 16 }}>

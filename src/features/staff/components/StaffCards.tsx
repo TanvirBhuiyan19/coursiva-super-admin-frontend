@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, Empty, QueryState, SkeletonRows } from '@/components/ui';
+import { Badge, Card, Empty, QueryState, SkTableRows, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -28,7 +28,7 @@ export function AccessReviewCard({ members }: { members: StaffMember[] }) {
       ) : (
         <ul className="plain-list">
           {rows.map((m) => (
-            <li key={m.id} className="row wrap" style={{ gap: 10, fontSize: 12.5 }}>
+            <li ref={enterRowRef} key={m.id} className="row wrap" style={{ gap: 10, fontSize: 12.5 }}>
               <div style={{ flex: 1, minWidth: 140 }}>
                 <div style={{ fontWeight: 600 }}>
                   {m.name} · {t(`roles.${m.role}`)}
@@ -76,14 +76,18 @@ export function StaffActivityCard() {
         ) : undefined
       }
     >
-      <QueryState query={q} compact skeleton={<SkeletonRows rows={5} />}>
+      <QueryState
+        query={q}
+        compact
+        skeleton={<SkTableRows template="minmax(0,1fr) 60px" rows={5} rowStyle={{ gap: 10, padding: '9px 0' }} cells={['two', 50]} />}
+      >
         {(rows) =>
           rows.length === 0 ? (
             <Empty>{t('activity.empty')}</Empty>
           ) : (
             <ol className="plain-list">
               {rows.map((a) => (
-                <li key={a.id} className="row row--top" style={{ gap: 10, fontSize: 12.5 }}>
+                <li ref={enterRowRef} key={a.id} className="row row--top" style={{ gap: 10, fontSize: 12.5 }}>
                   <div className="min0" style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600 }}>{a.action}</div>
                     <div className="faint" style={{ fontSize: 11 }}>

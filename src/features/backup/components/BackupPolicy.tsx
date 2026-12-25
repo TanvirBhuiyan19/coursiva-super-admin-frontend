@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import { Badge, Card, ConfirmButton, Field, FormError, Input, Spinner, ToggleRow } from '@/components/ui';
+import { Badge, Card, ConfirmButton, Field, FormError, Input, Spinner, ToggleRow, UnsavedChangesGuard, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
 import { applyServerErrors, useZodForm } from '@/lib/useForm';
@@ -62,6 +62,7 @@ export function BackupPolicy({ settings, summary }: { settings: BackupSettings; 
 
   return (
     <Card title={t('policy.title')}>
+      <UnsavedChangesGuard when={isDirty} />
       <form onSubmit={(e) => void onSubmit(e)} noValidate aria-label={t('policy.formLabel')}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 14 }}>
           <Field label={t('policy.schedule')} error={errs.frequency?.message} style={{ gridColumn: '1 / -1' }}>
@@ -143,7 +144,7 @@ export function BackupPolicy({ settings, summary }: { settings: BackupSettings; 
       </h3>
       <ul className="plain-list">
         {summary.destinations.map((d) => (
-          <li key={d.id} className="row wrap" style={{ gap: 10, padding: '9px 0', fontSize: 12.5 }}>
+          <li ref={enterRowRef} key={d.id} className="row wrap" style={{ gap: 10, padding: '9px 0', fontSize: 12.5 }}>
             <span className="min0" style={{ fontWeight: 600, flex: 1, minWidth: 180 }}>
               {d.name}
             </span>

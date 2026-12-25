@@ -1,3 +1,5 @@
+import { lightTint } from './oklch';
+
 // Brand themes for the platform console: [name, hue, chroma].
 // Every colour in the console is derived from the active theme's hue/chroma in oklch().
 export type ThemeDef = readonly [name: string, hue: number, chroma: number];
@@ -27,7 +29,10 @@ export function buildTokens(brand: string, mode: UiMode): Record<string, string>
   const [, H, C] = findTheme(brand);
   const dark = mode === 'Dark';
   const L = (l: number, c: number | string, h: number = H, a?: number) => `oklch(${l} ${c} ${h}${a != null ? ` / ${a}` : ''})`;
+  /** Neutral slate (Tailwind "slate"-like cool grey), independent of the brand hue. */
+  const N = (l: number, c: number, a?: number) => `oklch(${l} ${c} 257${a != null ? ` / ${a}` : ''})`;
   const pick = (light: string, darkVal: string) => (dark ? darkVal : light);
+  const [sbLabelL, sbLabelC] = lightTint(H, Math.min(C * 0.9, 0.13));
 
   return {
     '--brandH': String(H),
@@ -51,27 +56,33 @@ export function buildTokens(brand: string, mode: UiMode): Record<string, string>
     '--sbB2': L(0.34, 0.05),
     '--sbTx': L(0.82, 0.03),
     '--sbTx2': L(0.62, 0.03),
+    /** Sidebar group labels: a light, vivid tint of the brand hue, ≥ 4.5:1 on --sb. */
+    '--sbLabel': L(sbLabelL, sbLabelC),
     '--sbEdge': pick(L(0.3, 0.05), L(0.42, 0.03)),
 
-    '--pg': pick(L(0.975, 0.008), L(0.185, 0.02)),
-    '--pg2': pick(L(0.985, 0.005), L(0.22, 0.02)),
-    '--card': pick('white', L(0.235, 0.02)),
-    '--hov': pick(L(0.972, 0.006), L(0.285, 0.025)),
-    '--bd': pick('oklch(0.91 0.008 50)', L(0.44, 0.025)),
-    '--bd2': pick('oklch(0.95 0.005 50)', L(0.38, 0.022)),
-    '--track': pick('oklch(0.94 0.005 50)', L(0.36, 0.02)),
-    '--togOff': pick('oklch(0.85 0.01 50)', L(0.42, 0.02)),
+    // Surfaces, borders, text and the overlay scrim are NEUTRAL slate in light mode (professional admin standard:
+    // #F8FAFC page, white cards, #E2E8F0 borders, #1E293B text). The brand colour is only for accents (buttons,
+    // selection, links, focus) — a brand-tinted page made every Teal/Emerald console look mint and cheap.
+    '--pg': pick(N(0.984, 0.003), L(0.185, 0.012)),
+    '--pg2': pick(N(0.992, 0.002), L(0.22, 0.012)),
+    '--card': pick('white', L(0.235, 0.014)),
+    '--hov': pick(N(0.968, 0.004), L(0.285, 0.016)),
+    '--bd': pick(N(0.922, 0.008), L(0.44, 0.016)),
+    '--bd2': pick(N(0.952, 0.005), L(0.38, 0.014)),
+    '--track': pick(N(0.942, 0.006), L(0.36, 0.014)),
+    '--togOff': pick(N(0.84, 0.012), L(0.42, 0.014)),
 
-    '--tx': pick('oklch(0.24 0.02 30)', L(0.93, 0.008)),
-    '--tx2': pick('oklch(0.45 0.02 35)', L(0.8, 0.01)),
-    '--tx3': pick('oklch(0.49 0.02 35)', L(0.77, 0.01)),
-    '--tx4': pick('oklch(0.53 0.012 40)', L(0.72, 0.01)),
+    '--tx': pick(N(0.27, 0.03), L(0.93, 0.008)),
+    '--tx2': pick(N(0.45, 0.03), L(0.8, 0.01)),
+    '--tx3': pick(N(0.5, 0.025), L(0.77, 0.01)),
+    '--tx4': pick(N(0.55, 0.02), L(0.72, 0.01)),
 
-    '--chipSel': pick('oklch(0.24 0.02 30)', L(0.93, 0.008)),
+    '--chipSel': pick(N(0.27, 0.03), L(0.93, 0.008)),
     '--chipSelFg': pick('white', L(0.2, 0.02)),
 
-    '--scr5': pick(L(0.18, 0.05, H, 0.5), L(0.08, 0.02, H, 0.72)),
-    '--scr45': pick(L(0.18, 0.05, H, 0.45), L(0.08, 0.02, H, 0.66)),
+    // A calm, neutral dim behind drawers and dialogs (no brand tint, no blur).
+    '--scr5': pick(N(0.21, 0.035, 0.4), 'oklch(0.08 0.01 260 / 0.66)'),
+    '--scr45': pick(N(0.21, 0.035, 0.34), 'oklch(0.08 0.01 260 / 0.6)'),
 
     '--gTint': pick('oklch(0.95 0.02 150)', 'oklch(0.34 0.07 150)'),
     '--gFg': pick('oklch(0.42 0.1 150)', 'oklch(0.78 0.13 150)'),
@@ -90,7 +101,21 @@ export function buildTokens(brand: string, mode: UiMode): Record<string, string>
     '--bTint': pick('oklch(0.95 0.02 250)', 'oklch(0.34 0.06 250)'),
     '--bFg': pick('oklch(0.42 0.1 250)', 'oklch(0.75 0.1 250)'),
 
-    '--shCard': '0 1px 2px oklch(0.32 0.06 280 / 0.05), 0 10px 30px oklch(0.32 0.06 280 / 0.04)',
+    // Chart series (categorical, fixed order: never cycled). Validated with the dataviz palette check (CVD-separated
+    // adjacent pairs, ≥ 3:1 on the dark card; the three light slots under 3:1 rely on the legend, tooltip and table).
+    '--viz1': pick('#2a78d6', '#3987e5'),
+    '--viz2': pick('#eb6834', '#d95926'),
+    '--viz3': pick('#1baf7a', '#199e70'),
+    '--viz4': pick('#eda100', '#c98500'),
+    '--viz5': pick('#e87ba4', '#d55181'),
+    '--viz6': pick('#008300', '#0ca30c'),
+    '--viz7': pick('#6250d6', '#9085e9'),
+    '--viz8': pick('#e34948', '#e66767'),
+    /** Chart hairlines: gridlines and the axis. */
+    '--vizGrid': pick(N(0.93, 0.006), L(0.32, 0.014)),
+    '--vizAxis': pick(N(0.82, 0.01), L(0.42, 0.016)),
+
+    '--shCard': '0 1px 2px oklch(0.3 0.02 257 / 0.05), 0 8px 24px oklch(0.3 0.02 257 / 0.04)',
     '--shPop': '0 16px 44px oklch(0 0 0 / 0.14)',
     '--shModal': '0 28px 70px oklch(0 0 0 / 0.55)',
     '--shDrawer': '-12px 0 40px oklch(0 0 0 / 0.18)',

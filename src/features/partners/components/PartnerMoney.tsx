@@ -8,10 +8,15 @@ import {
   FormError,
   Input,
   Pagination,
+  LoadingRegion,
   QueryState,
-  SkeletonRows,
+  SkForm,
+  SkList,
+  SkText,
   TRow,
   UnsavedChangesGuard,
+  enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { useSession } from '@/features/auth/api';
@@ -45,14 +50,17 @@ export function PayoutsSection() {
   const t = useT();
   const can = useCan();
   const funding = usePayoutFunding();
-  const [url, setUrl] = useUrlState({ bpage: '1' });
+  // The open batch is in the URL (`?batch=`), so the "Partner payout batch drafted" notice can link straight to it.
+  const [url, setUrl] = useUrlState({ bpage: '1', batch: '' });
   const batches = usePayoutBatches({ page: Number(url.bpage) || 1 });
   const draft = useDraftPayoutBatch();
-  const [open, setOpen] = useState<string | null>(null);
+  const open = url.batch || null;
+  const setOpen = (batch: string) => setUrl({ batch });
   const cols = '110px 1fr 100px 120px 1fr';
   return (
     <>
       <Card
+        id="partner-batches"
         title={t('sections.payouts')}
         right={
           can('partners.payout') ? (
@@ -74,7 +82,17 @@ export function PayoutsSection() {
           ) : null
         }
       >
-        <QueryState query={funding} compact skeleton={<SkeletonRows rows={1} />}>
+        <QueryState
+          query={funding}
+          compact
+          skeleton={
+            <LoadingRegion>
+              <div style={{ marginBottom: 12 }}>
+                <SkText lines={2} last="80%" />
+              </div>
+            </LoadingRegion>
+          }
+        >
           {(f) => (
             <div className="t-sm muted" style={{ marginBottom: 12 }}>
               <p>{f.stripeBalance === null ? t('payouts.balanceUnknown') : t('payouts.balance', { amount: cents(f.stripeBalance) })}</p>
@@ -89,7 +107,19 @@ export function PayoutsSection() {
             </div>
           )}
         </QueryState>
-        <QueryState query={batches} skeleton={<SkeletonRows rows={3} />}>
+        <QueryState
+          query={batches}
+          skeleton={
+            <SkTableRows
+              template={cols}
+              min={620}
+              head
+              rows={3}
+              cells={[70, { w: 64, h: 22 }, 32, 56, 80]}
+              rowStyle={{ padding: '10px 0' }}
+            />
+          }
+        >
           {(page) =>
             page.data.length === 0 ? (
               <Empty>{t('empty.payouts')}</Empty>
@@ -145,11 +175,19 @@ function BatchDetail({ id }: { id: string }) {
       { onSuccess: () => toast(tStatic(`toasts.${action === 'approve' ? 'approved' : action === 'send' ? 'sent' : 'canceled'}`)) },
     );
   return (
-    <QueryState query={q} skeleton={<SkeletonRows rows={3} />}>
+    <QueryState
+      query={q}
+      skeleton={
+        <LoadingRegion>
+          <SkList rows={3} meta />
+        </LoadingRegion>
+      }
+    >
       {(b) => {
         const ownDraft = b.createdBy != null && b.createdBy === me.data?.id;
         return (
           <Card
+            id="partner-batch"
             title={t('payouts.detail', { period: b.period })}
             right={<Badge tone={batchTone(b.status)}>{t(`batchStatus.${b.status}`)}</Badge>}
           >
@@ -166,7 +204,12 @@ function BatchDetail({ id }: { id: string }) {
             )}
             <ul className="plain-list">
               {(b.items ?? []).map((i) => (
-                <li key={i.id} className="row hstack" style={{ justifyContent: 'space-between', padding: '8px 0', gap: 10 }}>
+                <li
+                  ref={enterRowRef}
+                  key={i.id}
+                  className="row hstack"
+                  style={{ justifyContent: 'space-between', padding: '8px 0', gap: 10 }}
+                >
                   <span className="ellipsis">{i.payeeName ?? i.payeeId}</span>
                   <span className="hstack" style={{ gap: 8 }}>
                     <span>{t(`rails.${i.rail === 'paypal' ? 'paypal' : 'stripe'}`)}</span>
@@ -253,7 +296,19 @@ export function TaxFormsSection() {
         ) : null
       }
     >
-      <QueryState query={q} skeleton={<SkeletonRows rows={3} />}>
+      <QueryState
+        query={q}
+        skeleton={
+          <SkTableRows
+            template={cols}
+            min={760}
+            head
+            rows={3}
+            cells={['two', 56, { w: 64, h: 22 }, 56, 70, { w: 90, h: 33, r: 8 }]}
+            rowStyle={{ padding: '10px 0' }}
+          />
+        }
+      >
         {({ data, meta }) => (
           <>
             <p className="t-sm muted" style={{ marginBottom: 10 }}>
@@ -349,7 +404,14 @@ const toDraft = (s: PartnerTermsSettings): TermsDraft => {
 export function SettingsSection() {
   const q = usePartnerSettings();
   return (
-    <QueryState query={q} skeleton={<SkeletonRows rows={6} />}>
+    <QueryState
+      query={q}
+      skeleton={
+        <LoadingRegion>
+          <SkForm groups={2} fields={4} />
+        </LoadingRegion>
+      }
+    >
       {(s) => <SettingsForm key={JSON.stringify(s)} settings={s} />}
     </QueryState>
   );

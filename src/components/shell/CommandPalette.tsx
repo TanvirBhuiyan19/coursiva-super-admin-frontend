@@ -69,7 +69,7 @@ export default function CommandPalette() {
               label: t('palette.actions.incident'),
               glyph: '⚡',
               group: 'Action' as const,
-              run: go('/platform/flags?section=status'),
+              run: go('/platform/flags?section=status#system-status'),
             },
           ]
         : []),

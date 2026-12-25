@@ -70,10 +70,40 @@ See [auth.md](auth.md) for login and two-factor authentication.
 | Not found           | `404 { "message": "Tenant not found." }`                                                                                                                                                                          |
 | Errors              | `5xx { "message": "Server Error" }`. The client retries idempotent reads twice.                                                                                                                                   |
 
+### Image descriptors (image pipeline)
+
+Every uploaded image is stored once as a **master** on the public bucket: `schools/{slug}/img/{id}.{ext}` (platform images:
+`platform/img/{id}.{ext}`), named by its content, cached for a year, deduplicated per school and counted in the school's
+storage. The profile decides the file: covers, product images and inline/content images are WebP (≤ 2000 px; an
+animated GIF stays a GIF), avatars WebP 512 × 512, logos and icons **PNG** (512 px high, alpha kept; what email, PDFs and
+favicons read), share/Open Graph images **JPEG** 1200 × 630.
+
+- A `*_url` field holds the **master URL** (no `?v=`: a new image is a new URL).
+- Beside it, a `*_image` field (`logo_url` → `logo_image`, `og_image_url` → `og_image`, an object's `url` → `image`) is
+  the descriptor, or `null` for none or a file stored before the pipeline (show the URL as before):
+
+```json
+{
+  "src": "https://img.example.com/schools/x/img/3fa9c1d2e4b5a6978f01.webp",
+  "width": 2000,
+  "height": 1125,
+  "srcset": "https://img.example.com/cdn-cgi/image/width=400,quality=80,format=webp,fit=scale-down/schools/x/img/3fa9c1d2e4b5a6978f01.webp 400w, …",
+  "placeholder": "data:image/webp;base64,…"
+}
+```
+
+- `srcset` lists the edge widths (always WebP, never AVIF): covers 400/800/1200/1600/2000, content 640/1280/2000,
+  avatars 64/128/256/512, logos 128/256/512, share images none. Widths above the master are left out. It is `null` while
+  the console's image delivery is off, for an animated GIF, or when no width fits: render `src` then.
+- `width` × `height` are the master's pixels (reserve the box, no layout shift); `placeholder` is a 16 px WebP data URI
+  for the blurred background while the image loads.
+- Uploads: PNG, JPEG or WebP (GIF for content images), checked from the bytes; SVG is refused everywhere. Over the
+  plan's storage → the usual quota error; no bucket in production → 503 `storage_unavailable`.
+
 ## Audit log
 
 The **server** writes an audit entry for every significant action (the client never posts to the audit log).
-Each doc lists the entry text and category per endpoint. Categories: `Tenants`, `Billing`, `Flags`, `Security`, `Auth`.
+Each doc lists the entry text and category per endpoint. Categories: `Tenants`, `Billing`, `Flags`, `Security`, `Auth`, `Website`.
 Entries record `actor_id`, `actor_name` (or `System`), `ip`, and `tenant_id` where relevant.
 
 ## Permissions
@@ -96,14 +126,18 @@ other roles' permissions are editable from the Staff screen.
 | [entitlements.md](entitlements.md)   | `/entitlements/*`                                                                                             |
 | [media.md](media.md)                 | `/media/*` — live rooms, DRM, storage                                                                         |
 | [support.md](support.md)             | `/support/*`                                                                                                  |
+| [assistant.md](assistant.md)         | `/assistant/*` — Coursiva Assistant: settings, usage overview, content gaps, transcripts, guide articles      |
 | [announcements.md](announcements.md) | `/announcements/*` (also the Flags & status banner)                                                           |
 | [partners.md](partners.md)           | `/partners/*` (Coursiva's own partner programme: partners, referrals, commissions, payouts, tax forms, terms) |
 | [analytics.md](analytics.md)         | `/analytics/*`                                                                                                |
 | [governance.md](governance.md)       | `/governance/*` — privacy, moderation, policies, residency, abuse                                             |
+| [legal.md](legal.md)                 | `/legal/*` — coursiva.com legal documents and school templates: drafts, versions, preview, variables, profile |
 | [platform.md](platform.md)           | `/platform/*` — flags, incidents, deliverability, certificates, standards, API keys, webhooks                 |
+| [monitoring.md](monitoring.md)       | `/monitoring/*` — Prometheus panels, SLOs, alerts & silences, Loki logs, Tempo traces (read by the server)    |
 | [backup.md](backup.md)               | `/backup/*`                                                                                                   |
 | [domains.md](domains.md)             | `/domains/*` — domain resale: settings, registrations, registrar tasks, orders                                |
 | [settings.md](settings.md)           | `/settings/*`                                                                                                 |
+| [website.md](website.md)             | `/website/proof/*` — coursiva.com social proof: facts, rating, testimonials, badges, results                  |
 | [staff.md](staff.md)                 | `/staff/*`                                                                                                    |
 | [telemetry.md](telemetry.md)         | Web Vitals beacon (real-user monitoring)                                                                      |
 
@@ -112,12 +146,14 @@ other roles' permissions are editable from the Staff screen.
 These values have exactly one owner. Every endpoint that reports them must derive them the same way
 (the mock implementations live in `src/mocks/derive.ts`, and `src/test/cross-feature.test.ts` locks them in):
 
-| Value                                                                          | Owner (writes)                                                                                   | Read by                                                                        |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Tenant MRR (locked-in `monthly_price`, 0 while trial/suspended)                | Plans & pricing (migration), provisioning                                                        | Overview, Tenants, Revenue, Analytics, Extensions                              |
-| Tenant health & health score                                                   | derived                                                                                          | Tenants, Overview, Growth, Support context                                     |
-| Plan limits = static plan limits + **API rate limits** + **live-room minutes** | Abuse & limits (`api_per_minute`), Video & storage (live rooms)                                  | Tenant limits (`0` = unlimited, per-tenant overrides win), Entitlements, Plans |
-| Extension plan inclusion & price                                               | Extensions                                                                                       | Entitlements, tenant drawer                                                    |
-| Module access per plan                                                         | Entitlements (overrides) over tier / extension defaults                                          | tenant drawer, tenant app                                                      |
-| Role permissions                                                               | Staff (permission matrix); Owner always complete; just-in-time elevation grants all until expiry | `/auth/me`, every endpoint                                                     |
-| Broadcast banners                                                              | Announcements (`channel: Banner`)                                                                | Flags & status panel                                                           |
+| Value                                                                             | Owner (writes)                                                                                   | Read by                                                                        |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Tenant MRR (locked-in `monthly_price`, 0 while trial/suspended)                   | Plans & pricing (migration), provisioning                                                        | Overview, Tenants, Revenue, Analytics, Extensions                              |
+| Tenant health & health score                                                      | derived                                                                                          | Tenants, Overview, Growth, Support context                                     |
+| Plan limits = static plan limits + **API rate limits** + **live-room minutes**    | Abuse & limits (`api_per_minute`), Video & storage (live rooms)                                  | Tenant limits (`0` = unlimited, per-tenant overrides win), Entitlements, Plans |
+| Extension plan inclusion & price                                                  | Extensions                                                                                       | Entitlements, tenant drawer                                                    |
+| Module access per plan                                                            | Entitlements (overrides) over tier / extension defaults                                          | tenant drawer, tenant app                                                      |
+| Role permissions                                                                  | Staff (permission matrix); Owner always complete; just-in-time elevation grants all until expiry | `/auth/me`, every endpoint                                                     |
+| Broadcast banners                                                                 | Announcements (`channel: Banner`)                                                                | Flags & status panel                                                           |
+| School payment modes default (`payments.school_modes`: Connect / own Stripe keys) | Settings → Payments (a school's override: tenant drawer → Payments, `billing.manage`)            | tenant drawer (effective modes + source), every school's checkout              |
+| Marketing-site trust claims (facts, rating, testimonials, badges, results)        | Website → Social proof                                                                           | marketing site `GET /marketing/v1/proof`                                       |

@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { t } from '@/features/shell/i18n';
 import { t as tc } from '@/lib/i18n/common';
 import { reportError } from '@/lib/reportError';
+import { isChunkLoadError, reloadForNewBuild } from '@/lib/staleBuild';
 
 interface Props {
   children: ReactNode;
@@ -26,6 +27,8 @@ export class RouteErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
+    // The screen's code is from an older build (a deploy happened while the tab was open): load the current one.
+    if (isChunkLoadError(error) && reloadForNewBuild()) return;
     reportError(error, { componentStack: info.componentStack });
   }
 

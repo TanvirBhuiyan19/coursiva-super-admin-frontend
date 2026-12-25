@@ -22,7 +22,10 @@ describe('feature availability', () => {
     expect(within(rooms).getByText('Not connected')).toBeInTheDocument();
     // The link opens the connection's tab once the connections list is in.
     await waitFor(() =>
-      expect(within(rooms).getByRole('link', { name: 'Connect Daily' })).toHaveAttribute('href', '/platform/connections?section=video'),
+      expect(within(rooms).getByRole('link', { name: 'Connect Daily' })).toHaveAttribute(
+        'href',
+        '/platform/connections?section=video#conn-daily',
+      ),
     );
     expect(within(row('Zoom')).getByText('Available')).toBeInTheDocument();
     expect(within(row('SCORM & xAPI')).getByText('2 paying schools')).toBeInTheDocument();
@@ -32,7 +35,7 @@ describe('feature availability', () => {
     expect(within(row('DRM encryption')).getByText('Not connected')).toBeInTheDocument();
     expect(within(row('AI (Claude)')).getByRole('link', { name: 'Connect Anthropic' })).toHaveAttribute(
       'href',
-      '/platform/connections?section=ai',
+      '/platform/connections?section=ai#conn-anthropic',
     );
     expect(group('Integrations')).toBeInTheDocument();
   });
@@ -46,7 +49,7 @@ describe('feature availability', () => {
     expect(screen.queryByRole('region', { name: 'Video & live' })).not.toBeInTheDocument();
     expect(router.state.location.search).toContain('q=anthropic');
 
-    await user.click(screen.getByRole('button', { name: /^Off · / }));
+    await user.click(screen.getByRole('radio', { name: /^Off · / }));
     expect(await screen.findByText('No capability matches “anthropic”.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show everything' }));
     expect(await screen.findByRole('region', { name: 'Video & live' })).toBeInTheDocument();
@@ -59,8 +62,10 @@ describe('feature availability', () => {
     await user.click(await screen.findByRole('switch', { name: 'SCORM & xAPI available to schools' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn off SCORM & xAPI for every school?' });
     expect(within(dialog).getByText('SCORM import')).toBeInTheDocument();
-    expect(within(dialog).getByText(/2 schools pay for SCORM & xAPI; their billing is unchanged/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Billing if needed.' })).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/2 schools pay for SCORM & xAPI; it is paused and not billed until it is available again/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Extensions.' })).toBeInTheDocument();
     const confirm = within(dialog).getByRole('button', { name: 'Turn off for all schools' });
     expect(confirm).toBeDisabled();
     await user.type(within(dialog).getByRole('textbox'), 'SCORM & xAPI');

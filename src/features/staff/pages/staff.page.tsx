@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChipGroup, CountUp, ErrorState, Screen, Skeleton } from '@/components/ui';
+import { ChipGroup, CountUp, ErrorState, LoadingRegion, Screen, SkKpis } from '@/components/ui';
 import { Can } from '@/features/auth/Can';
 import { useCan } from '@/features/auth/useCan';
 import { ROLES, type Role } from '@/features/auth/permissions';
 import { num } from '@/lib/format';
+import { useT as useCommonT } from '@/lib/i18n/common';
 import { useDebounced } from '@/lib/useDebounced';
 import { useUrlState } from '@/lib/useUrlState';
 import { useStaffList, useStaffSummary } from '../api';
@@ -31,32 +32,32 @@ function Kpis({ s }: { s: StaffSummary | undefined }) {
         [t('kpis.impersonations'), num(s.impersonations7d), t('kpis.impersonationsSub')],
       ]
     : null;
+  if (!items)
+    return (
+      <LoadingRegion>
+        <SkKpis count={4} />
+      </LoadingRegion>
+    );
   return (
     <div className="grid-kpi">
-      {items
-        ? items.map(([label, value, sub]) => (
-            <div key={label} className="card card--tight">
-              <div className="kpi-label">{label}</div>
-              <div className="kpi-value kpi-value--sm">
-                <CountUp value={value} />
-              </div>
-              <div className="kpi-sub" style={{ marginTop: 2 }}>
-                {sub}
-              </div>
-            </div>
-          ))
-        : Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="40%" />
-              <Skeleton h={22} w="60%" style={{ marginTop: 8 }} />
-            </div>
-          ))}
+      {items.map(([label, value, sub]) => (
+        <div key={label} className="card card--tight">
+          <div className="kpi-label">{label}</div>
+          <div className="kpi-value kpi-value--sm">
+            <CountUp value={value} />
+          </div>
+          <div className="kpi-sub" style={{ marginTop: 2 }}>
+            {sub}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
 export default function StaffPage() {
   const t = useT();
+  const tc = useCommonT();
   const can = useCan();
   const [f, setF] = useUrlState({ q: '', role: 'all', member: '' });
   const [search, setSearch] = useState(f.q);
@@ -89,7 +90,7 @@ export default function StaffPage() {
             })}
           </span>
           {!s.requireStaffTwoFactor && can('platform.view') && (
-            <Link className="btn btn--sm" to="/settings">
+            <Link className="btn btn--sm" to="/settings?section=security#setting-require-staff-two-factor">
               {t('page.openSettings')}
             </Link>
           )}
@@ -102,30 +103,31 @@ export default function StaffPage() {
             <InviteForm onInvited={(id) => setF({ member: id, q: '', role: 'all' })} />
           </div>
         </Can>
-        <div className="hstack wrap" style={{ gap: 12, marginBottom: 14 }}>
-          <div className="hstack wrap" style={{ gap: 10 }}>
+        {/* One toolbar: the role filter on the start side; search and the audit log link on the end side. */}
+        <div className="toolbar" style={{ marginBottom: 14 }}>
+          <ChipGroup
+            label={t('page.filterLabel')}
+            caption={tc('filters.role')}
+            options={[['all', t('page.allRoles')] as const, ...ROLES.map((r) => [r, t(`roles.${r}`)] as const)]}
+            value={f.role}
+            onChange={(role) => setF({ role })}
+          />
+          <div className="toolbar-group">
             <input
               className="input"
               type="search"
-              style={{ width: 220 }}
+              style={{ width: 220, maxWidth: '100%' }}
               placeholder={t('page.searchPlaceholder')}
               aria-label={t('page.searchLabel')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <ChipGroup
-              size="sm"
-              label={t('page.filterLabel')}
-              options={[['all', t('page.allRoles')] as const, ...ROLES.map((r) => [r, t(`roles.${r}`)] as const)]}
-              value={f.role}
-              onChange={(role) => setF({ role })}
-            />
+            {can('audit.view') && (
+              <Link className="btn btn--sm" to="/audit">
+                {t('page.openAuditLog')}
+              </Link>
+            )}
           </div>
-          {can('audit.view') && (
-            <Link className="btn btn--sm" to="/audit" style={{ marginLeft: 'auto' }}>
-              {t('page.openAuditLog')}
-            </Link>
-          )}
         </div>
         {list.error ? (
           <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />

@@ -87,7 +87,7 @@ function LockScreen({ name, email, onUnlocked }: { name: string; email: string; 
     <div className="lock-screen" role="dialog" aria-modal="true" aria-labelledby="lock-title">
       <main className="auth-card card">
         <div className="hstack" style={{ gap: 10, marginBottom: 18 }}>
-          <BrandMark logo={brand.logo} name={brand.name} />
+          <BrandMark logo={brand.logo} logoImage={brand.logoImage} name={brand.name} />
           <div className="min0">
             <div style={{ fontWeight: 700 }}>{name}</div>
             <div className="t-xs muted ellipsis">{email}</div>

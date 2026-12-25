@@ -135,9 +135,23 @@ export const spec = defineSpec({
     {
       method: 'GET',
       path: '/media/storage',
-      summary: 'Storage & delivery backends, pipeline and footprint',
+      summary: 'Storage & delivery backends, pipeline, exact usage and footprint',
+      description:
+        'Usage is exact bytes in our buckets (each object once; Mux and other third-party hosting excluded): `stored_bytes` = schools + the platform’s own files, the schools’ `breakdown` by category, `measured_at` {oldest, newest} of the schools’ last measures (null before any). Measures run within seconds of each upload or delete and hourly. `bandwidth.measured` is false with nulls when no snapshot records it — never 0. `footprint` = top 5 schools by bytes + “All other tenants” (`tenant_id` null, `tenants` = count). `storage_tb` / `bandwidth_tb` are deprecated.',
       auth: 'platform.view',
       response: resource(ref('StorageSettings')),
+    },
+    {
+      method: 'POST',
+      path: '/media/storage/measure',
+      summary: 'Recalculate storage usage now',
+      description:
+        'Queues a storage measure for every active school; a school whose measure is already queued keeps it (coalesced). 202 with how many were queued now. Rate-limited (5 a minute).',
+      auth: 'platform.manage',
+      response: resource(ref('StorageMeasureResult'), 202),
+      errors: [429],
+      audit: { text: 'Recalculated storage usage ({queued} of {schools} schools queued)', category: 'Security' },
+      example: {},
     },
     {
       method: 'PATCH',

@@ -14,6 +14,13 @@ export default function Toasts() {
   const tc = useCommonT();
   const live = useUi((s) => s.toasts);
   const dismiss = useUi((s) => s.dismissToast);
+  const pause = useUi((s) => s.pauseToasts);
+  const resume = useUi((s) => s.resumeToasts);
+
+  // A hovered toast closed with × may never fire mouseleave: once the stack is empty, timers run again.
+  useEffect(() => {
+    if (!live.length) resume();
+  }, [live.length, resume]);
 
   // What's on screen, in order: the store's toasts plus dismissed ones playing their exit in their old slot.
   const [items, setItems] = useState<{ toast: Toast; out: boolean }[]>(() => live.map((toast) => ({ toast, out: false })));
@@ -66,7 +73,18 @@ export default function Toasts() {
   });
 
   return (
-    <div className="toasts" role="region" aria-label={t('toasts.label')}>
+    // Hovering or focusing the stack holds every toast's auto-dismiss (WCAG 2.2.1); leaving resumes it.
+    <div
+      className="toasts"
+      role="region"
+      aria-label={t('toasts.label')}
+      onMouseEnter={pause}
+      onMouseLeave={resume}
+      onFocus={pause}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) resume();
+      }}
+    >
       <div aria-live="polite" className="stack" style={{ gap: 8, alignItems: 'center' }}>
         {items.map(({ toast, out }) => (
           <div

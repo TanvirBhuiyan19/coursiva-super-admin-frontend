@@ -68,6 +68,10 @@
 .grid-kpi > :nth-child(n + 4) {
   animation-delay: 150ms;
 }
+/* A loading region keeps its own 150 ms reveal (ui.css): the arrival cascade above must not show it at once. */
+.screen > .sk-region {
+  animation: sk-reveal 1ms linear 150ms both;
+}
 /* A section switch (tab bar) brings its panel in without replaying the whole page. */
 .sectioned-panel:not([hidden]) {
   animation: riseIn var(--dur-medium) var(--ease-out) both;
@@ -153,21 +157,11 @@ textarea.input {
   transform: scaleY(1);
 }
 
-/* Text links: the underline draws in from the left instead of blinking on. */
+/* Text links: no underline anywhere in the console, on hover or otherwise; hover only eases the colour (ui.css). */
 .link,
 .row-link {
   text-decoration: none;
-  background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: 0% 1px;
-  transition:
-    background-size var(--dur-short) var(--ease-out),
-    color var(--dur-micro) ease;
-}
-.link:hover,
-.row-link:hover {
-  background-size: 100% 1px;
+  transition: color var(--dur-micro) ease;
 }
 
 /* Icon buttons and secondary buttons: a gentle accent tint rather than a hard border flip. */
@@ -276,7 +270,6 @@ textarea.input {
 }
 .scrim {
   animation: scrimIn var(--dur-short) ease both;
-  backdrop-filter: blur(2px);
 }
 @keyframes modalIn {
   from {
@@ -379,12 +372,6 @@ textarea.input {
 /* Below the fold, an intro waits (paused on its first frame) until it scrolls into view (motion.ts revealRef). */
 [data-fx-wait] {
   animation-play-state: paused;
-}
-
-/* ---------- Loading: a calmer, softer shimmer ---------- */
-.skeleton {
-  animation-duration: 1.6s;
-  animation-timing-function: var(--ease-in-out);
 }
 
 /* ---------- Section tab bar: one pill slides to the active tab (Sectioned.tsx positions it) ---------- */
@@ -572,6 +559,10 @@ textarea.input {
   *::before,
   *::after {
     animation-delay: 0ms !important;
+  }
+  /* …except a loading region's 150 ms reveal: a delay, not motion, so a fast load still never flashes a skeleton. */
+  .sk-region {
+    animation-delay: 150ms !important;
   }
   /* No motion at all: entrances, intros, tints and status loops are off; final states render at once. */
   .fx-grow,

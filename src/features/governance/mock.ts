@@ -33,7 +33,13 @@ import {
   type Dsar,
   type ModerationDecision,
   type ModerationReport,
+  type ModerationReportDetail,
   type ModerationSummary,
+  type ReportEvent,
+  type ReportEventType,
+  type ReportNotice,
+  type ReportReporter,
+  REPORT_CATEGORIES,
   type PolicyAcceptance,
   type PolicyDocument,
   type PolicyState,
@@ -117,7 +123,30 @@ export interface ReportRow {
   countsAsStrike?: boolean;
   enforcement?: ModerationReport['enforcement'];
   reporterNotifiedAt?: string | null;
+  reporterCount?: number;
+  /** Report review (docs/governance.md): path, statement of reasons, assignee, when access was limited. */
+  contentPath?: string | null;
+  reason?: string | null;
+  assignee?: ModerationReport['assignee'];
+  limitedAt?: string | null;
+  /** Everyone who reported the item (the reporters table). */
+  reporters?: ReportReporter[];
+  /** The school's notice for this report. */
+  notice?: ReportNotice | null;
 }
+
+/** Internal notes on reports. */
+export interface ReportNoteRow {
+  id: string;
+  reportId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+export const reportNotes = collection<ReportNoteRow>('governanceReportNotes', () => []);
+
+/** Response deadline by severity (hours from receipt). */
+const RESPONSE_HOURS: Record<Severity, number> = { High: 24, Medium: 72, Low: 168 };
 const decided = (
   rowId: string,
   kind: string,
@@ -164,6 +193,29 @@ export const reports = collection<ReportRow>('governanceReports', () => [
     enforcement: null,
     reporterNotifiedAt: null,
     reporterCount: 2,
+    contentPath: '/courses/pasta-masterclass',
+    reporters: [
+      {
+        name: 'Giulia Romano',
+        email: 'legal@romano-cucina.example',
+        source: 'School site report form',
+        category: 'copyright',
+        receivedAt: ago({ h: 2 }),
+        confirmedAt: ago({ h: 2 }),
+        notifiedAt: null,
+        history: { reports: 3, upheld: 2 },
+      },
+      {
+        name: null,
+        email: 'student.watch@example.com',
+        source: 'School site report form',
+        category: 'copyright',
+        receivedAt: ago({ h: 1 }),
+        confirmedAt: null,
+        notifiedAt: null,
+        history: { reports: 1, upheld: 0 },
+      },
+    ],
   },
   {
     id: 'rp_2',
@@ -384,18 +436,130 @@ export const blockedIps = collection<BlockedIp>('governanceBlockedIps', () => [
 // ---------- Resources ----------
 const toDsar = (r: DsarRow): Dsar => ({ ...r, tenantName: tenantName(r.tenantId) });
 
-const toReport = (r: ReportRow): ModerationReport => ({
-  category: null,
-  contentType: null,
-  contentId: null,
-  reporter: null,
-  countsAsStrike: true,
-  enforcement: null,
-  reporterNotifiedAt: null,
-  ...r,
-  tenantName: tenantName(r.tenantId),
-});
-const isOpenReport = (r: ReportRow) => r.decision === null || r.decision === 'limited';
+const dueOf = (r: ReportRow) => plusHours(r.receivedAt, RESPONSE_HOURS[r.severity]);
+const toReport = (r: ReportRow): ModerationReport => {
+  const { reporters: _reporters, notice: _notice, limitedAt: _limitedAt, ...row } = r;
+  return {
+    category: null,
+    contentType: null,
+    contentId: null,
+    reporter: null,
+    countsAsStrike: true,
+    enforcement: null,
+    reporterNotifiedAt: null,
+    contentPath: null,
+    reason: null,
+    assignee: null,
+    ...row,
+    dueAt: dueOf(r),
+    overdue: isOpenReport(r) && new Date(dueOf(r)).getTime() < Date.now(),
+    tenantName: tenantName(r.tenantId),
+  };
+};
+function isOpenReport(r: ReportRow) {
+  return r.decision === null || r.decision === 'limited';
+}
+
+const EVENT_ORDER: ReportEventType[] = [
+  'received',
+  'reporter_added',
+  'assigned',
+  'note',
+  'limited',
+  'decided',
+  'notice_issued',
+  'reporter_notified',
+  'appealed',
+];
+
+/** `ModerationReportDetail`, as Laravel/Go build it (ReportReview). */
+function toReportDetail(r: ReportRow): ModerationReportDetail {
+  const reporters =
+    r.reporters ??
+    (r.reporter
+      ? [
+          {
+            ...r.reporter,
+            source: r.source,
+            category: r.category ?? '',
+            receivedAt: r.receivedAt,
+            confirmedAt: null,
+            notifiedAt: r.reporterNotifiedAt ?? null,
+            history: { reports: 1, upheld: 0 },
+          },
+        ]
+      : []);
+  const notes = reportNotes.where((n) => n.reportId === r.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const onSchool = reports.where((x) => x.tenantId === r.tenantId);
+  const strikes = onSchool.filter((x) => x.decision === 'removed' && x.countsAsStrike !== false).length;
+  const same = (x: ReportRow) => !!r.contentType && x.contentType === r.contentType && x.contentId === r.contentId;
+  const notice = r.notice ?? null;
+  const events: ReportEvent[] = [{ at: r.receivedAt, type: 'received', actor: null, detail: r.source }];
+  for (const p of reporters.slice(1)) events.push({ at: p.receivedAt, type: 'reporter_added', actor: null, detail: p.source });
+  if (r.assignee) events.push({ at: r.assignee.assignedAt, type: 'assigned', actor: r.assignee.name, detail: null });
+  for (const n of notes) events.push({ at: n.createdAt, type: 'note', actor: n.authorName, detail: null });
+  if (r.limitedAt) events.push({ at: r.limitedAt, type: 'limited', actor: r.decision === 'limited' ? r.decidedBy : null, detail: null });
+  if ((r.decision === 'removed' || r.decision === 'kept') && r.decidedAt)
+    events.push({ at: r.decidedAt, type: 'decided', actor: r.decidedBy, detail: r.decision });
+  if (notice) events.push({ at: notice.issuedAt, type: 'notice_issued', actor: null, detail: notice.kind });
+  if (r.reporterNotifiedAt) events.push({ at: r.reporterNotifiedAt, type: 'reporter_notified', actor: null, detail: null });
+  if (notice?.appealedAt) events.push({ at: notice.appealedAt, type: 'appealed', actor: notice.appealedBy, detail: null });
+  events.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '') || EVENT_ORDER.indexOf(a.type) - EVENT_ORDER.indexOf(b.type));
+  const school = tenants.find(r.tenantId);
+  return {
+    ...toReport(r),
+    siteUrl: /^https?:\/\//.test(r.location)
+      ? r.location
+      : r.contentPath
+        ? `https://${school?.domain ?? 'school.coursiva.app'}${r.contentPath}`
+        : null,
+    content: r.contentType
+      ? {
+          type: r.contentType,
+          id: r.contentId ?? '',
+          path: r.contentPath ?? null,
+          exists: true,
+          unavailable: false,
+          title: r.location.split('/').pop()?.replace(/-/g, ' ') ?? null,
+          excerpt: r.category === 'csam' ? null : 'Lesson 1 · Fresh pasta dough. Lesson 2 · Shaping tagliatelle. Lesson 3 · Filled pasta.',
+          status: 'published',
+          author: null,
+          createdAt: ago({ d: 40 }),
+        }
+      : null,
+    reporters,
+    school: {
+      id: r.tenantId,
+      name: tenantName(r.tenantId),
+      slug: school?.domain.split('.')[0] ?? '',
+      plan: school?.plan ?? 'Growth',
+      state: 'ready',
+      strikes,
+      strikeLimit: STRIKE_LIMIT,
+      publishingSuspended: strikes >= STRIKE_LIMIT,
+      openReports: onSchool.filter(isOpenReport).length,
+      totalReports: onSchool.length,
+      upheldReports: onSchool.filter((x) => x.decision === 'removed').length,
+    },
+    related: onSchool
+      .filter((x) => x.id !== r.id)
+      .sort((a, b) => Number(same(b)) - Number(same(a)) || b.receivedAt.localeCompare(a.receivedAt))
+      .slice(0, 8)
+      .map((x) => ({
+        id: x.id,
+        kind: x.kind,
+        category: x.category ?? null,
+        severity: x.severity,
+        decision: x.decision,
+        receivedAt: x.receivedAt,
+        location: x.location,
+        sameContent: same(x),
+      })),
+    notice,
+    notes: notes.map((n) => ({ id: n.id, authorName: n.authorName, body: n.body, createdAt: n.createdAt })),
+    timeline: events,
+  };
+}
 
 function strikeRecords(): TenantStrikes[] {
   const byTenant = new Map<string, ReportRow[]>();
@@ -636,9 +800,24 @@ export const handlers = [
     handle(({ request }) => {
       authorize('governance.view');
       const q = query(request);
+      const user = authorize('governance.view');
       const status = q.get('status') === 'decided' ? 'decided' : 'open';
       const severity = q.get('severity');
-      const inStatus = reports.where((r) => (status === 'open' ? isOpenReport(r) : !isOpenReport(r)));
+      const text = (q.get('q') ?? '').trim().toLowerCase();
+      const category = q.get('category') ?? '';
+      const assigned = q.get('assigned') ?? '';
+      if (category && !(REPORT_CATEGORIES as readonly string[]).includes(category))
+        throw invalid({ category: 'The selected category is invalid.' });
+      if (assigned && assigned !== 'me' && assigned !== 'none') throw invalid({ assigned: 'The selected assigned is invalid.' });
+      const matches = (r: ReportRow) =>
+        (!text ||
+          r.id === text ||
+          [tenantName(r.tenantId), r.location, r.detail, r.reporter?.email ?? '', ...(r.reporters ?? []).map((p) => p.email ?? '')].some(
+            (v) => v.toLowerCase().includes(text),
+          )) &&
+        (!category || r.category === category) &&
+        (assigned === 'me' ? r.assignee?.id === user.id : assigned === 'none' ? !r.assignee : true);
+      const inStatus = reports.where((r) => (status === 'open' ? isOpenReport(r) : !isOpenReport(r)) && matches(r));
       const rows = inStatus
         .filter((r) => !severity || r.severity === severity)
         .sort((a, b) =>
@@ -657,10 +836,29 @@ export const handlers = [
     handle<Params>(async ({ request, params }) => {
       const user = authorize('governance.manage');
       const r = findOr404(reports.find(params.id), 'Report');
-      const { decision } = await readBody<{ decision: ModerationDecision }>(request);
+      const body = await readBody<{ decision: ModerationDecision; reason?: string }>(request);
+      const { decision } = body;
+      const reason = (body.reason ?? '').trim();
       if (!['removed', 'limited', 'kept'].includes(decision)) throw invalid({ decision: 'Choose remove, limit or no violation.' });
+      if (decision !== 'kept' && reason.length < 10)
+        throw invalid({ reason: 'Give the reason the school will see (at least 10 characters).' });
       if (!isOpenReport(r)) throw invalid({ decision: 'This report has already been decided.' });
       if (r.decision === 'limited' && decision === 'limited') throw invalid({ decision: 'Access is already limited.' });
+      if (reason) reports.update(r.id, { reason });
+      if (decision === 'limited') reports.update(r.id, { limitedAt: new Date().toISOString() });
+      if (decision !== 'kept')
+        reports.update(r.id, {
+          notice: {
+            id: id('pn'),
+            kind: decision === 'removed' && r.countsAsStrike !== false ? 'Content removed' : 'Warning',
+            where: r.contentPath ?? r.location,
+            detail: `${r.kind}: a report about content on your site.\n\nReason: ${reason}`,
+            issuedAt: new Date().toISOString(),
+            appealedAt: null,
+            appealText: null,
+            appealedBy: null,
+          },
+        });
       const tenant = tenantName(r.tenantId);
       const before = strikeRecords().find((s) => s.tenantId === r.tenantId)?.strikes ?? 0;
       const now = new Date().toISOString();
@@ -682,6 +880,40 @@ export const handlers = [
       } else {
         recordAudit(`Closed ${r.kind} report on ${tenant} as no violation`, 'Tenants', r.tenantId);
       }
+      return ok(toReport(reports.find(r.id)!));
+    }),
+  ),
+
+  http.get<Params>(
+    route('/governance/reports/:id'),
+    handle<Params>(({ params }) => {
+      authorize('governance.view');
+      return ok(toReportDetail(findOr404(reports.find(params.id), 'Report')));
+    }),
+  ),
+
+  http.post<Params>(
+    route('/governance/reports/:id/notes'),
+    handle<Params>(async ({ request, params }) => {
+      const user = authorize('governance.manage');
+      const r = findOr404(reports.find(params.id), 'Report');
+      const body = ((await readBody<{ body?: string }>(request)).body ?? '').trim();
+      if (!body) throw invalid({ body: 'Write a note.' });
+      if (body.length > 2000) throw invalid({ body: 'The body field must not be greater than 2000 characters.' });
+      const note = reportNotes.insert({ id: id('note'), reportId: r.id, authorName: user.name, body, createdAt: new Date().toISOString() });
+      recordAudit(`Added a note to the ${r.kind} report on ${tenantName(r.tenantId)}`, 'Tenants', r.tenantId);
+      return ok({ id: note.id, authorName: note.authorName, body: note.body, createdAt: note.createdAt }, 201);
+    }),
+  ),
+
+  http.post<Params>(
+    route('/governance/reports/:id/assign'),
+    handle<Params>(async ({ request, params }) => {
+      const user = authorize('governance.manage');
+      const r = findOr404(reports.find(params.id), 'Report');
+      const { assign } = await readBody<{ assign: boolean }>(request);
+      reports.update(r.id, { assignee: assign ? { id: user.id, name: user.name, assignedAt: new Date().toISOString() } : null });
+      recordAudit(`${assign ? 'Took' : 'Released'} the ${r.kind} report on ${tenantName(r.tenantId)}`, 'Tenants', r.tenantId);
       return ok(toReport(reports.find(r.id)!));
     }),
   ),

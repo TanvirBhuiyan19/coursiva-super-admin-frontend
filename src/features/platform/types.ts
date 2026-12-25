@@ -1,4 +1,5 @@
 // API resources for /platform/*. These types are the contract the Laravel platform controllers must match.
+import type { ConnectionWebhook } from '@/features/media/types';
 
 // ---------- Feature flags ----------
 export const FLAG_ROLLOUTS = ['All tenants', 'Scale only', 'Growth and Scale', 'Beta list', '10% of tenants'] as const;
@@ -31,6 +32,15 @@ export interface SystemStatus {
   incident: { title: string; postedAt: string; serviceIds: string[] } | null;
   statusPageUrl: string;
   services: PlatformService[];
+  readiness: DomainReadiness;
+}
+
+/** Domain readiness: apex IPs set (PLATFORM_APEX_IPS) and how full the Cloudflare redirect-rule allowance is (>= 80% = near; `edgeRulesUsed` null = not counted). */
+export interface DomainReadiness {
+  apexIpsConfigured: boolean;
+  edgeRulesNearLimit: boolean;
+  edgeRulesUsed: number | null;
+  edgeRulesLimit: number;
 }
 
 export interface PostIncidentInput {
@@ -313,6 +323,8 @@ export interface PlatformConnection {
   fields: ConnectionField[];
   /** Capabilities that need this connection, each with its "Available to schools" switch (see Feature availability). */
   capabilities: ConnectionCapability[];
+  /** Provider webhooks this connection receives, with their setup ([] when none). */
+  webhooks?: ConnectionWebhook[];
 }
 
 export interface ConnectionCapability {

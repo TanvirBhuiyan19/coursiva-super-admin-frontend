@@ -15,6 +15,7 @@ const ENTITLEMENT_LIMIT_KEYS: LimitKey[] = [
   'courses',
   'liveRoomMinutes',
   'liveSessions',
+  'customDomains',
 ];
 import type { EntitlementCellInput, EntitlementMatrix, EntitlementModule, PlanLimit } from './types';
 

@@ -1,6 +1,21 @@
 import type { CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Avatar, Badge, Bar, Card, ChipGroup, CountUp, Dot, ErrorState, Kpi, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import {
+  Avatar,
+  Badge,
+  Bar,
+  Card,
+  ChipGroup,
+  CountUp,
+  Dot,
+  ErrorState,
+  Kpi,
+  LoadingRegion,
+  Screen,
+  SkKpis,
+  Skeleton,
+  enterRowRef,
+} from '@/components/ui';
 import { useChangeFlash, useFreshRows } from '@/components/ui/freshRows';
 import { clampNum, useGrow } from '@/components/ui/grow';
 import { LiveStatus } from '@/components/ui/LiveStatus';
@@ -20,6 +35,38 @@ import { t as tPlain, useT } from '../i18n';
 import { OVERVIEW_RANGES, type Overview, type OverviewRange } from '../types';
 
 const FEED_TONE: Record<string, Tone> = { Billing: 'good', Security: 'bad', Tenants: 'accent', Auth: 'bad' };
+/** Loading rows for a card body: an optional lead shape, a title line (+ meta line) and an optional trailing pill. */
+function SkCardRows({
+  rows,
+  lead,
+  trail,
+  meta = true,
+  pad = 8,
+}: {
+  rows: number;
+  lead?: { w: number; h?: number; r?: number };
+  trail?: number;
+  meta?: boolean;
+  pad?: number;
+}) {
+  return (
+    <LoadingRegion>
+      <div className="stack">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="hstack" style={{ gap: 12, padding: `${pad}px 0` }}>
+            {lead && <Skeleton h={lead.h ?? lead.w} w={lead.w} r={lead.r ?? lead.w / 2} style={{ flexShrink: 0 }} />}
+            <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
+              <Skeleton h={14} w={`${72 - ((i * 11) % 28)}%`} />
+              {meta && <Skeleton h={11} w="40%" />}
+            </div>
+            {trail && <Skeleton h={20} w={trail} r={10} style={{ flexShrink: 0 }} />}
+          </div>
+        ))}
+      </div>
+    </LoadingRegion>
+  );
+}
+
 const signed = (n: number, unit = '') => `${n >= 0 ? '+' : '−'}${num(Math.abs(n))}${unit}`;
 
 function queueItems(q: Overview['queue']) {
@@ -36,7 +83,7 @@ function queueItems(q: Overview['queue']) {
       n: q.dunning.count,
       label: tPlain('queue.dunning'),
       sub: q.dunning.count ? tPlain('queue.dunningAtStake', { amount: money(q.dunning.amount) }) : tPlain('queue.allCollected'),
-      to: pathOf('revenue'),
+      to: `${pathOf('revenue')}#revenue-dunning`,
       tone: q.dunning.count ? 'bad' : 'good',
     },
     {
@@ -44,7 +91,7 @@ function queueItems(q: Overview['queue']) {
       n: q.tickets.high,
       label: tPlain('queue.tickets'),
       sub: tPlain('queue.ticketsOpen', { count: q.tickets.open }),
-      to: pathOf('support'),
+      to: `${pathOf('support')}#support-tickets`,
       tone: q.tickets.high ? 'bad' : 'good',
     },
     {
@@ -60,7 +107,7 @@ function queueItems(q: Overview['queue']) {
       n: q.overages.count,
       label: tPlain('queue.overages'),
       sub: q.overages.count ? tPlain('queue.overagesReady', { amount: money(q.overages.amount) }) : tPlain('queue.everythingBilled'),
-      to: pathOf('revenue'),
+      to: `${pathOf('revenue')}#revenue-overages`,
       tone: q.overages.count ? 'warn' : 'good',
     },
     {
@@ -68,7 +115,7 @@ function queueItems(q: Overview['queue']) {
       n: q.privacy.dueSoon,
       label: tPlain('queue.privacy'),
       sub: privacyDetail,
-      to: pathOf('compliance'),
+      to: `${pathOf('compliance')}#compliance-dsars`,
       tone: q.privacy.overdue ? 'bad' : q.privacy.dueSoon ? 'warn' : 'good',
     },
   ] satisfies { key: string; n: number; label: string; sub: string; to: string; tone: Tone }[];
@@ -171,15 +218,15 @@ export default function OverviewPage() {
   return (
     <Screen max={1200} gap={20} label={t('title')}>
       {/* One toolbar: freshness on the left; the range the figures cover and the quick actions on the right. */}
-      <div className="hstack wrap" style={{ gap: 10, marginBottom: -4 }}>
+      <div className="toolbar" style={{ marginBottom: -4 }}>
         {o ? <LiveStatus state={liveState(overview)} updatedAt={overview.dataUpdatedAt} /> : <span />}
-        <div className="hstack wrap" style={{ gap: 10, marginLeft: 'auto' }}>
+        <div className="toolbar-group">
           <ChipGroup
             label={t('range.label')}
+            caption={tc('filters.period')}
             options={OVERVIEW_RANGES.map((r) => [r, t(`range.${r}`)] as const)}
             value={range}
             onChange={(r) => setF({ range: r })}
-            size="sm"
           />
           {can('announcements.send') && (
             <Link className="btn btn--sm" to={pathOf('announce')}>
@@ -187,7 +234,7 @@ export default function OverviewPage() {
             </Link>
           )}
           {can('billing.view') && (
-            <Link className="btn btn--sm" to={pathOf('revenue')}>
+            <Link className="btn btn--sm" to={`${pathOf('revenue')}#revenue-payouts`}>
               {t('actions.runPayout')}
             </Link>
           )}
@@ -199,43 +246,43 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      <div className="grid-kpi">
-        {o ? (
-          <>
-            <Kpi
-              label={t('kpis.mrr')}
-              changeScope={scope}
-              value={money(o.mrr.value)}
-              delta={o.mrr.deltaPct === null ? undefined : signed(o.mrr.deltaPct, '%')}
-            />
-            <Kpi label={t('kpis.activeTenants')} changeScope={scope} value={num(o.tenants.value)} delta={signed(o.tenants.delta)} />
-            <Kpi label={t('kpis.totalStudents')} changeScope={scope} value={num(o.students.value)} delta={signed(o.students.delta)} />
-            <Kpi
-              label={t('kpis.revenueChurn')}
-              changeScope={scope}
-              value={`${o.revenueChurn.valuePct}%`}
-              delta={t('kpis.pt', { value: signed(o.revenueChurn.deltaPts) })}
-            />
-          </>
-        ) : (
-          Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card">
-              <Skeleton h={12} w="45%" />
-              <Skeleton h={28} w="60%" style={{ marginTop: 10 }} />
-              <Skeleton h={12} w="70%" style={{ marginTop: 10 }} />
-            </div>
-          ))
-        )}
-      </div>
+      {o ? (
+        <div className="grid-kpi">
+          <Kpi
+            label={t('kpis.mrr')}
+            changeScope={scope}
+            value={money(o.mrr.value)}
+            delta={o.mrr.deltaPct === null ? undefined : signed(o.mrr.deltaPct, '%')}
+          />
+          <Kpi label={t('kpis.activeTenants')} changeScope={scope} value={num(o.tenants.value)} delta={signed(o.tenants.delta)} />
+          <Kpi label={t('kpis.totalStudents')} changeScope={scope} value={num(o.students.value)} delta={signed(o.students.delta)} />
+          <Kpi
+            label={t('kpis.revenueChurn')}
+            changeScope={scope}
+            value={`${o.revenueChurn.valuePct}%`}
+            delta={t('kpis.pt', { value: signed(o.revenueChurn.deltaPts) })}
+          />
+        </div>
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
+      )}
 
       <div className="grid-2">
         <Card title={t('mrrChart.title')} right={<span className="card-sub">{t('mrrChart.sub')}</span>}>
-          {o ? <MrrChart series={o.mrrSeries} /> : <Skeleton h={180} style={{ marginTop: 20 }} />}
+          {o ? (
+            <MrrChart series={o.mrrSeries} />
+          ) : (
+            <LoadingRegion>
+              <Skeleton h={160} r={8} style={{ marginTop: 20 }} />
+            </LoadingRegion>
+          )}
         </Card>
         {can('tenants.view') && (
           <Card title={t('recentSignups')}>
             {signups.isPending ? (
-              <SkeletonRows rows={5} h={26} />
+              <SkCardRows rows={5} lead={{ w: 30, r: 8 }} trail={56} />
             ) : (
               <ul className="stack plain-list">
                 {signups.data?.data.map((tn) => (
@@ -266,7 +313,7 @@ export default function OverviewPage() {
           // Whether any school has limits that differ from its plan's defaults: it belongs with the plan breakdown.
           o &&
           can('platform.view') && (
-            <Link className="card-sub" to={pathOf('entitlements')}>
+            <Link className="card-sub" to={`${pathOf('entitlements')}#ent-summary`}>
               {o.entitlementOverrides ? t('entitlementOverrides', { count: o.entitlementOverrides }) : t('plansMatchDefaults')}
             </Link>
           )
@@ -288,7 +335,19 @@ export default function OverviewPage() {
               </div>
             ))
           ) : (
-            <SkeletonRows rows={3} h={20} />
+            <LoadingRegion>
+              <div className="stack" style={{ gap: 12 }}>
+                {Array.from({ length: 3 }, (_, i) => (
+                  <div key={i}>
+                    <div className="hstack" style={{ justifyContent: 'space-between', marginBottom: 5 }}>
+                      <Skeleton h={14} w={70} />
+                      <Skeleton h={14} w={110} />
+                    </div>
+                    <Skeleton h={10} r={5} />
+                  </div>
+                ))}
+              </div>
+            </LoadingRegion>
           )}
         </div>
       </Card>
@@ -347,7 +406,7 @@ export default function OverviewPage() {
               </div>
             </>
           ) : (
-            <SkeletonRows rows={5} h={26} />
+            <SkCardRows rows={5} lead={{ w: 26, h: 20, r: 10 }} />
           )}
         </Card>
         {can('audit.view') && (
@@ -360,7 +419,7 @@ export default function OverviewPage() {
             }
           >
             {feed.isPending ? (
-              <SkeletonRows rows={6} h={24} />
+              <SkCardRows rows={6} lead={{ w: 8, r: 4 }} pad={10} />
             ) : (
               <ul className="stack plain-list">
                 {feed.data?.data.map((a) => (
@@ -392,7 +451,7 @@ export default function OverviewPage() {
           o.watchlist.length ? (
             <ul className="stack plain-list">
               {o.watchlist.map((w) => (
-                <li key={w.tenantId} className="row wrap">
+                <li ref={enterRowRef} key={w.tenantId} className="row wrap">
                   <Badge tone={healthTone(w.health)} style={{ width: 64, textAlign: 'center' }}>
                     {tc(`enums.tenantHealth.${w.health}`)}
                   </Badge>
@@ -412,7 +471,7 @@ export default function OverviewPage() {
             <div className="empty">{t('watchlist.empty')}</div>
           )
         ) : (
-          <SkeletonRows rows={3} h={22} />
+          <SkCardRows rows={3} lead={{ w: 64, h: 20, r: 10 }} meta={false} />
         )}
       </Card>
     </Screen>

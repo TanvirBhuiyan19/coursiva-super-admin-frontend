@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api/client';
 import { audit, platformSettings, rolePermissions } from '@/mocks/collections';
 import { useUi } from '@/store/ui';
@@ -24,7 +24,9 @@ describe('console settings — sections', () => {
       'Security',
       'Billing & dunning',
       'Tax & invoicing',
+      'Payments',
       'Notifications',
+      'Sound effects',
       'Integrations',
       'Maintenance',
       'Appearance',
@@ -106,26 +108,46 @@ describe('console settings — saving', () => {
     expect(within(f).getByRole('button', { name: 'Save signup & provisioning' })).toBeDisabled();
   });
 
-  it('saves card-first trial settings: 0–90 trial days, the card requirement and the card check in dollars', async () => {
+  it('trial deposit setting label: $0, or $0.50–$100.00', async () => {
+    signInAs('Owner');
+    renderApp('/settings?section=signup');
+    const f = await form('Signup & provisioning');
+    const deposit = within(f).getByLabelText('Trial deposit');
+    // Default $1 (100 minor units).
+    expect(deposit).toHaveValue(1);
+    expect(deposit).toHaveAttribute('min', '0');
+    expect(deposit).toHaveAttribute('max', '100');
+    expect(within(f).getByText('$0.00, or $0.50–$100.00 (USD)')).toBeInTheDocument();
+    expect(within(f).getByText(/\$0 = no deposit: the card is checked, not charged/)).toBeInTheDocument();
+    expect(within(f).getByText(/credited to the school’s first payment/)).toBeInTheDocument();
+    expect(within(f).getByText(/refunded if the trial is cancelled/)).toBeInTheDocument();
+    expect(within(f).queryByLabelText('Card check amount')).not.toBeInTheDocument();
+  });
+
+  it('saves card-first trial settings: 0–90 trial days, the card requirement and the trial deposit in dollars', async () => {
     signInAs('Owner');
     const { user } = renderApp('/settings?section=signup');
     const f = await form('Signup & provisioning');
     expect(within(f).getByText(/0 = no free trial, schools pay at sign-up/)).toBeInTheDocument();
     const trial = within(f).getByLabelText('Trial length (days)');
-    const check = within(f).getByLabelText('Card check amount');
-    expect(check).toHaveValue(0.5);
+    const check = within(f).getByLabelText('Trial deposit');
+    expect(check).toHaveValue(1);
     // Shown in the read-only platform billing currency.
-    expect(within(f).getByText('$0.50–$5.00 (USD)')).toBeInTheDocument();
+    expect(within(f).getByText('$0.00, or $0.50–$100.00 (USD)')).toBeInTheDocument();
     expect(within(f).getByRole('switch', { name: 'Require a card to start a trial' })).toBeChecked();
 
-    // Client-side ranges: 0–90 days, $0.50–$5.00.
+    // Client-side ranges: 0–90 days; $0, or $0.50–$100.00.
     await user.clear(trial);
     await user.type(trial, '91');
     await user.clear(check);
     await user.type(check, '0.4');
     await user.click(within(f).getByRole('button', { name: 'Save signup & provisioning' }));
     expect(await within(f).findByText('The trial length must be between 0 and 90 days.')).toBeInTheDocument();
-    expect(within(f).getByText('Enter an amount from 0.50 to 5.00.')).toBeInTheDocument();
+    expect(within(f).getByText('Use $0 for no deposit, or at least $0.50.')).toBeInTheDocument();
+    await user.clear(check);
+    await user.type(check, '100.01');
+    await user.click(within(f).getByRole('button', { name: 'Save signup & provisioning' }));
+    expect(await within(f).findByText('The trial deposit can be $0, or from $0.50 to $100.00.')).toBeInTheDocument();
 
     await user.clear(trial);
     await user.type(trial, '0');
@@ -141,12 +163,23 @@ describe('console settings — saving', () => {
     expect((await api.get<{ data: { trialDays: number } }>('/billing/pricing')).data.trialDays).toBe(0);
   });
 
+  it('saves a $0 trial deposit (the card is checked, not charged)', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=signup');
+    const f = await form('Signup & provisioning');
+    const check = within(f).getByLabelText('Trial deposit');
+    await user.clear(check);
+    await user.type(check, '0');
+    await user.click(within(f).getByRole('button', { name: 'Save signup & provisioning' }));
+    await waitFor(() => expect(platformSettings.get()).toMatchObject({ cardCheckAmount: 0 }));
+  });
+
   it('formats the card check in the platform billing currency', async () => {
     signInAs('Owner');
     platformSettings.patch({ billingCurrency: 'EUR' });
     renderApp('/settings?section=signup');
     const f = await form('Signup & provisioning');
-    expect(within(f).getByText('€0.50–€5.00 (EUR)')).toBeInTheDocument();
+    expect(within(f).getByText('€0.00, or €0.50–€100.00 (EUR)')).toBeInTheDocument();
   });
 
   it('validates the card-first trial settings on the server', async () => {
@@ -155,8 +188,18 @@ describe('console settings — saving', () => {
       status: 422,
       fieldErrors: { trialDays: ['The trial length must be between 0 and 90 days.'] },
     });
-    await expect(api.patch('/settings', { cardCheckAmount: 49 })).rejects.toMatchObject({ status: 422 });
-    await expect(api.patch('/settings', { cardCheckAmount: 501 })).rejects.toMatchObject({ status: 422 });
+    await expect(api.patch('/settings', { cardCheckAmount: 49 })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { cardCheckAmount: ['Use $0 for no deposit, or at least $0.50.'] },
+    });
+    await expect(api.patch('/settings', { cardCheckAmount: 10001 })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { cardCheckAmount: ['The trial deposit can be $0, or from $0.50 to $100.00.'] },
+    });
+    for (const amount of [0, 50, 100, 10000]) {
+      await api.patch('/settings', { cardCheckAmount: amount });
+      expect(platformSettings.get().cardCheckAmount).toBe(amount);
+    }
     await expect(api.patch('/settings', { trialRequiresCard: 'yes' })).rejects.toMatchObject({ status: 422 });
     // billing_currency is read-only: PATCH ignores it.
     await api.patch('/settings', { trialDays: 90, cardCheckAmount: 500, billingCurrency: 'EUR' });
@@ -193,6 +236,65 @@ describe('console settings — saving', () => {
     await user.type(allow, '{Enter}203.0.113.10{Enter}198.51.100.0/24');
     await user.click(within(f).getByRole('button', { name: 'Save security' }));
     await waitFor(() => expect(platformSettings.get().consoleIpAllowlist).toEqual(['198.51.100.0/24', '203.0.113.10']));
+  });
+
+  it('lists Google One Tap school hosts and shows the origins to register with Google', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=security');
+    const f = await form('Security');
+    const card = await screen.findByRole('region', { name: 'Google One Tap setup' });
+    // Google isn't connected in the seed: nobody sees One Tap. One Tap is for school sites only (the marketing site has
+    // no sign-in), so with no school hosts there is no origin to register.
+    expect(await within(card).findByText(/The Google OAuth app isn’t connected/)).toBeInTheDocument();
+    expect(within(card).queryByText('https://coursiva.com')).not.toBeInTheDocument();
+    expect(within(card).queryByText(/Marketing site/)).not.toBeInTheDocument();
+    // One empty state only (under School hosts), not a second one under the origins.
+    expect(within(card).queryByText(/No origins yet/)).not.toBeInTheDocument();
+    expect(within(card).getByText('https://api.coursiva.io/api/v1/oauth/callback')).toBeInTheDocument();
+    expect(within(card).getByText('No school hosts listed — no site offers One Tap yet.')).toBeInTheDocument();
+
+    const hosts = within(f).getByLabelText('One Tap school hosts');
+    await user.type(hosts, 'https://learn.amplifycoaching.com');
+    await user.click(within(f).getByRole('button', { name: 'Save security' }));
+    expect(await within(f).findByText(/“https:\/\/learn\.amplifycoaching\.com” isn’t a host name/)).toBeInTheDocument();
+
+    await user.clear(hosts);
+    await user.type(hosts, 'Learn.AmplifyCoaching.com{Enter}learn.example.com');
+    await user.click(within(f).getByRole('switch', { name: 'Google One Tap on school sites' }));
+    await user.click(within(f).getByRole('button', { name: 'Save security' }));
+    await waitFor(() => expect(platformSettings.get().googleOneTapHosts).toEqual(['learn.amplifycoaching.com', 'learn.example.com']));
+    expect(platformSettings.get().googleOneTapSchools).toBe(true);
+    expect(audit.all().some((a) => a.action === 'Updated platform settings: Google One Tap on school sites, One Tap school hosts')).toBe(
+      true,
+    );
+
+    // The card follows the saved hosts: each origin can be copied, and a host no school uses is flagged.
+    expect(await within(card).findByText('https://learn.example.com')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Copy all 2 JavaScript origins' })).toBeInTheDocument();
+    expect(within(card).queryByText(/Marketing site/)).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Copy origin https://learn.amplifycoaching.com' })).toBeInTheDocument();
+    expect(within(card).getByText('Amplify Coaching')).toBeInTheDocument();
+    expect(within(card).getByText('No school uses this host — One Tap won’t show here.')).toBeInTheDocument();
+  });
+
+  it('validates One Tap hosts on the server and serves the setup to read-only staff', async () => {
+    signInAs('Owner');
+    await expect(api.patch('/settings', { googleOneTapHosts: ['learn.example.com', '*.example.com'] })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { 'googleOneTapHosts.1': ['Add up to 200 school hosts, like learn.example.com (no https://, path or wildcard).'] },
+    });
+    await expect(api.patch('/settings', { googleOneTapSchools: 'yes' })).rejects.toMatchObject({ status: 422 });
+    await api.patch('/settings', { googleOneTapSchools: true, googleOneTapHosts: ['learn.amplifycoaching.com'] });
+
+    signInAs('Read-only');
+    const setup = await api.get<{ data: { offeredToLearners: boolean; marketingOrigin: string | null; javascriptOrigins: string[] } }>(
+      '/settings/google-one-tap',
+    );
+    // School sites only: the marketing origin is never listed (the key stays, always null).
+    expect(setup.data.javascriptOrigins).toEqual(['https://learn.amplifycoaching.com']);
+    expect(setup.data.marketingOrigin).toBeNull();
+    // The platform Google client isn't connected, so learners aren't offered One Tap yet.
+    expect(setup.data.offeredToLearners).toBe(false);
   });
 
   it('requires a message to turn maintenance on', async () => {
@@ -265,22 +367,21 @@ describe('console settings — saving', () => {
     expect(within(f).queryByRole('button', { name: 'Restore defaults' })).not.toBeInTheDocument();
   });
 
-  it('picks the billing provider: connect-first 422 on the field, then saves a connected one', async () => {
+  it('billing provider select offers Stripe and Paddle only, then saves the connected one', async () => {
     signInAs('Owner');
     const { user } = renderApp('/settings?section=billing');
     const f = await form('Billing & dunning');
     const group = within(f).getByRole('radiogroup', { name: 'Billing provider' });
     expect(within(f).getAllByRole('radiogroup')[0]).toBe(group); // first field of the section
     expect(within(group).getByRole('radio', { name: 'Stripe' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(f).getByText(/Lemon Squeezy bills plans only/)).toBeInTheDocument();
-    // The seed connects Paddle only.
-    expect(await within(f).findByText(/Lemon Squeezy isn’t connected yet/)).toBeInTheDocument();
-    expect(within(f).getByRole('link', { name: 'Platform → Connections.' })).toHaveAttribute('href', '/platform/connections');
-
-    await user.click(within(group).getByRole('radio', { name: 'Lemon Squeezy' }));
-    await user.click(within(f).getByRole('button', { name: 'Save billing & dunning' }));
-    expect(await within(f).findByText('Connect Lemon Squeezy in Platform → Connections first.')).toBeInTheDocument();
-    expect(platformSettings.get().billingProvider).toBe('stripe');
+    expect(
+      within(group)
+        .getAllByRole('radio')
+        .map((r) => r.textContent),
+    ).toEqual(['Stripe', 'Paddle']);
+    expect(within(f).queryByText(/Lemon Squeezy/)).not.toBeInTheDocument();
+    // The seed connects Paddle, so nothing asks to connect it first.
+    expect(within(f).queryByRole('link', { name: 'Platform → Connections.' })).not.toBeInTheDocument();
 
     await user.click(within(group).getByRole('radio', { name: 'Paddle' }));
     await user.click(within(f).getByRole('button', { name: 'Save billing & dunning' }));
@@ -318,6 +419,193 @@ describe('console settings — saving', () => {
   });
 });
 
+/** A stand-in Web Audio context that records the master gain of each sound played. */
+function fakeAudio() {
+  const gains: number[] = [];
+  const param = () => ({ value: 0, setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined });
+  const node = <T extends object>(extra: T) => ({ ...extra, connect: (n: unknown) => n });
+  class FakeAudioContext {
+    state = 'running';
+    currentTime = 0;
+    destination = {};
+    createGain() {
+      const gain = param();
+      const g = node({ gain });
+      // The master gain's value is set right after creation; record it on the next microtask.
+      queueMicrotask(() => {
+        if (gain.value > 0) gains.push(gain.value);
+      });
+      return g;
+    }
+    createBiquadFilter() {
+      return node({ type: '', frequency: param() });
+    }
+    createOscillator() {
+      return node({ type: '', frequency: param(), start: () => undefined, stop: () => undefined });
+    }
+    resume() {
+      return Promise.resolve();
+    }
+  }
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  return gains;
+}
+
+describe('console settings — sound effects', () => {
+  it('saves where sounds play and the volume, and audits them', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=sounds');
+    const f = await form('Sound effects');
+    expect(within(f).getByRole('switch', { name: 'Console' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(f).getByRole('switch', { name: 'Marketing site' })).toHaveAttribute('aria-checked', 'false');
+    expect(within(f).getByText(/Each school still chooses in Site builder → Settings/)).toBeInTheDocument();
+    const volume = within(f).getByRole('slider', { name: 'Volume' });
+    expect(volume).toHaveValue('40');
+    fireEvent.change(volume, { target: { value: '65' } });
+    expect(within(f).getByText('65%')).toBeInTheDocument();
+    await user.click(within(f).getByRole('switch', { name: 'Marketing site' }));
+    await user.click(within(f).getByRole('button', { name: 'Save sound effects' }));
+    await waitFor(() => expect(platformSettings.get()).toMatchObject({ soundsVolume: 65, soundsMarketingSite: true }));
+    expect(
+      audit.all().some((a) => a.action === 'Updated platform settings: marketing site sounds, sound volume' && a.category === 'Security'),
+    ).toBe(true);
+    const me = await api.get<{ data: { uiSounds: { enabled: boolean; volume: number } } }>('/auth/me');
+    expect(me.data.uiSounds).toEqual({ enabled: true, volume: 65 });
+  });
+
+  it('previews the chosen, unsaved volume even while console sounds are off', async () => {
+    const gains = fakeAudio();
+    platformSettings.patch({ soundsConsole: false });
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=sounds');
+    const f = await form('Sound effects');
+    fireEvent.change(within(f).getByRole('slider', { name: 'Volume' }), { target: { value: '100' } });
+    await user.click(within(f).getByRole('button', { name: 'Preview sound' }));
+    await waitFor(() => expect(gains).toContain(0.6));
+    expect(platformSettings.get().soundsVolume).toBe(40);
+    vi.unstubAllGlobals();
+  });
+
+  it('validates the volume and the switches on the server', async () => {
+    signInAs('Owner');
+    await expect(api.patch('/settings', { soundsVolume: 4 })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { soundsVolume: ['Volume must be between 5 and 100.'] },
+    });
+    await expect(api.patch('/settings', { soundsVolume: 101 })).rejects.toMatchObject({ status: 422 });
+    await expect(api.patch('/settings', { soundsConsole: 'yes' })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { soundsConsole: ['Must be on or off.'] },
+    });
+  });
+
+  it('restores the shipped sound defaults', async () => {
+    signInAs('Owner');
+    platformSettings.patch({ soundsVolume: 90, soundsSchoolSites: false });
+    await api.post('/settings/sections/sounds/reset');
+    expect(platformSettings.get()).toMatchObject({
+      soundsConsole: true,
+      soundsDashboard: true,
+      soundsSchoolSites: true,
+      soundsMarketingSite: false,
+      soundsVolume: 40,
+    });
+  });
+});
+
+describe('console settings — billing documents', () => {
+  it('saves the issuer details documents print, validating the tax ID', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=legal');
+    const f = await form('Legal');
+    const taxId = within(f).getByLabelText('Tax ID');
+    await user.type(taxId, '<VAT>');
+    await user.click(within(f).getByRole('button', { name: 'Save legal' }));
+    expect(await within(f).findByText('Use 2–40 letters, numbers, spaces and . - / characters.')).toBeInTheDocument();
+    await user.clear(taxId);
+    await user.type(taxId, 'GB 123 456 789');
+    await user.type(within(f).getByLabelText('Tax ID label'), 'VAT');
+    await user.type(within(f).getByLabelText('Website'), 'https://coursiva.io');
+    await user.click(within(f).getByRole('button', { name: 'Save legal' }));
+    await waitFor(() =>
+      expect(platformSettings.get()).toMatchObject({
+        legalTaxId: 'GB 123 456 789',
+        legalTaxIdLabel: 'VAT',
+        legalWebsite: 'https://coursiva.io',
+      }),
+    );
+    // The API refuses what the form would have caught.
+    const err = await api.patch('/settings', { legal_tax_id: '<script>' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 422 });
+  });
+
+  it('sets the paper size, footer note and payment terms, and previews both documents', async () => {
+    signInAs('Owner');
+    const download = vi.spyOn(api, 'download').mockResolvedValue('invoice-preview.pdf');
+    const { user } = renderApp('/settings?section=billing');
+    const f = await form('Billing & dunning');
+    await user.click(within(f).getByRole('radio', { name: 'Letter' }));
+    await user.type(within(f).getByLabelText('Payment terms'), 'Payment is due on receipt.');
+    await user.type(within(f).getByLabelText('Document footer note'), 'Thank you.');
+    await user.click(within(f).getByRole('button', { name: 'Save billing & dunning' }));
+    await waitFor(() =>
+      expect(platformSettings.get()).toMatchObject({
+        invoicePaperSize: 'letter',
+        invoicePaymentTerms: 'Payment is due on receipt.',
+        invoiceFooterNote: 'Thank you.',
+      }),
+    );
+    const card = await screen.findByRole('region', { name: 'Billing documents' });
+    await user.click(within(card).getByRole('button', { name: 'Preview invoice PDF' }));
+    expect(download).toHaveBeenCalledWith('/settings/documents/preview', { kind: 'invoice' }, 'invoice-preview.pdf');
+    await user.click(within(card).getByRole('button', { name: 'Preview credit note PDF' }));
+    expect(download).toHaveBeenCalledWith('/settings/documents/preview', { kind: 'credit_note' }, 'credit-note-preview.pdf');
+    download.mockRestore();
+  });
+
+  it('offers the preview under Branding with the document colour', async () => {
+    signInAs('Owner');
+    renderApp('/settings?section=branding');
+    const f = await form('Branding');
+    expect(within(f).getByLabelText('Document colour')).toHaveValue('#4F46E5');
+    expect(await screen.findByRole('button', { name: 'Preview credit note PDF' })).toBeEnabled();
+  });
+});
+
+describe('console settings — marketing site brand', () => {
+  it('chooses what the marketing site shows: logo, name or both (Auto by default), and audits it', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=branding');
+    const f = await form('Branding');
+    const group = within(f).getByRole('radiogroup', { name: 'Marketing site brand' });
+    expect(
+      within(group)
+        .getAllByRole('radio')
+        .map((r) => r.textContent),
+    ).toEqual(['Auto (recommended)', 'Logo', 'Name', 'Logo and name']);
+    expect(within(group).getByRole('radio', { name: 'Auto (recommended)' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(f).getByText(/Shows your logo when you have one, otherwise your platform name/)).toBeInTheDocument();
+
+    await user.click(within(group).getByRole('radio', { name: 'Logo and name' }));
+    await user.click(within(f).getByRole('button', { name: 'Save branding' }));
+    await waitFor(() => expect(platformSettings.get().marketingBrand).toBe('logo_name'));
+    expect(audit.all().some((a) => a.action === 'Updated platform settings: marketing site brand' && a.category === 'Security')).toBe(true);
+    expect(within(f).getByText('1 changed from default')).toBeInTheDocument();
+  });
+
+  it('refuses any other brand choice on the server and restores Auto with the branding defaults', async () => {
+    signInAs('Owner');
+    await expect(api.patch('/settings', { marketingBrand: 'both' })).rejects.toMatchObject({
+      status: 422,
+      fieldErrors: { marketingBrand: ['Choose Auto, Logo, Name or Logo and name.'] },
+    });
+    await api.patch('/settings', { marketingBrand: 'name' });
+    expect(platformSettings.get().marketingBrand).toBe('name');
+    await api.post('/settings/sections/branding/reset');
+    expect(platformSettings.get().marketingBrand).toBe('auto');
+  });
+});
+
 describe('console settings — brand assets', () => {
   it('refuses SVG and uploads a PNG with a preview', async () => {
     signInAs('Owner');
@@ -346,7 +634,10 @@ describe('console settings — other sections', () => {
   it('points integration policies at Feature availability (the old policy switches are gone)', async () => {
     signInAs('Owner');
     renderApp('/settings?section=integrations');
-    expect(await screen.findByRole('link', { name: 'Feature availability.' })).toHaveAttribute('href', '/platform/availability');
+    expect(await screen.findByRole('link', { name: 'Feature availability.' })).toHaveAttribute(
+      'href',
+      '/platform/availability#avail-integrations',
+    );
     expect(screen.queryByRole('switch', { name: 'Let tenants use their own processor' })).not.toBeInTheDocument();
   });
 
@@ -366,6 +657,38 @@ describe('console settings — other sections', () => {
     await user.click(within(numbering).getByRole('button', { name: 'Save numbering' }));
     expect(await within(numbering).findByText(/must be at least 20261/)).toBeInTheDocument();
     expect(settingsTables.tax.get().nextInvoiceNumber).toBe(20261);
+  });
+
+  it('turns tax off for every school purchase in plain words, and says Paddle always collects tax (F8)', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/settings?section=tax');
+    const toggle = await screen.findByRole('switch', { name: 'Charge tax on school purchases' });
+    expect(toggle).toBeChecked();
+    expect(
+      screen.getByText(
+        'When off, schools pay no tax on any Coursiva purchase (plans, add-ons, domains). Uses Stripe Tax and each school’s billing address.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Doesn’t apply while Paddle is the billing provider: Paddle is the merchant of record and always collects tax itself.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(toggle);
+    await waitFor(() => expect(settingsTables.tax.get().stripeTax).toBe(false));
+    expect(await screen.findByText('Tax off — schools pay no tax on any Coursiva purchase')).toBeInTheDocument();
+  });
+
+  it('locks the tax switch while Paddle bills schools (F8)', async () => {
+    signInAs('Owner');
+    platformSettings.patch({ billingProvider: 'paddle' });
+    renderApp('/settings?section=tax');
+    expect(await screen.findByRole('switch', { name: 'Charge tax on school purchases' })).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Paddle is the merchant of record and always collects tax itself, so these settings don’t apply while it bills schools.',
+      ),
+    ).toBeInTheDocument();
   });
 
   // W6 e2e: the preview padded the number (INV-001002) while both backends issue INV-1002.

@@ -8,8 +8,14 @@ import type {
   BrandAsset,
   BrandAssetSlot,
   EmailTestResult,
+  GoogleOneTapSetup,
   IntegrationSettings,
   PlatformSettings,
+  ImageDelivery,
+  ImageDeliveryUpdate,
+  ImageDeliveryVerify,
+  PaymentsSettings,
+  PaymentsSettingsUpdate,
   PlatformSettingsUpdate,
   SettingKey,
   SettingsMeta,
@@ -26,6 +32,9 @@ export const settingsKeys = {
   meta: () => [...settingsKeys.all, 'meta'] as const,
   integrations: () => [...settingsKeys.all, 'integrations'] as const,
   tax: () => [...settingsKeys.all, 'tax'] as const,
+  googleOneTap: () => [...settingsKeys.all, 'google-one-tap'] as const,
+  payments: () => [...settingsKeys.all, 'payments'] as const,
+  imageDelivery: () => [...settingsKeys.all, 'image-delivery'] as const,
 };
 
 const invalidateAudit = (qc: QueryClient) => void qc.invalidateQueries({ queryKey: ['audit'] });
@@ -76,7 +85,67 @@ function onSettingsChanged(qc: QueryClient, next: PlatformSettings) {
   void qc.invalidateQueries({ queryKey: ['staff'] });
   void qc.invalidateQueries({ queryKey: ['auth', 'me'] });
   void qc.invalidateQueries({ queryKey: ['billing'] });
+  // The One Tap setup card lists the origins of `google_one_tap_hosts`.
+  void qc.invalidateQueries({ queryKey: settingsKeys.googleOneTap() });
 }
+
+// ---------- Payments (which payment modes schools may use) ----------
+export const usePaymentsSettings = () =>
+  useQuery({
+    queryKey: settingsKeys.payments(),
+    queryFn: ({ signal }) => api.get<Resource<PaymentsSettings>>('/settings/payments', { signal }).then((r) => r.data),
+  });
+
+/** `PUT /settings/payments` (platform.manage + a recent password: a 423 is answered by the shell's prompt, then retried). */
+export function useUpdatePaymentsSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PaymentsSettingsUpdate) => api.put<Resource<PaymentsSettings>>('/settings/payments', body).then((r) => r.data),
+    onSuccess: (next) => {
+      qc.setQueryData(settingsKeys.payments(), next);
+      invalidateAudit(qc);
+      // Every school's effective modes derive from this default (tenant drawer → Payments).
+      void qc.invalidateQueries({ queryKey: ['tenants'] });
+    },
+    meta: { errorToast: false },
+  });
+}
+
+// ---------- Image delivery (the image CDN for srcsets) ----------
+export const useImageDelivery = () =>
+  useQuery({
+    queryKey: settingsKeys.imageDelivery(),
+    queryFn: ({ signal }) => api.get<Resource<ImageDelivery>>('/settings/image-delivery', { signal }).then((r) => r.data),
+  });
+
+/** `PUT /settings/image-delivery` (platform.manage + a recent password: a 423 is answered by the shell's prompt, then retried). */
+export function useUpdateImageDelivery() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ImageDeliveryUpdate) => api.put<Resource<ImageDelivery>>('/settings/image-delivery', body).then((r) => r.data),
+    onSuccess: (next) => {
+      qc.setQueryData(settingsKeys.imageDelivery(), next);
+      invalidateAudit(qc);
+    },
+    meta: { errorToast: false },
+  });
+}
+
+/** `POST /settings/image-delivery/verify`: the draft provider and host (or the saved ones). Never changes anything. */
+export function useVerifyImageDelivery() {
+  return useMutation({
+    mutationFn: (body: ImageDeliveryUpdate) =>
+      api.post<Resource<ImageDeliveryVerify>>('/settings/image-delivery/verify', body).then((r) => r.data),
+    meta: { errorToast: false },
+  });
+}
+
+/** `GET /settings/google-one-tap`: the origins to register with Google and whether learners see One Tap. */
+export const useGoogleOneTapSetup = () =>
+  useQuery({
+    queryKey: settingsKeys.googleOneTap(),
+    queryFn: ({ signal }) => api.get<Resource<GoogleOneTapSetup>>('/settings/google-one-tap', { signal }).then((r) => r.data),
+  });
 
 /** Shipped defaults and "where these values are read" — static per deploy. */
 export const useSettingsMeta = () =>
@@ -219,3 +288,10 @@ export function useAddTaxRegistration() {
     },
   });
 }
+
+// ---------- Billing documents ----------
+export type DocumentPreviewKind = 'invoice' | 'credit_note';
+
+/** Saves a sample invoice or credit note PDF drawn with the saved brand, legal and document settings. */
+export const downloadDocumentPreview = (kind: DocumentPreviewKind) =>
+  api.download('/settings/documents/preview', { kind }, kind === 'invoice' ? 'invoice-preview.pdf' : 'credit-note-preview.pdf');

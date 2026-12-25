@@ -1,16 +1,18 @@
-import { Card, QueryState, Screen, SkeletonRows } from '@/components/ui';
+import { QueryState, Screen, LoadingRegion, SkForm } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useSection } from '@/lib/useSection';
 import { useDrm, useLiveRooms, useStorage } from '../api';
 import { DrmCard, LiveRoomsCard, StorageCard } from '../components/MediaSections';
 import { useT } from '../i18n';
+import { SECTION_IDS } from '@/app/deepLinks';
+import { ImageDeliveryCard } from '@/features/settings';
 
-const SECTIONS = ['live', 'drm', 'storage'] as const;
+const SECTIONS = SECTION_IDS.media;
 
 const skeleton = (
-  <Card>
-    <SkeletonRows rows={8} />
-  </Card>
+  <LoadingRegion>
+    <SkForm groups={1} fields={5} />
+  </LoadingRegion>
 );
 
 export default function MediaPage() {
@@ -42,6 +44,7 @@ export default function MediaPage() {
           <QueryState query={storage} skeleton={skeleton}>
             {(s) => <StorageCard s={s} />}
           </QueryState>
+          <ImageDeliveryCard />
         </SectionPanel>
       </SectionedPage>
     </Screen>

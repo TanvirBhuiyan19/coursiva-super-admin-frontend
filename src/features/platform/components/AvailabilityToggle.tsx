@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ConfirmDialog, SkeletonRows, Toggle } from '@/components/ui';
+import { ConfirmDialog, Toggle, LoadingRegion, SkText } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
 import { useExtensions } from '@/features/extensions/api';
@@ -11,13 +11,13 @@ import type { Capability } from '../types';
 
 const LIST = { margin: '8px 0 10px', paddingLeft: 18, display: 'grid', gap: 3 } as const;
 
-/** "N schools pay for {ext}; their billing is unchanged" — with the extensions' names when the viewer can read them. */
+/** "N schools pay for {ext}; it is paused and not billed …" — with the extensions' names when the viewer can read them. */
 function PayingNote({ count, ext }: { count: number; ext: string }) {
   const t = useT();
   return (
     <p style={{ margin: '0 0 8px' }}>
       {t('availability.confirm.paying', { count, ext })}{' '}
-      <Link to={pathOf('revenue')} className="link">
+      <Link to={`${pathOf('ext')}#ext-catalogue`} className="link">
         {t('availability.confirm.billingLink')}
       </Link>
     </p>
@@ -35,7 +35,12 @@ function Impact({ capKey }: { capKey: string }) {
   const can = useCan();
   const query = useAvailability();
   const c = query.data?.capabilities.find((x) => x.key === capKey);
-  if (!c) return query.isPending ? <SkeletonRows rows={3} /> : null;
+  if (!c)
+    return query.isPending ? (
+      <LoadingRegion>
+        <SkText lines={3} />
+      </LoadingRegion>
+    ) : null;
   const paying = c.payingSchools ?? 0;
   return (
     <>

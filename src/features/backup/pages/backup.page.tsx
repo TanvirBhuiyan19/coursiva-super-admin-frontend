@@ -1,4 +1,17 @@
-import { Card, CountUp, Empty, ErrorState, Pagination, QueryState, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import {
+  Card,
+  CountUp,
+  Empty,
+  ErrorState,
+  Pagination,
+  QueryState,
+  LoadingRegion,
+  Screen,
+  SkForm,
+  SkKpis,
+  SkTableRows,
+  enterRowRef,
+} from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { formatDate, formatDateTime, timeAgo } from '@/lib/format';
 import { useSection } from '@/lib/useSection';
@@ -10,8 +23,9 @@ import { RestorePoints } from '../components/RestorePoints';
 import { TenantExports } from '../components/TenantExports';
 import { t as tStatic, useT } from '../i18n';
 import type { BackupSummary } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['points', 'policy', 'exports', 'activity'] as const;
+const SECTIONS = SECTION_IDS.backup;
 
 const duration = (min: number) =>
   min >= 60 ? tStatic('duration.hours', { count: Math.round(min / 60) }) : tStatic('duration.minutes', { count: min });
@@ -47,26 +61,25 @@ function Kpis({ s }: { s: BackupSummary | undefined }) {
         ],
       ]
     : null;
+  if (!items)
+    return (
+      <LoadingRegion>
+        <SkKpis count={4} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }} />
+      </LoadingRegion>
+    );
   return (
     <div className="grid-kpi" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
-      {items
-        ? items.map(([label, value, sub, good]) => (
-            <div key={label} className="card card--tight">
-              <div className="kpi-label">{label}</div>
-              <div className="kpi-value kpi-value--sm">
-                <CountUp value={value} />
-              </div>
-              <div className={good ? 'fg-good' : 'fg-warn'} style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}>
-                {sub}
-              </div>
-            </div>
-          ))
-        : Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="40%" />
-              <Skeleton h={22} w="60%" style={{ marginTop: 8 }} />
-            </div>
-          ))}
+      {items.map(([label, value, sub, good]) => (
+        <div key={label} className="card card--tight">
+          <div className="kpi-label">{label}</div>
+          <div className="kpi-value kpi-value--sm">
+            <CountUp value={value} />
+          </div>
+          <div className={good ? 'fg-good' : 'fg-warn'} style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}>
+            {sub}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -78,7 +91,11 @@ function Activity() {
   const q = useBackupActivity(Math.max(1, Number(state.activityPage) || 1));
   return (
     <Card title={t('activity.title')}>
-      <QueryState query={q} compact skeleton={<SkeletonRows rows={4} />}>
+      <QueryState
+        query={q}
+        compact
+        skeleton={<SkTableRows template="minmax(0,1fr)" rows={4} rowStyle={{ padding: '9px 0' }} cells={['two']} />}
+      >
         {(page) =>
           page.data.length === 0 ? (
             <Empty>{t('activity.empty')}</Empty>
@@ -86,7 +103,7 @@ function Activity() {
             <>
               <ol className="plain-list" aria-busy={q.isPlaceholderData} style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
                 {page.data.map((a) => (
-                  <li key={a.id} className="row" style={{ display: 'block', padding: '9px 0', fontSize: 12.5 }}>
+                  <li ref={enterRowRef} key={a.id} className="row" style={{ display: 'block', padding: '9px 0', fontSize: 12.5 }}>
                     <time className="faint" style={{ fontSize: 11 }} dateTime={a.createdAt} title={formatDateTime(a.createdAt)}>
                       {timeAgo(a.createdAt)}
                     </time>
@@ -116,7 +133,12 @@ export default function BackupPage() {
     <Screen max={1120} label={t('title')}>
       {summary.error ? <ErrorState error={summary.error} onRetry={() => void summary.refetch()} /> : <Kpis s={summary.data} />}
 
-      {active && <RestoreBanner restore={active} />}
+      {/* `#backup-restore`: the "staged a restore: a second staff member must approve it" notice lands here. */}
+      {active && (
+        <div id="backup-restore">
+          <RestoreBanner restore={active} />
+        </div>
+      )}
       {restores.error && <ErrorState error={restores.error} onRetry={() => void restores.refetch()} />}
 
       <SectionedPage
@@ -135,9 +157,9 @@ export default function BackupPage() {
           ) : settings.data && summary.data ? (
             <BackupPolicy settings={settings.data} summary={summary.data} />
           ) : (
-            <Card title={t('policy.title')}>
-              <SkeletonRows rows={6} />
-            </Card>
+            <LoadingRegion>
+              <SkForm groups={1} fields={4} />
+            </LoadingRegion>
           )}
         </SectionPanel>
         <SectionPanel active={section === 'exports'}>

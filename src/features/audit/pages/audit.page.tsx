@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, ChipGroup, Empty, ErrorState, Pagination, Screen, SkeletonRows } from '@/components/ui';
+import { Badge, ChipGroup, Empty, ErrorState, Pagination, Screen, SkTableRows, enterRowRef } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { AUDIT_CATEGORIES, type AuditCategory, type Tone } from '@/lib/domain';
 import { formatDateTime, timeAgo } from '@/lib/format';
@@ -12,7 +12,15 @@ import { useAuditLog } from '../api';
 import { useT } from '../i18n';
 import type { AuditParams } from '../types';
 
-const CATEGORY_TONE: Record<AuditCategory, Tone> = { Auth: 'info', Billing: 'warn', Tenants: 'good', Flags: 'flat', Security: 'bad' };
+const CATEGORY_TONE: Record<AuditCategory, Tone> = {
+  Auth: 'info',
+  Billing: 'warn',
+  Tenants: 'good',
+  Flags: 'flat',
+  Security: 'bad',
+  Website: 'accent',
+  Assistant: 'info',
+};
 
 export default function AuditPage() {
   const t = useT();
@@ -48,26 +56,29 @@ export default function AuditPage() {
 
   return (
     <Screen max={1050} label={t('title')}>
-      <div className="hstack wrap">
-        <input
-          className="input"
-          type="search"
-          style={{ width: 260 }}
-          placeholder={t('searchPlaceholder')}
-          aria-label={t('searchLabel')}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      {/* One toolbar: the category filter on the start side; search and export on the end side. */}
+      <div className="toolbar">
         <ChipGroup
           label={t('filterLabel')}
+          caption={tc('filters.category')}
           options={[['All', t('all')] as const, ...AUDIT_CATEGORIES.map((c) => [c, tc(`enums.auditCategory.${c}`)] as const)]}
           value={f.category}
           onChange={(category) => setF({ category })}
         />
-        <div className="spacer" />
-        <button type="button" className="btn" disabled={exporting} onClick={() => void exportCsv()}>
-          {exporting ? t('exporting') : tc('actions.exportCsv')}
-        </button>
+        <div className="toolbar-group">
+          <input
+            className="input"
+            type="search"
+            style={{ width: 260, maxWidth: '100%' }}
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchLabel')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button type="button" className="btn" disabled={exporting} onClick={() => void exportCsv()}>
+            {exporting ? t('exporting') : tc('actions.exportCsv')}
+          </button>
+        </div>
       </div>
 
       {log.error ? (
@@ -75,13 +86,13 @@ export default function AuditPage() {
       ) : (
         <section className="card" aria-label={t('entries')} aria-busy={log.isFetching}>
           {log.isPending ? (
-            <SkeletonRows rows={10} h={22} />
+            <SkTableRows template="72px minmax(0,1fr) 110px" rows={10} rowStyle={{ gap: 12, padding: '11px 0' }} cells={[56, '75%', 80]} />
           ) : log.data.data.length === 0 ? (
             <Empty>{t('empty')}</Empty>
           ) : (
             <ol className="stack plain-list">
               {log.data.data.map((a) => (
-                <li key={a.id} className="row wrap" style={{ gap: 12 }}>
+                <li ref={enterRowRef} key={a.id} className="row wrap" style={{ gap: 12 }}>
                   <time
                     dateTime={a.createdAt}
                     title={formatDateTime(a.createdAt)}

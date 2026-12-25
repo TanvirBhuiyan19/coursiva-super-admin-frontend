@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Drawer, ErrorState, SkeletonRows } from '@/components/ui';
+import { Badge, Drawer, ErrorState, LoadingRegion, Skeleton, enterRowRef } from '@/components/ui';
 import { formatDate, timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useRegistration } from '../api';
@@ -18,7 +18,21 @@ export function RegistrationDrawer({ onClose }: { onClose: () => void }) {
   return (
     <Drawer onClose={onClose} width={480} label={q.data ? t('detail.label', { domain: q.data.domain }) : t('detail.fallbackLabel')}>
       {q.isPending ? (
-        <SkeletonRows rows={10} h={20} />
+        <LoadingRegion>
+          <Skeleton h={17} w="50%" />
+          <Skeleton h={13} w="35%" style={{ marginTop: 8 }} />
+          <div className="hstack" style={{ gap: 6, marginTop: 10 }}>
+            <Skeleton h={22} w={72} r={11} />
+          </div>
+          <div className="stack" style={{ gap: 12, marginTop: 20 }}>
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className="hstack" style={{ justifyContent: 'space-between' }}>
+                <Skeleton h={13} w={100} />
+                <Skeleton h={13} w={120} />
+              </div>
+            ))}
+          </div>
+        </LoadingRegion>
       ) : q.error ? (
         <>
           <div className="hstack" style={{ justifyContent: 'flex-end' }}>
@@ -77,16 +91,24 @@ function Body({ r, onClose }: { r: RegistrationDetail; onClose: () => void }) {
     [t('detail.lastReminder'), r.lastReminder ? t('detail.lastReminderValue', { count: r.lastReminder }) : none],
     [
       t('detail.site'),
-      r.customDomain ? (
-        <span className="hstack wrap" style={{ gap: 6 }}>
-          <span className={r.customDomain.status === 'verified' ? 'fg-good' : r.customDomain.status === 'failed' ? 'fg-bad' : 'fg-warn'}>
-            {t('detail.customDomain', { domain: r.customDomain.domain, status: t(`customDomainStatus.${r.customDomain.status}`) })}
-          </span>
-          {r.customDomain.isPrimary && (
-            <Badge tone="accent" pill xs>
-              {t('detail.primary')}
-            </Badge>
-          )}
+      // Every address of the school under this domain (learn.school.com under school.com); "Not connected" only when none.
+      r.addresses.length > 0 ? (
+        <span className="stack" style={{ gap: 4, minWidth: 0 }}>
+          {r.addresses.map((a) => (
+            <span key={a.id} className="hstack wrap" style={{ gap: 6, minWidth: 0 }}>
+              <span
+                className={a.status === 'verified' ? 'fg-good' : a.status === 'failed' ? 'fg-bad' : 'fg-warn'}
+                style={{ overflowWrap: 'anywhere' }}
+              >
+                {t('detail.customDomain', { domain: a.domain, status: t(`customDomainStatus.${a.status}`) })}
+              </span>
+              {a.role === 'primary' && (
+                <Badge tone="accent" pill xs>
+                  {t('detail.primary')}
+                </Badge>
+              )}
+            </span>
+          ))}
         </span>
       ) : (
         <span className="muted">{t('detail.notConnected')}</span>
@@ -191,7 +213,7 @@ function Body({ r, onClose }: { r: RegistrationDetail; onClose: () => void }) {
         {r.orders.length ? (
           <ul className="plain-list">
             {r.orders.map((o) => (
-              <li key={o.id} className="row wrap" style={{ gap: 8, padding: '8px 0' }}>
+              <li ref={enterRowRef} key={o.id} className="row wrap" style={{ gap: 8, padding: '8px 0' }}>
                 <span style={{ fontWeight: 600 }}>{t(`orderKind.${o.kind}`)}</span>
                 <OrderStatusBadge status={o.status} />
                 <span className="muted t-xs">{timeAgo(o.createdAt)}</span>

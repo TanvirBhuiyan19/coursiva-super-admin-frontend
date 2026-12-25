@@ -1,7 +1,18 @@
 // Mock implementation of /tenants (what the Laravel TenantController + policies will do).
 import { http, HttpResponse } from 'msw';
-import { audit, flags, invoices, platformSettings, pricing, staff, tenants, type StaffRow, type TenantRow } from '@/mocks/collections';
-import { ago, id, slug } from '@/mocks/db';
+import {
+  audit,
+  flags,
+  invoices,
+  paymentModes,
+  platformSettings,
+  pricing,
+  staff,
+  tenants,
+  type StaffRow,
+  type TenantRow,
+} from '@/mocks/collections';
+import { ago, id, singleton, slug } from '@/mocks/db';
 import {
   effectiveLimits,
   extensionPrice,
@@ -18,10 +29,12 @@ import {
 import {
   authorize,
   handle,
+  HttpError,
   invalid,
   notFound,
   ok,
   paginate,
+  permissionsOf,
   query,
   readBody,
   recordAudit,
@@ -30,8 +43,22 @@ import {
   sortRows,
 } from '@/mocks/http';
 import { EXTENSIONS, FEATURE_FLAGS, TENANT_OVERRIDABLE_FLAGS } from '@/mocks/reference';
-import { LIMIT_KEYS, LIMIT_WIRE_KEYS, PLANS, REGIONS, type LimitKey, type TenantStatus } from '@/lib/domain';
-import type { BulkTenantAction, ProvisionTenantInput, Tenant, TenantDetail, TenantSegment, TenantUpdate } from './types';
+import { CAPABILITIES, unavailableCapabilities } from '@/features/platform/mock';
+import { promoCodes, statusOf } from '@/features/billing/promos/mock';
+import { LIMIT_KEYS, LIMIT_WIRE_KEYS, PLANS, REGIONS, type LimitKey, type Plan, type TenantStatus } from '@/lib/domain';
+import {
+  PAYMENT_POLICIES,
+  type BulkTenantAction,
+  type PaymentPolicy,
+  type ProvisionTenantInput,
+  type Tenant,
+  type TenantDetail,
+  type TenantModule,
+  type TenantPaymentPolicy,
+  type TenantPaymentPolicyInput,
+  type TenantSegment,
+  type TenantUpdate,
+} from './types';
 import { isTimezone } from '@/features/settings/validation';
 
 const DAY = 86_400_000;
@@ -70,7 +97,137 @@ function trialOf(t: TenantRow): TenantDetail['trial'] {
     requiresCard: (trialing || paused) && !cardVerified,
     paused,
     trialEndsAt: trialing || paused ? t.trialEndsAt : null,
+    // What the first paid period costs (the mock bills monthly).
+    ...(trialing || paused ? { firstCharge: t.monthlyPrice, cycle: 'monthly' as const } : {}),
   };
+}
+
+/**
+ * `POST /tenants/{id}/trial-end` (Go platformtenants.EndTrial): `ends_at` "now" (default) converts at once — a saved card
+ * is charged and the school goes Active; without one it is paused — or an RFC 3339 time in the future, before the
+ * current end, shortens the trial.
+ */
+function changeTrialEnd(t: TenantRow, raw: unknown) {
+  authorize('tenants.manage');
+  requireRecentPassword();
+  const value = raw === undefined || raw === null ? 'now' : raw;
+  if (typeof value !== 'string') throw invalid({ ends_at: 'Send "now" or a date and time (RFC 3339).' });
+  const now = value.trim() === '' || value.trim().toLowerCase() === 'now';
+  const at = now ? Date.now() : Date.parse(value);
+  if (!now && (Number.isNaN(at) || !/^\d{4}-\d{2}-\d{2}T/.test(value)))
+    throw invalid({ ends_at: 'Send "now" or a date and time (RFC 3339).' });
+  if (t.status !== 'Trial' || !t.trialEndsAt) throw invalid({ trial: `${t.name} is not on a trial.` });
+  const current = new Date(t.trialEndsAt).getTime();
+  if (!now && at <= Date.now()) throw invalid({ ends_at: 'The new trial end must be in the future. To end the trial now, send "now".' });
+  if (!now && at >= current)
+    throw invalid({ ends_at: 'The new trial end must be before the current one. To give more days, extend the trial.' });
+  if (now) {
+    const card = t.cardVerified ?? false;
+    tenants.update(
+      t.id,
+      card
+        ? { status: 'Active', trialEndsAt: null, suspensionReason: null }
+        : { status: 'Suspended', suspensionReason: PAUSED_FOR_CARD, trialEndsAt: new Date(at).toISOString() },
+    );
+    recordAudit(`Ended ${t.name}'s trial early (converts now)`, 'Billing', t.id);
+    return;
+  }
+  const date = new Date(at);
+  tenants.update(t.id, { trialEndsAt: date.toISOString() });
+  recordAudit(
+    `Shortened ${t.name}'s trial to ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`,
+    'Billing',
+    t.id,
+  );
+}
+
+/**
+ * `POST /tenants/{id}/end-trial` (Laravel TenantDirectoryController::endTrial): ends a running trial now with no charge —
+ * the subscription is cancelled and the school closed (`suspension_reason: canceled`). `refund_trial_deposit` (default
+ * true) refunds the trial deposit (`console_end`). 409 `not_trialing` unless trialing; 409 `billed_by_provider` when a
+ * merchant of record bills the trial. The audit line says what happened to the deposit.
+ */
+function endTrial(t: TenantRow, raw: unknown) {
+  authorize('tenants.manage');
+  if (raw !== undefined && typeof raw !== 'boolean')
+    throw invalid({ refundTrialDeposit: 'The refund trial deposit field must be true or false.' });
+  const refund = raw ?? true;
+  if (t.status !== 'Trial') throw new HttpError(409, `${t.name} is not on a trial.`, undefined, 'not_trialing');
+  // (409 `billed_by_provider` — a Paddle-billed trial — isn't modelled by the mock's tenants.)
+  const deposit = t.trialDeposit;
+  const refundable = deposit?.status === 'held' ? (deposit.refundable ?? deposit.amount) : 0;
+  const refunded = refund && !!deposit && refundable > 0;
+  tenants.update(t.id, {
+    status: 'Suspended',
+    suspensionReason: 'canceled',
+    trialEndsAt: null,
+    ...(refunded
+      ? {
+          trialDeposit: {
+            ...deposit,
+            amount: refundable, // what the refund gives back (the unused remainder)
+            refundable: 0,
+            status: 'refunded' as const,
+            refundedAt: new Date().toISOString(),
+            refundRequestedAt: new Date().toISOString(),
+          },
+        }
+      : {}),
+  });
+  // Laravel Money::format: "$1", "$1.50".
+  const amount = refundable % 100 ? (refundable / 100).toFixed(2) : String(refundable / 100);
+  // Laravel names the issued credit note (number from invoice_sequences.credit_note) in the audit line.
+  const note = `CN-${String(Date.now()).slice(-6)}`;
+  const outcome = !refund
+    ? ' (trial deposit kept)'
+    : refunded
+      ? ` and refunded the trial deposit ($${amount}, ${note})`
+      : ' (no trial deposit to refund)';
+  recordAudit(`Ended ${t.name}'s trial${outcome}`, 'Billing', t.id);
+}
+
+/**
+ * Console Create school's promo pre-check (PromoRules::check messages): 403 on `promo_code` without billing.manage,
+ * 422 on `promo_code` when the code can't apply to a new school on `plan`. Returns the code to redeem.
+ */
+function checkProvisionPromo(code: string, plan: Plan) {
+  const staffer = authorize();
+  if (!permissionsOf(staffer).includes('billing.manage'))
+    throw new HttpError(403, 'You need the Manage billing permission to apply a promo code.', {
+      promoCode: ['You need the Manage billing permission to apply a promo code.'],
+    });
+  const row = promoCodes.where((p) => p.code === code && !p.deactivatedAt)[0];
+  if (!row) throw invalid({ promoCode: 'This promo code isn’t valid.' });
+  const status = statusOf(row);
+  if (status === 'paused') throw invalid({ promoCode: 'This promo code is paused.' });
+  if (status === 'scheduled') throw invalid({ promoCode: 'This promo code isn’t active yet.' });
+  if (status === 'expired') throw invalid({ promoCode: 'This promo code has expired.' });
+  if (row.plans.length && !row.plans.includes(plan))
+    throw invalid({ promoCode: `This code is only for the ${row.plans.join(' and ')} plan.` });
+  // A console-created school starts on the annual cycle.
+  if (row.cycle === 'monthly') throw invalid({ promoCode: 'This code is only for monthly billing.' });
+  return row;
+}
+
+/** The unavailable capability that hides a module for every school (Go availability.BlockingCapability), or null. */
+function blockingCapability(moduleId: string): string | null {
+  const off = unavailableCapabilities();
+  return CAPABILITIES.find((c) => off.includes(c.key) && c.modules?.includes(moduleId))?.key ?? null;
+}
+
+/** The drawer's modules: a module an unavailable capability blocks is off whatever the plan or an override says. */
+function drawerModules(t: TenantRow): TenantModule[] {
+  return tenantModules(t).map((m) => {
+    const availabilityKey = blockingCapability(m.id);
+    return { ...m, enabled: m.enabled && !availabilityKey, platformOff: !!availabilityKey, availabilityKey };
+  });
+}
+
+/** The image pipeline's progress, derived from the school's size (the backfill a third of the way through). */
+function mockImages(students: number): TenantDetail['images'] {
+  const total = Math.max(12, Math.round(students * 0.1));
+  const converted = Math.round(total * 0.35);
+  return { converted, total, bytes: converted * 400_000 };
 }
 
 function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
@@ -84,6 +241,7 @@ function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
     regionRequest: t.regionRequest ?? null,
     notes: t.notes,
     storageUsedGb: Math.max(2, Math.round(t.students * 0.04)),
+    images: mockImages(t.students),
     seatsUsed: Math.min(1 + (t.name.length % 5), limits.staffSeats || 99),
     healthScore: tenantHealthScore(t),
     // Laravel TenantQuota::limitsOf: the key is a snake_case *value* (`storage_gb`), never camelised by the client.
@@ -93,13 +251,20 @@ function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
       planDefault: defaults[key],
       overridden: t.limitOverrides[key] != null,
     })),
-    modules: tenantModules(t),
-    extensions: EXTENSIONS.filter((e) => ['ai', 'app', 'drm', 'scorm', 'exam'].includes(e.key)).map((e) => ({
-      key: e.key,
-      name: e.name,
-      price: extensionPrice(e),
-      state: t.compedExtensions.includes(e.key) ? 'comped' : t.paidExtensions.includes(e.key) ? 'paying' : 'none',
-    })),
+    modules: drawerModules(t),
+    extensions: EXTENSIONS.filter((e) => ['ai', 'app', 'drm', 'scorm', 'exam'].includes(e.key)).map((e) => {
+      // An extension whose capability is unavailable is not billed: a paying school is paused (docs/api/tenants.md).
+      const off = unavailableCapabilities();
+      const available = !CAPABILITIES.some((c) => off.includes(c.key) && c.extensions?.includes(e.key));
+      return {
+        key: e.key,
+        name: e.name,
+        price: extensionPrice(e),
+        state: t.compedExtensions.includes(e.key) ? 'comped' : t.paidExtensions.includes(e.key) ? 'paying' : 'none',
+        available,
+        unavailableReason: available ? null : 'Not available on Coursiva right now — not billed',
+      };
+    }),
     flags: FEATURE_FLAGS.filter((f) => TENANT_OVERRIDABLE_FLAGS.includes(f.key)).map((f) => ({
       key: f.key,
       name: f.name,
@@ -116,6 +281,10 @@ function toDetail(t: TenantRow, viewer: StaffRow): TenantDetail {
         })),
     trial: trialOf(t),
     checkoutFrozenAt: t.checkoutFrozenAt ?? null,
+    // `refundable`: a held deposit's scenario value (default all of it), 0 otherwise (Laravel TrialDeposit::summary).
+    trialDeposit: t.trialDeposit
+      ? { ...t.trialDeposit, refundable: t.trialDeposit.status === 'held' ? (t.trialDeposit.refundable ?? t.trialDeposit.amount) : 0 }
+      : null,
     timeline: [
       t.status === 'Past due'
         ? { at: ago({ d: 4 }), text: 'Payment failed · retry 2 of 4 scheduled' }
@@ -154,6 +323,58 @@ function filtered(request: Request, viewer: StaffRow) {
     created_at: (t) => t.createdAt,
     last_active_at: (t) => t.lastActiveAt,
   });
+}
+
+// ---------- Payments policy (docs/api/tenants.md → Payments policy) ----------
+interface PolicyRow {
+  connect: PaymentPolicy;
+  ownKeys: PaymentPolicy;
+  reason: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+/** Overrides by tenant id (a school without a row follows the platform default). A mock table: resetDb() reseeds it. */
+const policies = singleton<Record<string, PolicyRow>>('tenantPaymentPolicies', () => ({
+  // Own keys allowed for this school, and it already charges on them.
+  tn_nordic: {
+    connect: 'inherit',
+    ownKeys: 'allow',
+    reason: 'Pilot school for own Stripe keys',
+    updatedAt: ago({ d: 9 }),
+    updatedBy: 'st_sam',
+  },
+  // Connect revoked, but the school still charges on it (active mode stays until it switches).
+  tn_bloom: {
+    connect: 'deny',
+    ownKeys: 'inherit',
+    reason: 'Chargeback pattern under review',
+    updatedAt: ago({ d: 2 }),
+    updatedBy: 'st_sam',
+  },
+}));
+/** Schools that charge on their own keys (the rest charge on Connect, trials on neither). */
+const OWN_KEYS_ACCOUNTS: Record<string, NonNullable<TenantPaymentPolicy['ownKeysAccount']>> = {
+  tn_nordic: { accountIdMasked: 'acct_…Q7xK', keyLast4: '4f2a', status: 'active', connectedAt: ago({ d: 8 }) },
+};
+/** Seeded blockers, so the drawer shows the "can't switch yet" state for one school. */
+const BLOCKERS: Record<string, TenantPaymentPolicy['switchBlockers']> = {
+  tn_amplify: { paymentPlans: 2, memberships: 1, disputes: 0, pendingPayments: 0 },
+};
+const NO_BLOCKERS = { paymentPlans: 0, memberships: 0, disputes: 0, pendingPayments: 0 };
+
+function paymentPolicy(t: TenantRow): TenantPaymentPolicy {
+  const row = policies.get()[t.id] ?? { connect: 'inherit', ownKeys: 'inherit', reason: null, updatedAt: null, updatedBy: null };
+  const def = paymentModes.get();
+  const allowed = (policy: PaymentPolicy, byDefault: boolean) => (policy === 'inherit' ? byDefault : policy === 'allow');
+  const account = OWN_KEYS_ACCOUNTS[t.id] ?? null;
+  return {
+    ...row,
+    effective: { connect: allowed(row.connect, def.connect), ownKeys: allowed(row.ownKeys, def.ownKeys) },
+    sources: { connect: row.connect === 'inherit' ? 'default' : 'override', ownKeys: row.ownKeys === 'inherit' ? 'default' : 'override' },
+    activeMode: account ? 'own_keys' : t.status === 'Trial' ? null : 'connect',
+    ownKeysAccount: account,
+    switchBlockers: BLOCKERS[t.id] ?? NO_BLOCKERS,
+  };
 }
 
 function findTenant(tenantId: string | readonly string[] | undefined) {
@@ -235,7 +456,10 @@ function runTenantAction(action: TenantActionName, t: TenantRow, body: Record<st
       recordAudit(`Sent password reset to the owner of ${t.name}`, 'Security', t.id);
       break;
     case 'reissue-ssl':
+      // The primary custom address only (409 when the primary is the platform subdomain).
       authorize('tenants.manage');
+      if (t.domain.endsWith(`.${platformSettings.get().primaryDomain}`))
+        throw new HttpError(409, 'Verify the domain’s DNS before issuing a certificate.', undefined, 'conflict');
       recordAudit(`Reissued SSL certificate for ${t.domain}`, 'Security', t.id);
       break;
   }
@@ -354,6 +578,10 @@ export const handlers = [
       if (body.timezone != null && (typeof body.timezone !== 'string' || !isTimezone(body.timezone)))
         errors.timezone = 'The timezone field must be a valid timezone.';
       if (!plan || Object.keys(errors).length) throw invalid(errors);
+      // Promo code (Laravel TenantRules::checkPromo + Task 15): applying one needs billing.manage too (403 on
+      // promo_code); it is pre-checked like the checkout's (422 promo_code) and redeemed once the school exists.
+      const promoCode = typeof body.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
+      const promo = promoCode ? checkProvisionPromo(promoCode, plan) : null;
       // Laravel TenantRules::slugFrom: hyphenated, at most 40 characters.
       const base = slug(name).slice(0, 40).replace(/-+$/g, '') || 'school';
       const domain = `${base}.${platformSettings.get().primaryDomain}`;
@@ -398,7 +626,10 @@ export const handlers = [
           dunningPaused: false,
         });
       recordAudit(`Provisioned tenant "${name}" on ${plan}`, 'Tenants', row.id);
-      return ok(toTenant(row, authorize()), 201);
+      if (!promo) return ok(toTenant(row, authorize()), 201);
+      promoCodes.update(promo.id, { redemptions: promo.redemptions + 1 });
+      recordAudit(`Applied promo code ${promo.code} to ${name}`, 'Billing', row.id);
+      return ok({ ...toTenant(row, authorize()), promo: { applied: true } }, 201);
     }),
   ),
 
@@ -527,10 +758,18 @@ export const handlers = [
       if (!mod) throw notFound('Module');
       const { enabled } = await readBody<{ enabled: boolean | null }>(request);
       const next = { ...t.entitlementOverrides };
-      if (enabled === null || enabled === mod.planDefault) Reflect.deleteProperty(next, mod.id);
+      const reset = enabled === null || enabled === mod.planDefault;
+      if (reset) Reflect.deleteProperty(next, mod.id);
       else next[mod.id] = enabled;
-      tenants.update(t.id, { entitlementOverrides: next });
-      recordAudit(`${(enabled ?? mod.planDefault) ? 'Granted' : 'Revoked'} ${mod.label} for ${t.name}`, 'Tenants', t.id);
+      // Audited only when the stored override changes, as what staff did relative to the plan (not the effective state).
+      if (next[mod.id] !== t.entitlementOverrides[mod.id]) {
+        tenants.update(t.id, { entitlementOverrides: next });
+        const text = reset
+          ? `Reset ${mod.label} to the plan default for ${t.name}`
+          : `${enabled ? 'Granted' : 'Revoked'} ${mod.label} for ${t.name}`;
+        const blocked = blockingCapability(mod.id) ? ' (still off for every school — Availability)' : '';
+        recordAudit(`${text}${blocked}`, 'Tenants', t.id);
+      }
       return ok(toDetail(t, viewer));
     }),
   ),
@@ -582,6 +821,41 @@ export const handlers = [
       tenants.update(t.id, { compedExtensions: t.compedExtensions.filter((k) => k !== params.key) });
       recordAudit(`Revoked ${ext?.name ?? params.key} comp for ${t.name}`, 'Billing', t.id);
       return ok(toDetail(t, viewer));
+    }),
+  ),
+
+  http.get<Params>(
+    route('/tenants/:id/payment-policy'),
+    handle<Params>(({ params }) => {
+      authorize('tenants.view');
+      return ok(paymentPolicy(findTenant(params.id)));
+    }),
+  ),
+
+  http.put<Params>(
+    route('/tenants/:id/payment-policy'),
+    handle<Params>(async ({ request, params }) => {
+      const viewer = authorize('billing.manage');
+      requireRecentPassword();
+      const t = findTenant(params.id);
+      const body = await readBody<Partial<TenantPaymentPolicyInput>>(request);
+      const errors: Record<string, string> = {};
+      const valid = (v: unknown): v is PaymentPolicy => (PAYMENT_POLICIES as readonly unknown[]).includes(v);
+      if (!valid(body.connect)) errors.connect = 'Choose inherit, allow or deny.';
+      if (!valid(body.ownKeys)) errors.ownKeys = 'Choose inherit, allow or deny.';
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (reason.length < 10 || reason.length > 500) errors.reason = 'Give a reason of 10 to 500 characters.';
+      if (Object.keys(errors).length || !valid(body.connect) || !valid(body.ownKeys)) throw invalid(errors);
+      const prev = paymentPolicy(t);
+      policies.patch({
+        [t.id]: { connect: body.connect, ownKeys: body.ownKeys, reason, updatedAt: new Date().toISOString(), updatedBy: viewer.id },
+      });
+      recordAudit(
+        `Changed how ${t.name} takes payments: Connect ${prev.connect} → ${body.connect}, own keys ${prev.ownKeys} → ${body.ownKeys}. Reason: ${reason}`,
+        'Billing',
+        t.id,
+      );
+      return ok(paymentPolicy(t));
     }),
   ),
 
@@ -652,6 +926,26 @@ export const handlers = [
         url: `https://app.example.com/auth/handoff?token=${id('hof')}`,
         expiresAt: new Date(Date.now() + impersonationMaxMinutes * 60_000).toISOString(),
       });
+    }),
+  ),
+
+  http.post<Params>(
+    route('/tenants/:id/end-trial'),
+    handle<Params>(async ({ params, request }) => {
+      const t = findTenant(params.id);
+      const body: { refundTrialDeposit?: unknown } = await readBody<{ refundTrialDeposit?: unknown }>(request).catch(() => ({}));
+      endTrial(t, body.refundTrialDeposit);
+      return ok(toDetail(tenants.find(t.id)!, authorize()));
+    }),
+  ),
+
+  http.post<Params>(
+    route('/tenants/:id/trial-end'),
+    handle<Params>(async ({ params, request }) => {
+      const t = findTenant(params.id);
+      const body: { endsAt?: unknown } = await readBody<{ endsAt?: unknown }>(request).catch(() => ({}));
+      changeTrialEnd(t, body.endsAt);
+      return ok(toDetail(tenants.find(t.id)!, authorize()));
     }),
   ),
 

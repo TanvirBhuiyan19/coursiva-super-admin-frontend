@@ -1,5 +1,17 @@
-import { useState } from 'react';
-import { Badge, ConfirmButton, Drawer, Field, FormError, Input, QueryState, SkeletonRows } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import {
+  Badge,
+  ConfirmButton,
+  Drawer,
+  Field,
+  FormError,
+  Input,
+  LoadingRegion,
+  QueryState,
+  SkText,
+  Skeleton,
+  UnsavedChangesGuard,
+} from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { toast } from '@/store/ui';
@@ -20,18 +32,42 @@ const ACTIONS_FOR: Record<Partner['status'], PartnerAction[]> = {
 export function PartnerDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const t = useT();
   const q = usePartner(id);
+  const [dirty, setDirty] = useState(false);
   return (
-    <Drawer onClose={onClose} width={460} label={t('drawer.title')}>
+    <Drawer onClose={onClose} width={460} label={t('drawer.title')} dirty={dirty}>
       <div className="drawer-body" style={{ padding: 20 }}>
-        <QueryState query={q} skeleton={<SkeletonRows rows={6} />}>
-          {(p) => <PartnerDetail key={JSON.stringify(p)} partner={p} />}
+        <QueryState
+          query={q}
+          skeleton={
+            <LoadingRegion>
+              <Skeleton h={17} w="50%" />
+              <Skeleton h={13} w="35%" style={{ marginTop: 8 }} />
+              <div className="hstack" style={{ gap: 8, marginTop: 14 }}>
+                <Skeleton h={34} w={96} r={8} />
+                <Skeleton h={34} w={96} r={8} />
+              </div>
+              <div style={{ marginTop: 18 }}>
+                <SkText lines={3} />
+              </div>
+              <div className="stack" style={{ gap: 16, marginTop: 20 }}>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="stack" style={{ gap: 6 }}>
+                    <Skeleton h={12} w={110} />
+                    <Skeleton h={36} r={8} />
+                  </div>
+                ))}
+              </div>
+            </LoadingRegion>
+          }
+        >
+          {(p) => <PartnerDetail key={JSON.stringify(p)} partner={p} onDirtyChange={setDirty} />}
         </QueryState>
       </div>
     </Drawer>
   );
 }
 
-function PartnerDetail({ partner: p }: { partner: Partner }) {
+function PartnerDetail({ partner: p, onDirtyChange }: { partner: Partner; onDirtyChange: (dirty: boolean) => void }) {
   const t = useT();
   const can = useCan();
   const act = usePartnerAction();
@@ -47,6 +83,10 @@ function PartnerDetail({ partner: p }: { partner: Partner }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
   const run = (action: PartnerAction) =>
     act.mutate({ id: p.id, action }, { onSuccess: () => toast(tStatic(`toasts.${action}`, { name: p.name })) });
   const submit = () => {
@@ -73,6 +113,7 @@ function PartnerDetail({ partner: p }: { partner: Partner }) {
 
   return (
     <div className="vstack" style={{ gap: 16 }}>
+      <UnsavedChangesGuard when={dirty} />
       <div>
         <h2 className="h3">{p.name}</h2>
         <div className="muted t-sm">{p.email}</div>

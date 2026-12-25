@@ -139,20 +139,37 @@ describe('trust & moderation', () => {
     signInAs('Owner');
     const { user, router } = renderApp('/governance/moderation');
     await within(await queue()).findByRole('listitem', { name: /DMCA notice — Silva/ });
-    await user.click(screen.getByRole('button', { name: 'High · 2' }));
+    await user.click(screen.getByRole('radio', { name: 'High · 2' }));
     await waitFor(() => expect(router.state.location.search).toContain('severity=High'));
     await waitFor(async () => expect(within(await queue()).getAllByRole('listitem')).toHaveLength(2));
   });
 
-  it('removes content after confirming; the third strike suspends publishing', async () => {
+  const review = async (user: ReturnType<typeof renderApp>['user'], name: RegExp) => {
+    const card = await within(await queue()).findByRole('listitem', { name });
+    await user.click(within(card).getByRole('button', { name: /^Review the / }));
+    return screen.findByRole('dialog', { name: / report on / });
+  };
+
+  it('removes content after confirming, with the reason the school reads; the third strike suspends publishing', async () => {
     signInAs('Owner');
-    const { user } = renderApp('/governance/moderation');
+    const { user, router } = renderApp('/governance/moderation');
     const card = await within(await queue()).findByRole('listitem', { name: /DMCA notice — Silva/ });
     expect(within(card).getByRole('link', { name: 'Open tenant' })).toHaveAttribute('href', '/tenants/tn_silva');
-    await user.click(within(card).getByRole('button', { name: 'Remove content' }));
+    const drawer = await review(user, /DMCA notice — Silva/);
+    expect(router.state.location.search).toContain('report=rp_1');
+    // No reason, no removal.
+    await user.click(within(drawer).getByRole('button', { name: 'Remove content' }));
+    await user.click(within(drawer).getByRole('button', { name: 'Confirm removal' }));
+    expect(await within(drawer).findByText('Give the reason the school will see (at least 10 characters).')).toBeInTheDocument();
     expect(reports.find('rp_1')!.decision).toBeNull();
-    await user.click(within(card).getByRole('button', { name: 'Confirm removal' }));
+    await user.type(
+      within(drawer).getByRole('textbox', { name: /Reason the school will see/ }),
+      'Re-uploads the rights holder’s paid videos.',
+    );
+    await user.click(within(drawer).getByRole('button', { name: 'Remove content' }));
+    await user.click(within(drawer).getByRole('button', { name: 'Confirm removal' }));
     await waitFor(() => expect(reports.find('rp_1')!.decision).toBe('removed'));
+    expect(reports.find('rp_1')!.reason).toBe('Re-uploads the rights holder’s paid videos.');
     expect(audited('DMCA notice upheld — removed content on Silva Culinary Arts', 'Tenants')).toBe(true);
     // The linked course is hidden in the school and the reporter is emailed.
     expect(reports.find('rp_1')).toMatchObject({ enforcement: 'hidden' });
@@ -166,13 +183,54 @@ describe('trust & moderation', () => {
   it('limiting access is interim — the report stays open', async () => {
     signInAs('Owner');
     const { user } = renderApp('/governance/moderation');
-    const card = await within(await queue()).findByRole('listitem', { name: /Reported post — Amplify/ });
-    await user.click(within(card).getByRole('button', { name: 'Limit access' }));
+    const drawer = await review(user, /Reported post — Amplify/);
+    await user.type(within(drawer).getByRole('textbox', { name: /Reason the school will see/ }), 'Affiliate spam while we check the link.');
+    await user.click(within(drawer).getByRole('button', { name: 'Limit access' }));
     await waitFor(() => expect(reports.find('rp_2')!.decision).toBe('limited'));
     const again = await within(await queue()).findByRole('listitem', { name: /Reported post — Amplify/ });
     expect(await within(again).findByText('Access limited')).toBeInTheDocument();
-    expect(within(again).queryByRole('button', { name: 'Limit access' })).not.toBeInTheDocument();
-    expect(within(again).getByRole('button', { name: 'No violation' })).toBeInTheDocument();
+    await waitFor(() => expect(within(drawer).queryByRole('button', { name: 'Limit access' })).not.toBeInTheDocument());
+    expect(within(drawer).getByRole('button', { name: 'No violation' })).toBeInTheDocument();
+  });
+
+  it('reviews a report: the item, every reporter’s record, the school, notes, assignment and the timeline', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/governance/moderation');
+    const drawer = await review(user, /DMCA notice — Silva/);
+    const content = within(drawer).getByRole('region', { name: 'Reported item' });
+    expect(within(content).getByRole('link', { name: /Open on the school’s site/ })).toHaveAttribute(
+      'href',
+      'https://silva.coursiva.app/courses/pasta-masterclass',
+    );
+    const reporters = within(drawer).getByRole('region', { name: 'Reporters · 2' });
+    expect(within(reporters).getByText('legal@romano-cucina.example')).toBeInTheDocument();
+    expect(within(reporters).getByText('3 reports · 2 upheld')).toBeInTheDocument();
+    expect(within(reporters).getByText('Email not confirmed')).toBeInTheDocument();
+    expect(within(drawer).getByRole('region', { name: 'School' })).toHaveTextContent(/Strikes\s*2 of 3/);
+    // Take it, then add a note: both land on the timeline and in the audit log.
+    await user.click(within(drawer).getByRole('button', { name: 'Assign to me' }));
+    await waitFor(() => expect(reports.find('rp_1')!.assignee).not.toBeNull());
+    await user.type(within(drawer).getByRole('textbox', { name: /Add an internal note/ }), 'Asked for the upload dates.');
+    await user.click(within(drawer).getByRole('button', { name: 'Add note' }));
+    const notes = await within(drawer).findByRole('region', { name: 'Internal notes · 1' });
+    expect(await within(notes).findByText('Asked for the upload dates.')).toBeInTheDocument();
+    const timeline = within(drawer).getByRole('region', { name: 'Timeline' });
+    expect(await within(timeline).findByText(/^Note by /)).toBeInTheDocument();
+    expect(within(timeline).getByText(/^Assigned to /)).toBeInTheDocument();
+    expect(audited('Added a note to the DMCA notice report on Silva Culinary Arts', 'Tenants')).toBe(true);
+    // Mine now: the "assigned to me" filter finds it.
+    await user.click(within(drawer).getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('radio', { name: 'Mine' }));
+    await waitFor(async () => expect(within(await queue()).getAllByRole('listitem')).toHaveLength(1));
+  });
+
+  it('searches the queue by reference, school or reporter email', async () => {
+    signInAs('Owner');
+    const { user, router } = renderApp('/governance/moderation');
+    await within(await queue()).findByRole('listitem', { name: /DMCA notice — Silva/ });
+    await user.type(screen.getByRole('searchbox', { name: 'Search reports' }), 'romano-cucina');
+    await waitFor(() => expect(router.state.location.search).toContain('q=romano-cucina'));
+    await waitFor(async () => expect(within(await queue()).getAllByRole('listitem')).toHaveLength(1));
   });
 
   it('shows where a report came from, what it points at and who reported it', async () => {
@@ -210,10 +268,13 @@ describe('trust & moderation', () => {
 
   it('hides decisions from a view-only role (Support)', async () => {
     signInAs('Support');
-    renderApp('/governance/moderation');
+    const { user } = renderApp('/governance/moderation');
     const card = await within(await queue()).findByRole('listitem', { name: /DMCA notice — Silva/ });
-    expect(within(card).queryByRole('button', { name: 'Remove content' })).not.toBeInTheDocument();
     expect(within(card).getByRole('link', { name: 'Open tenant' })).toBeInTheDocument();
+    const drawer = await review(user, /DMCA notice — Silva/);
+    expect(within(drawer).queryByRole('button', { name: 'Remove content' })).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Assign to me' })).not.toBeInTheDocument();
+    expect(within(drawer).getByText('You can view this report but not decide it.')).toBeInTheDocument();
   });
 });
 
@@ -337,7 +398,9 @@ describe('data residency', () => {
     signInAs('Owner');
     const { user, router } = renderApp('/governance/regions');
     await screen.findByRole('combobox', { name: 'Data region for Kodo Design School' });
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by data region' }), 'APAC');
+    await user.click(
+      within(screen.getByRole('radiogroup', { name: 'Filter by data region' })).getByRole('radio', { name: 'APAC · Sydney' }),
+    );
     await waitFor(() => expect(router.state.location.search).toContain('region=APAC'));
     const table = screen.getByRole('table', { name: 'Tenant data regions' });
     await waitFor(() => {

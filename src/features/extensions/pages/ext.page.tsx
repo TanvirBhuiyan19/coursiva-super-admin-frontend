@@ -6,26 +6,32 @@ import {
   Empty,
   ErrorState,
   KpiRow,
+  LoadingRegion,
   QueryState,
   Screen,
   Select,
+  SkForm,
+  SkKpis,
   Skeleton,
-  SkeletonRows,
   ToggleRow,
+  enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
+import { useT as useCommonT } from '@/lib/i18n/common';
 import { api } from '@/lib/api/client';
 import { money } from '@/lib/format';
 import { useSection } from '@/lib/useSection';
 import { toast } from '@/store/ui';
 import { useExtensionSettings, useExtensionSummary, useExtensions, useUpdateExtensionSettings } from '../api';
 import { CommitNumberInput } from '@/components/ui';
-import { ExtensionCatalogueTable } from '../components/ExtensionCatalogue';
+import { COLS, MIN, ExtensionCatalogueTable } from '../components/ExtensionCatalogue';
 import { t, useT } from '../i18n';
 import { EXTENSION_TRIAL_DAYS, type ExtensionSettings, type ExtensionTrialDays } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['catalogue', 'bundle', 'rules'] as const;
+const SECTIONS = SECTION_IDS.ext;
 
 const trialText = (d: number) => (d ? t('bundle.trialDays', { days: d }) : t('bundle.noTrial'));
 const trialOptions = () => EXTENSION_TRIAL_DAYS.map((d) => [String(d), trialText(d)] as const);
@@ -36,14 +42,9 @@ function Kpis() {
   if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (!q.data)
     return (
-      <div className="grid-kpi">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="card card--tight">
-            <Skeleton h={12} w="40%" />
-            <Skeleton h={24} w="60%" style={{ marginTop: 8 }} />
-          </div>
-        ))}
-      </div>
+      <LoadingRegion>
+        <SkKpis count={4} />
+      </LoadingRegion>
     );
   const s = q.data;
   return (
@@ -58,7 +59,7 @@ function Kpis() {
         {
           label: t('kpis.avgPerTenant'),
           value: t('kpis.perMonth', { amount: money(s.avgPerTenant) }),
-          sub: t('kpis.avgPerTenantSub', { count: s.extensions }),
+          sub: t('kpis.avgPerTenantSub', { count: s.extensions, total: s.catalogueExtensions }),
         },
         { label: t('kpis.trialToPaid'), value: t('kpis.percent', { pct: s.trialConversionPct }), sub: t('kpis.trialToPaidSub') },
       ]}
@@ -90,7 +91,7 @@ function BundleCard({ s }: { s: ExtensionSettings }) {
               update.mutate(
                 { bundlePrice },
                 {
-                  onSuccess: (n) => toast(t('bundle.priceToast', { price: money(n.bundlePrice), pct: n.bundleDiscountPct })),
+                  onSuccess: (n) => toast(t('bundle.priceToast', { price: money(n.bundlePrice) })),
                 },
               )
             }
@@ -100,13 +101,8 @@ function BundleCard({ s }: { s: ExtensionSettings }) {
             {t('bundle.perMonth', { amount: money(s.bundlePrice) })}
           </span>
         )}
-        <div className="muted t-sm">
-          {t('bundle.versusBefore')} <b style={{ color: 'var(--tx)' }}>{money(s.separatePrice)}</b> {t('bundle.versusAfter')}
-        </div>
-        <Badge pill tone="good">
-          {s.separatePrice ? t('bundle.discount', { pct: s.bundleDiscountPct }) : '—'}
-        </Badge>
       </div>
+      <BundleByPlan s={s} />
       <div className="hstack wrap" style={{ gap: 10, marginTop: 14 }}>
         <label className="t-sm" style={{ fontWeight: 600 }} htmlFor="ext-trial">
           {t('bundle.trialLabel')}
@@ -132,6 +128,68 @@ function BundleCard({ s }: { s: ExtensionSettings }) {
         {t('bundle.note')}
       </p>
     </Card>
+  );
+}
+
+/** The bundle's value on each plan (server-computed) and a warning for every plan where it saves nothing. */
+function BundleByPlan({ s }: { s: ExtensionSettings }) {
+  const t = useT();
+  const tc = useCommonT();
+  const losing = s.byPlan.filter((v) => v.saving <= 0);
+  return (
+    <>
+      <div className="table-scroll" style={{ marginTop: 14 }}>
+        <table style={{ width: '100%', fontSize: 12.5 }}>
+          <caption className="muted t-sm" style={{ textAlign: 'left', paddingBottom: 6 }}>
+            {t('bundle.byPlan.caption')}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" style={{ textAlign: 'left' }}>
+                {t('bundle.byPlan.plan')}
+              </th>
+              <th scope="col" style={{ textAlign: 'right' }}>
+                {t('bundle.byPlan.separately')}
+              </th>
+              <th scope="col" style={{ textAlign: 'right' }}>
+                {t('bundle.byPlan.saving')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.byPlan.map((v) => (
+              <tr ref={enterRowRef} key={v.plan}>
+                <th scope="row" style={{ textAlign: 'left', fontWeight: 600 }}>
+                  {tc(`enums.plan.${v.plan}`)}
+                  <div className="faint" style={{ fontSize: 11, fontWeight: 400 }}>
+                    {t('bundle.byPlan.counted', { count: v.extensions.length })}
+                  </div>
+                </th>
+                <td style={{ textAlign: 'right' }}>{t('bundle.perMonth', { amount: money(v.separatePrice) })}</td>
+                <td style={{ textAlign: 'right' }}>
+                  {v.saving > 0 ? (
+                    <Badge pill tone="good">
+                      {t('bundle.byPlan.saves', { amount: money(v.saving), pct: v.savingPct })}
+                    </Badge>
+                  ) : (
+                    <Badge pill tone="bad">
+                      {v.saving < 0 ? t('bundle.byPlan.costsMore', { amount: money(-v.saving) }) : t('bundle.byPlan.noSaving')}
+                    </Badge>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {losing.map((v) => (
+        <p key={v.plan} className="callout callout--warn" role="note" style={{ marginTop: 10 }}>
+          {v.saving < 0
+            ? t('bundle.byPlan.warnMore', { plan: tc(`enums.plan.${v.plan}`), amount: money(-v.saving) })
+            : t('bundle.byPlan.warnSame', { plan: tc(`enums.plan.${v.plan}`) })}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -203,6 +261,7 @@ export default function ExtensionsPage() {
             <ErrorState error={list.error} onRetry={() => void list.refetch()} />
           ) : (
             <section
+              id="ext-catalogue"
               className="card table-scroll"
               style={{ padding: '6px 18px 4px' }}
               aria-labelledby="ext-cat-title"
@@ -219,7 +278,13 @@ export default function ExtensionsPage() {
                 </button>
               </div>
               {list.isPending ? (
-                <SkeletonRows rows={8} h={26} />
+                <SkTableRows
+                  template={COLS}
+                  min={MIN}
+                  head
+                  cells={['two', 56, { w: '80%', h: 30 }, 48, 40, 56, { w: 48, h: 22 }]}
+                  rowStyle={{ gap: 10, padding: '12px 0' }}
+                />
               ) : rows.length === 0 ? (
                 <Empty>{t('page.empty')}</Empty>
               ) : (
@@ -230,7 +295,18 @@ export default function ExtensionsPage() {
 
           <Card title={t('page.mostInstalled')} style={{ padding: '18px 20px' }}>
             {list.isPending ? (
-              <SkeletonRows rows={5} />
+              <LoadingRegion>
+                {Array.from({ length: 5 }, (_, i) => (
+                  <div key={i} style={{ padding: '10px 0', borderBottom: '1px solid var(--bd2)' }}>
+                    <div className="hstack" style={{ justifyContent: 'space-between', gap: 10 }}>
+                      <Skeleton h={14} w={`${55 - ((i * 9) % 20)}%`} />
+                      <Skeleton h={14} w={48} />
+                    </div>
+                    <Skeleton h={6} r={3} style={{ marginTop: 6 }} />
+                    <Skeleton h={11} w="50%" style={{ marginTop: 4 }} />
+                  </div>
+                ))}
+              </LoadingRegion>
             ) : top.length === 0 ? (
               <Empty>{t('page.noInstalls')}</Empty>
             ) : (
@@ -255,13 +331,27 @@ export default function ExtensionsPage() {
         </SectionPanel>
 
         <SectionPanel active={section === 'bundle'}>
-          <QueryState query={settings} skeleton={<Card>{<SkeletonRows rows={4} />}</Card>}>
+          <QueryState
+            query={settings}
+            skeleton={
+              <LoadingRegion>
+                <SkForm groups={1} fields={3} />
+              </LoadingRegion>
+            }
+          >
             {(s) => <BundleCard s={s} />}
           </QueryState>
         </SectionPanel>
 
         <SectionPanel active={section === 'rules'}>
-          <QueryState query={settings} skeleton={<Card>{<SkeletonRows rows={4} />}</Card>}>
+          <QueryState
+            query={settings}
+            skeleton={
+              <LoadingRegion>
+                <SkForm groups={1} fields={3} />
+              </LoadingRegion>
+            }
+          >
             {(s) => <RulesCard s={s} />}
           </QueryState>
         </SectionPanel>

@@ -42,7 +42,8 @@ Signed-in staff user. `401` when signed out.
     "two_factor_enabled": true,
     "two_factor_setup_required": false,
     "permissions": ["tenants.view", "tenants.manage", "…"],
-    "idle_lock_minutes": 15
+    "idle_lock_minutes": 15,
+    "ui_sounds": { "enabled": true, "volume": 40 }
   }
 }
 ```
@@ -75,6 +76,10 @@ Wrong codes: 5 a minute per sign-in, and at most 10 an hour per person whatever 
 Audit: `Signed in to the platform console (2FA)` (Auth).
 
 `idle_lock_minutes` is the platform idle-lock policy (`platform_settings.idle_lock_minutes`).
+
+`ui_sounds` is the console's UI sound effects (`backend-golang/docs/ui-sounds.md`): `enabled` = `sounds_console`, `volume` =
+`sounds_volume` (5–100). The login/2FA user carries it too. The console plays click sounds only while `enabled` is true
+and the member hasn't muted them on this device (Account → Sound effects).
 
 ## Password confirmation — `POST /auth/confirm-password`
 
@@ -128,3 +133,7 @@ Changing the password ends every other session of the member; this one stays sig
 ## `POST /auth/logout`
 
 `204`. Audit: `Signed out` (Auth).
+
+## Image masters
+
+`GET /platform/branding` adds `logo_image`, `logo_dark_image`, `favicon_image`. (README → Image descriptors)

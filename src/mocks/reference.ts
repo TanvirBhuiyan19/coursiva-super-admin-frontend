@@ -6,7 +6,17 @@ export const LIST_PRICE: Record<Plan, number> = { Launch: 99, Growth: 399, Scale
 /** Plan default limits (`0` = unlimited). Live-room minutes come from the live-room policy instead. */
 export const PLAN_LIMITS: Record<Plan, Omit<Limits, 'liveRoomMinutes'>> = {
   // Laravel config/coursiva.php `plans`.
-  Launch: { storageGb: 50, staffSeats: 3, apiPerMinute: 60, students: 500, courses: 5, aiCredits: 50000, smsCredits: 0, liveSessions: 1 },
+  Launch: {
+    storageGb: 50,
+    staffSeats: 3,
+    apiPerMinute: 60,
+    students: 500,
+    courses: 5,
+    aiCredits: 50000,
+    smsCredits: 0,
+    liveSessions: 1,
+    customDomains: 1,
+  },
   Growth: {
     storageGb: 500,
     staffSeats: 10,
@@ -16,6 +26,7 @@ export const PLAN_LIMITS: Record<Plan, Omit<Limits, 'liveRoomMinutes'>> = {
     aiCredits: 600000,
     smsCredits: 500,
     liveSessions: 3,
+    customDomains: 3,
   },
   Scale: {
     storageGb: 2000,
@@ -26,6 +37,7 @@ export const PLAN_LIMITS: Record<Plan, Omit<Limits, 'liveRoomMinutes'>> = {
     aiCredits: 2000000,
     smsCredits: 2000,
     liveSessions: 10,
+    customDomains: 10,
   },
 };
 

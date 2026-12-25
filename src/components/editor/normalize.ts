@@ -138,8 +138,12 @@ export const HTML_IMPORT: DOMConversionMap = {
   code: (el) => (el.closest('pre') ? { conversion: () => ({ node: null }), priority: 1 } : null),
 };
 
-/** Keeps the document to what `features` store. Returns the cleanup. */
-export function registerNormalize(editor: LexicalEditor, features: readonly EditorFeature[]): () => void {
+/** Keeps the document to what `features` store (plus the node types in `keep`: a field's own extension nodes). Returns the cleanup. */
+export function registerNormalize(
+  editor: LexicalEditor,
+  features: readonly EditorFeature[],
+  keepNodes: readonly string[] = [],
+): () => void {
   const on = (f: EditorFeature) => features.includes(f);
   const keep = new Set<TextFormatType>(['bold', 'italic', ...(on('code') ? (['code'] as const) : [])]);
 
@@ -194,7 +198,7 @@ export function registerNormalize(editor: LexicalEditor, features: readonly Edit
   // Nodes some dependency registers that we have no Markdown for: flattened to what they contain.
   for (const { klass } of editor._nodes.values()) {
     const type = klass.getType();
-    if (KNOWN.has(type)) continue;
+    if (KNOWN.has(type) || keepNodes.includes(type)) continue;
     const proto = klass.prototype as unknown;
     if (proto instanceof ElementNode)
       removals.push(

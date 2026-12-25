@@ -23,13 +23,23 @@ import { usePlatformConnections } from '@/features/platform/api';
 import { useTenants, useTenantSearch, useTenantsByIds } from '@/features/tenants/api';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { useDebounced } from '@/lib/useDebounced';
+import { configureSounds, isSoundsMuted, playSound, soundsConfig } from '@/lib/sounds';
 import { applyServerErrors, useZodForm } from '@/lib/useForm';
 import { toast } from '@/store/ui';
 import { useResetSettingsSection, useSendTestEmail, useUpdatePlatformSettings } from '../api';
 import { currencySymbol, formatMinor } from '../currency';
 import { useT } from '../i18n';
 import type { PlatformSettings, SettingKey, SettingMeta, SettingsSection } from '../types';
-import { changedFromDefault, sectionSchema, sectionValues, SECTION_FIELDS, toWire, type FieldSpec, type FormValues } from './sectionConfig';
+import {
+  changedFromDefault,
+  sectionSchema,
+  sectionValues,
+  SECTION_FIELDS,
+  settingAnchor,
+  toWire,
+  type FieldSpec,
+  type FormValues,
+} from './sectionConfig';
 
 interface Props {
   section: SettingsSection;
@@ -118,6 +128,7 @@ export function SettingsSectionForm({ section, settings, meta, manage, onDirtyCh
             {fields.map((f) => (
               <SettingRow
                 key={f.key}
+                anchor={settingAnchor(f.key)}
                 label={t(`fields.${f.key}.label`)}
                 help={t(`fields.${f.key}.help`)}
                 error={errorOf(f.key)}
@@ -280,11 +291,10 @@ function Control({
         />
       );
     case 'money': {
-      const range = t('options.moneyRange', {
-        min: formatMinor(spec.min ?? 0, currency),
-        max: formatMinor(spec.max ?? 0, currency),
-        currency,
-      });
+      const bounds = { min: formatMinor(spec.min ?? 0, currency), max: formatMinor(spec.max ?? 0, currency), currency };
+      const range = spec.allowZero
+        ? t('options.moneyRangeOrZero', { ...bounds, zero: formatMinor(0, currency) })
+        : t('options.moneyRange', bounds);
       return (
         <div className="hstack wrap" style={{ gap: 6 }}>
           <span className="muted" aria-hidden="true">
@@ -296,7 +306,7 @@ function Control({
             type="number"
             inputMode="decimal"
             step={0.01}
-            min={spec.min === undefined ? undefined : spec.min / 100}
+            min={spec.allowZero ? 0 : spec.min === undefined ? undefined : spec.min / 100}
             max={spec.max === undefined ? undefined : spec.max / 100}
             style={{ width: 100 }}
           />
@@ -355,13 +365,24 @@ function Control({
           onChange={set}
         />
       );
+    case 'volume':
+      return (
+        <VolumeControl
+          {...inputProps}
+          min={spec.min ?? 5}
+          max={spec.max ?? 100}
+          value={Number(form.watch(key))}
+          disabled={!manage}
+          onChange={set}
+        />
+      );
     case 'tenants':
       return <TenantPicker labelId={p.labelId} value={form.watch(key) as string[]} disabled={!manage} onChange={set} />;
   }
 }
 
 /**
- * Stripe, Paddle or Lemon Squeezy. Merchants of record must be connected first: the picker names the ones that aren't
+ * Stripe or Paddle. The merchant of record must be connected first: the picker names it when it isn't
  * (the server refuses them with a 422 shown on the field). Changing it also needs billing.manage (403 otherwise).
  */
 function BillingProviderPicker({
@@ -381,9 +402,8 @@ function BillingProviderPicker({
   const can = useCan();
   const billing = can('billing.manage');
   const connections = usePlatformConnections();
-  const missing = options
-    .filter(([v]) => v !== 'stripe' && connections.data?.some((c) => c.key === v && !c.connected))
-    .map(([, text]) => text);
+  const missingKeys = options.filter(([v]) => v !== 'stripe' && connections.data?.some((c) => c.key === v && !c.connected)).map(([v]) => v);
+  const missing = options.filter(([v]) => missingKeys.includes(v)).map(([, text]) => text);
   const [first = '', second = ''] = missing;
   return (
     <div style={{ maxWidth: 360 }}>
@@ -399,11 +419,78 @@ function BillingProviderPicker({
               count: missing.length,
               names: missing.length > 1 ? t('options.and', { first, second }) : first,
             })}{' '}
-            <Link to={pathOf('connections')} className="link">
+            <Link to={`${pathOf('connections')}?section=payments#conn-${missingKeys[0] ?? ''}`} className="link">
               {t('options.connectionsLink')}
             </Link>
           </div>
         )
+      )}
+    </div>
+  );
+}
+
+/**
+ * Interface-sound loudness: a slider with its value shown next to it, and a button that plays a sample at the chosen
+ * level before it is saved — even while console sounds are off, so the operator can hear what schools will hear.
+ */
+function VolumeControl({
+  id,
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
+  min,
+  max,
+  value,
+  disabled,
+  onChange,
+}: Omit<SettingControlProps, 'labelId'> & { min: number; max: number; value: number; disabled: boolean; onChange: (v: number) => void }) {
+  const t = useT();
+  const level = Number.isFinite(value) ? value : min;
+  const [muted, setMuted] = useState(false);
+  const preview = () => {
+    if (isSoundsMuted()) {
+      setMuted(true);
+      return;
+    }
+    setMuted(false);
+    // Play once at the unsaved level, then put the console's own configuration back.
+    const saved = soundsConfig();
+    configureSounds({ enabled: true, volume: level });
+    playSound('tap');
+    configureSounds(saved);
+  };
+  return (
+    <div style={{ width: 280, maxWidth: '100%' }}>
+      <div className="hstack" style={{ gap: 12 }}>
+        <input
+          id={id}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          type="range"
+          className="range"
+          min={min}
+          max={max}
+          step={5}
+          value={level}
+          disabled={disabled}
+          aria-valuetext={t('options.volumeValue', { value: level })}
+          onChange={(e) => onChange(Number(e.target.value))}
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        <output htmlFor={id} className="mono t-sm nowrap" style={{ minWidth: 44, textAlign: 'right' }}>
+          {t('options.volumeValue', { value: level })}
+        </output>
+      </div>
+      {/* The click itself must not also play the saved-level tap (the shared listener would). */}
+      <button type="button" className="btn btn--sm" data-sound="off" style={{ marginTop: 8 }} onClick={preview}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7" />
+        </svg>{' '}
+        {t('options.previewSound')}
+      </button>
+      {muted && (
+        <p className="t-xs muted" role="status" style={{ margin: '6px 0 0' }}>
+          {t('options.previewMuted')}
+        </p>
       )}
     </div>
   );

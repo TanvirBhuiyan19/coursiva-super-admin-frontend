@@ -98,7 +98,7 @@ export const { t, useT } = defineMessages('platform', {
     mediaLink: 'Video & storage.',
     payments: 'Payments',
     paymentsSub:
-      'School subscriptions. Stripe charges cards directly; Paddle and Lemon Squeezy bill as merchant of record (they collect, handle tax and issue the invoice). Choose which one new checkouts use in Settings → Billing & dunning. Register these webhook endpoints: /api/v1/webhooks/stripe · /api/v1/webhooks/paddle (subscription.*, transaction.completed, transaction.payment_failed) · /api/v1/webhooks/lemon-squeezy (subscription and subscription payment events).',
+      'School subscriptions. Stripe charges cards directly; Paddle bills as merchant of record (it collects, handles tax and issues the invoice). Choose which one new checkouts use in Settings → Billing & dunning. Each card shows the webhook to create at the provider: its URL, events and where its signing secret goes.',
     cdn: 'Custom domains',
     cdnSub:
       'Cloudflare for SaaS issues SSL for school domains, purges their cached pages after a publish, applies the www and HTTPS redirects and reports delivery figures. The zone token needs “SSL and Certificates: Edit”, “Cache Purge: Purge”, “Single Redirect: Edit” and “Analytics: Read”. The check below only proves the SSL permission — a missing extra one shows up later as refused purges, redirects or empty figures. Cloudflare Registrar sells domains to schools: its account token needs “Registrar: Edit” plus “DNS: Edit” and “Zone: Read” on the account’s zones; without it schools can’t buy domains (prices and tasks: Domains).',
@@ -115,7 +115,7 @@ export const { t, useT } = defineMessages('platform', {
       'Core Web Vitals (LCP, INP, CLS) of every school site from real Chrome users, refreshed nightly. Paste a Google Cloud API key restricted to the Chrome UX Report API — only the format is checked; a wrong key shows in the first refresh.',
     ai: 'AI studio',
     aiSub:
-      'Claude (Anthropic) runs every school’s AI studio — outlines, quizzes, grading, copy, caption translation and the tutor — on the platform’s key, metered as AI credits on each school’s plan. AssemblyAI turns lesson audio into captions and transcripts. Both keys are verified with the provider before they are saved.',
+      'Claude (Anthropic) runs every school’s AI studio — outlines, quizzes, grading, copy, caption translation and the tutor — on the platform’s key, metered as AI credits on each school’s plan. AssemblyAI turns lesson audio into captions and transcripts. OpenAI, Google Gemini and Perplexity also answer each school’s AI visibility prompts with web search (the model is optional; prices only feed the recorded cost). Keys are verified with the provider before they are saved where it offers a check (Perplexity: format only).',
     security: 'Security',
     securitySub:
       'Every upload — media library, assignment files and SCORM packages — is scanned for viruses by a ClamAV daemon (clamd) reachable over TCP, usually on the private network. The host and port are verified with a PING before they are saved.',
@@ -164,10 +164,10 @@ export const { t, useT } = defineMessages('platform', {
       usedUnknown: 'How many schools use it isn’t counted.',
       unused: 'No school uses it now.',
       paying: {
-        one: '{count} school pays for {ext}; their billing is unchanged — comp or cancel them from',
-        other: '{count} schools pay for {ext}; their billing is unchanged — comp or cancel them from',
+        one: '{count} school pays for {ext}; it is paused and not billed until it is available again — see',
+        other: '{count} schools pay for {ext}; it is paused and not billed until it is available again — see',
       },
-      billingLink: 'Billing if needed.',
+      billingLink: 'Extensions.',
       reversible: 'Turning it back on restores everything; nothing is deleted.',
     },
   },
@@ -217,6 +217,17 @@ export const { t, useT } = defineMessages('platform', {
     resolved: 'Incident resolved — status page shows all systems operational',
     banner: 'Incident posted {time}: {title}. Tenants see this banner on their status page.',
     uptime: '{pct}% uptime · 90d',
+    readiness: {
+      title: 'Domain readiness',
+      apexIps: 'Apex IPs configured',
+      yes: 'Yes',
+      no: 'No',
+      apexHint: 'Schools can only connect www hostnames until PLATFORM_APEX_IPS is set.',
+      edgeRules: 'Edge redirect rules',
+      edgeRulesValue: '{used} of {limit}',
+      edgeRulesUnknown: 'Not counted · limit {limit}',
+      edgeRulesNear: 'Near the Cloudflare rule limit — raise CLOUDFLARE_RULES_LIMIT or retire rules.',
+    },
   },
   broadcast: {
     title: 'Broadcast announcement',

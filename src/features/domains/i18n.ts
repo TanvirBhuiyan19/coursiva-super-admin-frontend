@@ -167,10 +167,12 @@ export const { t, useT } = defineMessages('domains', {
     title: 'Cancel {kind} — {domain}',
     body: 'The task closes without anything changing at the registrar.',
     refund:
-      'Cancelling fails this order and refunds the school — to their card, or as account credit if the card refund fails. The domain is not registered.',
+      'Cancelling fails this order and refunds the school in full to their card (never as account credit). Only possible once the registrar has definitively not registered the domain: a registered domain is non-refundable, and one still pending at the registrar must settle first.',
     note: 'Reason (optional)',
     submit: 'Cancel task',
     submitRefund: 'Cancel and refund the school',
+    refundRenew:
+      'Cancelling refunds the paid renewal in full to the school’s card — only once the registrar confirms it did not renew. If the domain was renewed at the registrar, complete the task instead.',
     keep: 'Keep open',
   },
   toasts: {
@@ -178,6 +180,7 @@ export const { t, useT } = defineMessages('domains', {
     transferSent: 'Transfer code emailed to {tenant}’s owners for {domain} — it isn’t stored',
     cancelled: 'Cancelled the {kind} task for {domain}',
     cancelledRefund: 'Cancelled the registration of {domain} — the school is refunded',
+    cancelledRenewRefund: 'Cancelled the renewal of {domain} — the school is refunded',
     settingsSaved: 'Domain settings saved — new purchases use them now',
   },
 

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ChipGroup, Empty, ErrorState, Pagination, SkeletonRows, TRow } from '@/components/ui';
+import { ChipGroup, Empty, ErrorState, Pagination, TRow, SkTableRows } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useUrlState } from '@/lib/useUrlState';
@@ -41,29 +41,34 @@ export default function OrdersView() {
 
   return (
     <>
-      <ChipGroup
-        size="sm"
-        label={t('orders.statusLabel')}
-        options={[['all', t('all')] as const, ...STATUS_FILTERS.map((s) => [s, t(`orderStatus.${s}`)] as const)]}
-        value={status ?? 'all'}
-        onChange={(v) => setF({ status: v })}
-      />
-      <div className="hstack wrap">
-        <ChipGroup
-          size="sm"
-          label={t('orders.kindLabel')}
-          options={[['all', t('all')] as const, ...DOMAIN_ORDER_KINDS.map((k) => [k, t(`orderKind.${k}`)] as const)]}
-          value={kind ?? 'all'}
-          onChange={(v) => setF({ kind: v })}
-        />
-        {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup
+            label={t('orders.statusLabel')}
+            caption={tc('filters.status')}
+            options={[['all', t('all')] as const, ...STATUS_FILTERS.map((s) => [s, t(`orderStatus.${s}`)] as const)]}
+            value={status ?? 'all'}
+            onChange={(v) => setF({ status: v })}
+          />
+          <ChipGroup
+            label={t('orders.kindLabel')}
+            caption={tc('filters.kind')}
+            options={[['all', t('all')] as const, ...DOMAIN_ORDER_KINDS.map((k) => [k, t(`orderKind.${k}`)] as const)]}
+            value={kind ?? 'all'}
+            onChange={(v) => setF({ kind: v })}
+          />
+          {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
+        </div>
       </div>
 
       {list.error ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <div className="card table-scroll" aria-busy={list.isFetching}>
-          <div role="table" aria-label={t('orders.tableLabel')} aria-rowcount={list.data?.meta.total}>
+          {list.isPending && (
+            <SkTableRows template={COLS} min={MIN} head cells={['70%', '70%', 56, { w: 70, h: 22 }, 48, 48, 48, 64, 64]} />
+          )}
+          <div role="table" hidden={list.isPending} aria-label={t('orders.tableLabel')} aria-rowcount={list.data?.meta.total}>
             <TRow cols={COLS} min={MIN} head>
               <div role="columnheader">{t('orders.domain')}</div>
               <div role="columnheader">{t('orders.tenant')}</div>
@@ -75,9 +80,8 @@ export default function OrdersView() {
               <div role="columnheader">{t('orders.invoice')}</div>
               <div role="columnheader">{t('orders.created')}</div>
             </TRow>
-            {list.isPending && <SkeletonRows rows={8} h={22} />}
             {rows.map((o) => (
-              <TRow key={o.id} cols={COLS} min={MIN}>
+              <TRow key={o.id} id={`order-${o.id}`} cols={COLS} min={MIN}>
                 <div role="cell" className="min0">
                   {o.registrationId ? (
                     <Link to={`/domains/${o.registrationId}`} className="row-link ellipsis">

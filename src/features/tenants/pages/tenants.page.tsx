@@ -6,17 +6,18 @@ import {
   Avatar,
   Badge,
   Bar,
-  Chip,
   ChipGroup,
   ConfirmDialog,
   CountUp,
   Empty,
   ErrorState,
   Pagination,
+  LoadingRegion,
   Screen,
-  Skeleton,
-  SkeletonRows,
+  SkKpis,
   TRow,
+  enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { Can } from '@/features/auth/Can';
 import { useCan } from '@/features/auth/useCan';
@@ -143,65 +144,68 @@ export default function TenantsPage() {
 
   return (
     <Screen max={1250} label={t('directory.title')}>
-      <div className="grid-kpi">
-        {portfolio
-          ? portfolio.map(([label, val, sub]) => (
-              <div key={label} className="card card--tight">
-                <div className="kpi-label">{label}</div>
-                <div className="kpi-value kpi-value--sm">
-                  <CountUp value={val} />
-                </div>
-                <div className="kpi-sub" style={{ marginTop: 2 }}>
-                  {sub}
-                </div>
+      {portfolio ? (
+        <div className="grid-kpi">
+          {portfolio.map(([label, val, sub]) => (
+            <div key={label} className="card card--tight">
+              <div className="kpi-label">{label}</div>
+              <div className="kpi-value kpi-value--sm">
+                <CountUp value={val} />
               </div>
-            ))
-          : Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="card card--tight">
-                <Skeleton h={12} w="40%" />
-                <Skeleton h={24} w="60%" style={{ marginTop: 8 }} />
+              <div className="kpi-sub" style={{ marginTop: 2 }}>
+                {sub}
               </div>
-            ))}
-      </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
+      )}
 
-      <div className="hstack wrap" style={{ gap: 6 }} role="group" aria-label={t('directory.segmentsLabel')}>
-        {TENANT_SEGMENTS.map((seg) => (
-          <Chip key={seg} size="sm" on={f.segment === seg} onClick={() => setF({ segment: seg })}>
-            {t(`directory.segments.${seg}`)}
-            {s ? ` · ${s.segments.find((x) => x.segment === seg)?.count ?? 0}` : ''}
-          </Chip>
-        ))}
-      </div>
-
-      <div className="hstack wrap">
-        <input
-          className="input"
-          style={{ width: 240 }}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t('directory.searchPlaceholder')}
-          aria-label={t('directory.searchLabel')}
-          type="search"
-        />
-        <ChipGroup
-          label={t('directory.filterPlan')}
-          caption={t('directory.planCaption')}
-          options={[['all', t('directory.all')] as const, ...PLANS.map((p) => [p, tc(`enums.plan.${p}`)] as const)]}
-          value={f.plan}
-          onChange={(v) => setF({ plan: v })}
-        />
-        <span className="divider-v" aria-hidden="true" />
-        <ChipGroup
-          label={t('directory.filterStatus')}
-          caption={t('directory.statusCaption')}
-          options={[['all', t('directory.all')] as const, ...TENANT_STATUSES.map((p) => [p, tc(`enums.tenantStatus.${p}`)] as const)]}
-          value={f.status}
-          onChange={(v) => setF({ status: v })}
-        />
-        <div className="spacer" />
-        <button type="button" className="btn" onClick={() => void exportCsv()} disabled={exporting}>
-          {exporting ? t('directory.exporting') : tc('actions.exportCsv')}
-        </button>
+      {/* One toolbar: segment, plan and status filters on the start side; search and export on the end side. */}
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup
+            label={t('directory.segmentsLabel')}
+            caption={tc('filters.segment')}
+            options={TENANT_SEGMENTS.map((seg) => {
+              const label = t(`directory.segments.${seg}`);
+              return [seg, s ? `${label} · ${String(s.segments.find((x) => x.segment === seg)?.count ?? 0)}` : label] as const;
+            })}
+            value={f.segment}
+            onChange={(v) => setF({ segment: v })}
+          />
+          <ChipGroup
+            label={t('directory.filterPlan')}
+            caption={t('directory.planCaption')}
+            options={[['all', t('directory.all')] as const, ...PLANS.map((p) => [p, tc(`enums.plan.${p}`)] as const)]}
+            value={f.plan}
+            onChange={(v) => setF({ plan: v })}
+          />
+          <ChipGroup
+            label={t('directory.filterStatus')}
+            caption={t('directory.statusCaption')}
+            options={[['all', t('directory.all')] as const, ...TENANT_STATUSES.map((p) => [p, tc(`enums.tenantStatus.${p}`)] as const)]}
+            value={f.status}
+            onChange={(v) => setF({ status: v })}
+          />
+        </div>
+        <div className="toolbar-group">
+          <input
+            className="input"
+            style={{ width: 240, maxWidth: '100%' }}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('directory.searchPlaceholder')}
+            aria-label={t('directory.searchLabel')}
+            type="search"
+          />
+          <button type="button" className="btn" onClick={() => void exportCsv()} disabled={exporting}>
+            {exporting ? t('directory.exporting') : tc('actions.exportCsv')}
+          </button>
+        </div>
       </div>
 
       {selected.length > 0 && (
@@ -243,7 +247,15 @@ export default function TenantsPage() {
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <div className="card table-scroll" aria-busy={list.isFetching}>
-          <div role="table" aria-label={t('directory.table.label')} aria-rowcount={list.data?.meta.total}>
+          {list.isPending && (
+            <SkTableRows
+              template={COLS}
+              min={900}
+              head
+              cells={['check', 'avatar', 'two', 56, 40, 56, '70%', 64, { w: 56, h: 22 }, { w: 56, h: 22 }]}
+            />
+          )}
+          <div role="table" hidden={list.isPending} aria-label={t('directory.table.label')} aria-rowcount={list.data?.meta.total}>
             <TRow cols={COLS} min={900} head>
               <div role="columnheader">
                 <input
@@ -274,11 +286,11 @@ export default function TenantsPage() {
               <div role="columnheader">{t('directory.table.health')}</div>
               <div role="columnheader">{t('directory.table.status')}</div>
             </TRow>
-            {list.isPending && <SkeletonRows rows={8} h={22} />}
             {rows.map((tn) => (
               // Row click is a mouse shortcut; the tenant name link is the keyboard/AT target.
               // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
               <div
+                ref={enterRowRef}
                 key={tn.id}
                 role="row"
                 className="trow trow--click"

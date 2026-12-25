@@ -1,4 +1,5 @@
-import { Card, Dot, Empty, ErrorState, Screen, SkeletonRows, Spinner } from '@/components/ui';
+import { Link } from 'react-router-dom';
+import { Card, Dot, Empty, ErrorState, Screen, LoadingRegion, SkTableRows, Skeleton, Spinner, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { usePlatformStatus } from '@/features/shell/api';
 import type { Tone } from '@/lib/domain';
@@ -23,7 +24,7 @@ function Services({ services }: { services: Health['services'] }) {
         {services.map((s) => {
           const tone = STATUS_TONE[s.status];
           return (
-            <li key={s.id} className="row" style={{ display: 'block', padding: '12px 0' }}>
+            <li ref={enterRowRef} key={s.id} className="row" style={{ display: 'block', padding: '12px 0' }}>
               <div className="hstack wrap" style={{ gap: 10 }}>
                 <Dot tone={tone} size={8} />
                 <span className="min0" style={{ flex: '1 1 160px', fontWeight: 600 }}>
@@ -66,7 +67,7 @@ function Queues({ queues }: { queues: Health['queues'] }) {
       {queues.map((q) => {
         const busy = retry.isPending && retry.variables === q.name;
         return (
-          <li key={q.name} className="row wrap" style={{ gap: 10, padding: '10px 0' }}>
+          <li ref={enterRowRef} key={q.name} className="row wrap" style={{ gap: 10, padding: '10px 0' }}>
             <span className="mono t-sm min0 ellipsis" style={{ flex: 1 }}>
               {q.name}
             </span>
@@ -131,6 +132,7 @@ export default function HealthPage() {
   const status = usePlatformStatus();
   const h = q.data;
   const incident = status.data?.incident;
+  const can = useCan();
 
   if (q.error)
     return (
@@ -141,6 +143,11 @@ export default function HealthPage() {
 
   return (
     <Screen max={1150} label={t('health.title')}>
+      {can('platform.view') && (
+        <p className="muted t-sm" style={{ margin: 0 }}>
+          <Link to="/platform/monitoring">{t('health.monitoringLink')}</Link>
+        </p>
+      )}
       {incident && (
         <div className="callout callout--bad" role="status">
           <Dot tone="bad" size={8} style={{ marginTop: 6 }} />
@@ -154,12 +161,47 @@ export default function HealthPage() {
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         <Card title={t('health.services')} style={{ flex: '1.4 1 420px', minWidth: 0 }}>
-          {h ? <Services services={h.services} /> : <SkeletonRows rows={6} h={22} />}
+          {h ? (
+            <Services services={h.services} />
+          ) : (
+            // The real list: a small column-header line, then one row per service (four today).
+            <LoadingRegion>
+              <div className="hstack" style={{ gap: 10, justifyContent: 'flex-end', marginTop: 4 }}>
+                <Skeleton h={12} w={60} />
+                <Skeleton h={12} w={40} />
+              </div>
+              <SkTableRows
+                bare
+                template="minmax(0,1fr) 90px 72px 72px"
+                rows={4}
+                rowStyle={{ gap: 10, padding: '13px 0' }}
+                cells={['60%', 64, 48, 48]}
+              />
+            </LoadingRegion>
+          )}
         </Card>
 
         <div className="stack" style={{ gap: 16, flex: '1 1 320px', minWidth: 0 }}>
-          <Card title={t('health.queues')}>{h ? <Queues queues={h.queues} /> : <SkeletonRows rows={4} h={20} />}</Card>
-          <Card title={t('health.email')}>{h ? <Deliverability d={h.deliverability} /> : <SkeletonRows rows={2} h={40} />}</Card>
+          <Card title={t('health.queues')}>
+            {h ? (
+              <Queues queues={h.queues} />
+            ) : (
+              <SkTableRows template="minmax(0,1fr) 70px 64px" rows={4} rowStyle={{ gap: 10, padding: '10px 0' }} cells={['70%', 60, 52]} />
+            )}
+          </Card>
+          <Card title={t('health.email')}>
+            {h ? (
+              <Deliverability d={h.deliverability} />
+            ) : (
+              <LoadingRegion>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 6 }}>
+                  {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} h={62} r={10} />
+                  ))}
+                </div>
+              </LoadingRegion>
+            )}
+          </Card>
         </div>
       </div>
     </Screen>

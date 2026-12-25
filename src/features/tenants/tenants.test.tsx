@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from '@/config/env';
+import { availabilityStore } from '@/features/platform/mock';
 import { api } from '@/lib/api/client';
 import { audit, invoices, platformSettings, tenants } from '@/mocks/collections';
 import { route } from '@/mocks/http';
@@ -24,7 +25,9 @@ describe('tenant directory', () => {
   it('filters by segment and keeps the filter in the URL', async () => {
     signInAs('Owner');
     const { user, router } = renderApp('/tenants');
-    await user.click(await screen.findByRole('button', { name: /^Past due · 1/ }));
+    // Seven segments: a select, each option with its count.
+    await screen.findByRole('option', { name: /^Past due · 1/ });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Segments' }), 'past_due');
     await waitFor(() => expect(router.state.location.search).toContain('segment=past_due'));
     const t = await table();
     await waitFor(() => expect(within(t).getAllByRole('row')).toHaveLength(2));
@@ -59,6 +62,61 @@ describe('tenant directory', () => {
 });
 
 describe('tenant drawer', () => {
+  it('shows an extension the platform can no longer deliver as paused and not billed', async () => {
+    signInAs('Owner');
+    availabilityStore.set({ off: ['drm'] });
+    renderApp('/tenants/tn_amplify');
+    const drawer = await screen.findByRole('dialog', { name: 'Amplify Coaching' });
+    const row = (await within(drawer).findByText('Video protection')).closest('.row') as HTMLElement;
+    expect(within(row).getByText('Paused: not available right now · not billed')).toBeInTheDocument();
+    expect(within(row).queryByText(/Paying/)).not.toBeInTheDocument();
+  });
+
+  it('disables a module switch the platform turned off everywhere, links to Availability and keeps the stored override', async () => {
+    signInAs('Owner');
+    availabilityStore.set({ off: ['channels'] });
+    tenants.update('tn_amplify', { entitlementOverrides: { channels: true } });
+    const { user } = renderApp('/tenants/tn_amplify');
+    const drawer = await screen.findByRole('dialog', { name: 'Amplify Coaching' });
+    const sw = await within(drawer).findByRole('switch', { name: 'Ads & channels access — off for every school in Availability' });
+    expect(sw).toBeDisabled();
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    const row = sw.closest('.row') as HTMLElement;
+    expect(within(row).getByText('Granted')).toBeInTheDocument(); // stored, but inactive
+    expect(within(row).getByText(/Off for every school/)).toBeInTheDocument();
+    expect(within(row).getByRole('link', { name: 'Availability' })).toHaveAttribute('href', '/platform/availability#avail-cap-channels');
+    await user.click(sw);
+    expect(tenants.find('tn_amplify')!.entitlementOverrides).toEqual({ channels: true });
+
+    // The audit describes the stored override, and says when availability still keeps it off.
+    await api.put('/tenants/tn_amplify/modules/channels', { enabled: null });
+    await api.put('/tenants/tn_amplify/modules/channels', { enabled: null }); // nothing stored: no entry
+    const texts = audit.all().map((a) => a.action);
+    expect(texts.filter((a) => a.startsWith('Reset Ads & channels'))).toEqual([
+      'Reset Ads & channels to the plan default for Amplify Coaching (still off for every school — Availability)',
+    ]);
+  });
+
+  it('toggles a module override when the platform has it available', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/tenants/tn_amplify');
+    const drawer = await screen.findByRole('dialog', { name: 'Amplify Coaching' });
+    await user.click(within(drawer).getByRole('button', { name: 'Show all modules' }));
+    const sw = await within(drawer).findByRole('switch', { name: 'Ads & channels access' });
+    expect(sw).toBeEnabled();
+    expect(within(sw.closest('.row') as HTMLElement).queryByText(/Off for every school/)).not.toBeInTheDocument();
+    await user.click(sw);
+    await waitFor(() => expect(tenants.find('tn_amplify')!.entitlementOverrides).toEqual({ channels: true }));
+    expect(audit.all().some((a) => a.action === 'Granted Ads & channels for Amplify Coaching')).toBe(true);
+  });
+
+  it('shows the image pipeline progress (converted / total, masters in MB)', async () => {
+    signInAs('Owner');
+    renderApp('/tenants/tn_amplify');
+    const drawer = await screen.findByRole('dialog', { name: 'Amplify Coaching' });
+    expect(await within(drawer).findByTestId('tenant-images')).toHaveTextContent(/^Images: [\d,]+ \/ [\d,]+ converted · \d+ MB$/);
+  });
+
   it('opens from the directory and deep-links by id', async () => {
     signInAs('Owner');
     const { user, router } = renderApp('/tenants');

@@ -1,5 +1,5 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Suspense, useEffect, useState, type SyntheticEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Badge,
   Card,
@@ -9,13 +9,17 @@ import {
   Field,
   Input,
   KpiRow,
+  LoadingRegion,
   Pagination,
   QueryState,
   Screen,
   Select,
   Skeleton,
-  SkeletonRows,
+  SkKpis,
+  SkTableRows,
+  SkText,
   Spinner,
+  enterRowRef,
 } from '@/components/ui';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
@@ -31,8 +35,10 @@ import { useDraftPolicy, usePolicies, usePolicyAcceptance, usePublishPolicy, use
 import { withinDay } from '../components/format';
 import { t as tStatic, useT } from '../i18n';
 import { POLICY_FAMILIES, type PolicyAcceptance, type PolicyDocument, type PolicyFamily, type PolicyState } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
+import { LegalSection } from '@/features/legal';
 
-const SECTIONS = ['documents', 'acceptance'] as const;
+const SECTIONS = SECTION_IDS.policies;
 
 const STATE_TONE: Record<PolicyState, Tone> = { Live: 'good', Draft: 'warn', Superseded: 'flat' };
 
@@ -121,7 +127,7 @@ function DocumentRow({ d }: { d: PolicyDocument }) {
   const can = useCan();
   const publish = usePublishPolicy();
   return (
-    <li className="row wrap t-sm" style={{ gap: 10, padding: '12px 0', opacity: d.state === 'Superseded' ? 0.7 : 1 }}>
+    <li ref={enterRowRef} className="row wrap t-sm" style={{ gap: 10, padding: '12px 0', opacity: d.state === 'Superseded' ? 0.7 : 1 }}>
       <div style={{ flex: 1, minWidth: 180 }}>
         <div className="t-strong">
           {d.name}{' '}
@@ -178,7 +184,7 @@ function AcceptanceRow({ a, doc }: { a: PolicyAcceptance; doc: PolicyDocument })
         .filter(Boolean)
         .join(' · ');
   return (
-    <li className="row t-sm" style={{ gap: 10 }}>
+    <li ref={enterRowRef} className="row t-sm" style={{ gap: 10 }}>
       <div className="min0" style={{ flex: 1 }}>
         <div className="ellipsis t-strong">{a.tenantName}</div>
         <div
@@ -249,7 +255,13 @@ function AcceptanceCard({ docs, doc, onDoc }: { docs: PolicyDocument[]; doc: Pol
       {!doc ? (
         <Empty>{t('policies.acceptance.noLive')}</Empty>
       ) : (
-        <QueryState query={q} skeleton={<SkeletonRows rows={6} h={26} />} compact>
+        <QueryState
+          query={q}
+          skeleton={
+            <SkTableRows template="minmax(0,1fr) 90px" rows={5} rowStyle={{ padding: '11px 0' }} cells={['two', { w: 80, h: 22, r: 11 }]} />
+          }
+          compact
+        >
           {(page) => (
             <>
               <p className="t-sm muted" style={{ margin: '0 0 4px' }}>
@@ -346,14 +358,9 @@ export default function PoliciesPage() {
           ]}
         />
       ) : (
-        <div className="grid-kpi">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="50%" />
-              <Skeleton h={24} w="40%" style={{ marginTop: 10 }} />
-            </div>
-          ))}
-        </div>
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       )}
 
       <SectionedPage
@@ -365,9 +372,20 @@ export default function PoliciesPage() {
       >
         <SectionPanel active={section === 'documents'}>
           <Card title={t('policies.documents')} style={{ padding: '14px 18px 4px' }}>
+            <p className="t-sm muted" style={{ margin: '0 0 4px' }}>
+              {t('policies.legalText')}{' '}
+              <Link to="/website/legal#legal-platform" className="link">
+                {t('policies.legalLink')}
+              </Link>
+            </p>
             {can('governance.manage') && <DraftForm />}
             {q.isPending ? (
-              <SkeletonRows rows={5} h={30} />
+              <SkTableRows
+                template="minmax(0,1fr) 90px 80px"
+                rows={4}
+                rowStyle={{ padding: '11px 0' }}
+                cells={['two', { w: 80, h: 22, r: 11 }, { w: 70, h: 30, r: 7 }]}
+              />
             ) : docs.length === 0 ? (
               <Empty>{t('policies.noDocuments')}</Empty>
             ) : (
@@ -383,7 +401,12 @@ export default function PoliciesPage() {
         <SectionPanel active={section === 'acceptance'}>
           {q.isPending ? (
             <div className="card">
-              <SkeletonRows rows={6} h={26} />
+              <SkTableRows
+                template="minmax(0,1fr) 90px"
+                rows={5}
+                rowStyle={{ padding: '11px 0' }}
+                cells={['two', { w: 80, h: 22, r: 11 }]}
+              />
             </div>
           ) : (
             <AcceptanceCard docs={liveDocs} doc={selected} onDoc={(doc) => setF({ doc })} />
@@ -391,6 +414,32 @@ export default function PoliciesPage() {
           <div className="card note" style={{ padding: '16px 18px', fontSize: 12.5, lineHeight: 1.6 }}>
             {t('policies.note')}
           </div>
+        </SectionPanel>
+
+        <SectionPanel active={section === 'legal'}>
+          <Suspense
+            fallback={
+              <LoadingRegion>
+                <Skeleton h={44} r={8} />
+                <div style={{ margin: '12px 0' }}>
+                  <SkText lines={2} />
+                </div>
+                <div className="card table-scroll">
+                  <Skeleton h={16} w="30%" style={{ marginBottom: 12 }} />
+                  <SkTableRows
+                    bare
+                    template="minmax(200px, 1.6fr) minmax(120px, 0.9fr) minmax(150px, 1fr) minmax(110px, 0.8fr) 180px"
+                    min={780}
+                    head
+                    rows={4}
+                    cells={['two', 70, { w: 70, h: 22, r: 11 }, 50, { w: 120, h: 30, r: 7 }]}
+                  />
+                </div>
+              </LoadingRegion>
+            }
+          >
+            <LegalSection />
+          </Suspense>
         </SectionPanel>
       </SectionedPage>
     </Screen>

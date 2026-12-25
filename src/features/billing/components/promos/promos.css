@@ -1,0 +1,146 @@
+/* Plans → Promo codes (features/billing/components/promos): list header, row actions, the create/edit drawer's
+   disclosures and footer, and the detail stats. Console tokens only (ui.css); holds at 375 / 768 / 1024 / 1440 / 1920 px
+   without horizontal page scroll — the wide code table scrolls inside its own card. */
+
+.promo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.promo-search {
+  width: 260px;
+  max-width: 100%;
+}
+.promo-code {
+  display: inline-block;
+  max-width: 100%;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.promo-actions {
+  justify-content: flex-end;
+}
+.promo-icon-btn {
+  padding: 6px;
+}
+.promo-danger {
+  color: var(--rFg);
+}
+/* Touch screens: every row and drawer control is at least 44 px tall. */
+@media (pointer: coarse) {
+  .promo-section .btn,
+  .promo-form .btn,
+  .promo-check {
+    min-height: 44px;
+  }
+  .promo-icon-btn {
+    min-width: 44px;
+  }
+}
+
+/* ---------- Create / edit drawer ---------- */
+.promo-form {
+  display: block;
+}
+/* Field labels are <label>s (inline): make them blocks so their 14 px top margin separates each field from the hint or
+   control above it, the same as the <div> labels (Discount, Billing cycle). */
+.promo-form .field-label {
+  display: block;
+}
+.promo-code-input {
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.promo-pair {
+  gap: 0 12px;
+  align-items: start;
+}
+@media (max-width: 480px) {
+  .promo-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.promo-disclosure {
+  margin-top: 16px;
+  border-top: 1px solid var(--bd);
+  padding-top: 12px;
+}
+.promo-disclosure > summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 6px 0;
+  border-radius: 6px;
+}
+.promo-disclosure > summary:hover {
+  color: var(--ac);
+}
+.promo-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.promo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.promo-check:has(input:checked) {
+  border-color: var(--ac);
+  background: var(--acT);
+}
+.promo-fieldset:disabled .promo-check {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.promo-summary {
+  margin-top: 18px;
+  padding: 12px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--hov);
+}
+.promo-form-foot {
+  position: sticky;
+  bottom: -22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 16px -22px -22px;
+  padding: 12px 22px 22px;
+  border-top: 1px solid var(--bd);
+  background: var(--card);
+}
+
+/* ---------- Detail ---------- */
+.promo-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.promo-stat {
+  padding: 10px 12px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  min-width: 0;
+}
+.promo-stat dt {
+  font-size: 11.5px;
+  color: var(--tx3);
+}
+.promo-stat dd {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+}

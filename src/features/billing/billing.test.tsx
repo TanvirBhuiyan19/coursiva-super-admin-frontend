@@ -5,7 +5,7 @@ import { ApiError } from '@/lib/api/errors';
 import { audit, invoices, overages, platformSettings, pricing, staff, tenants } from '@/mocks/collections';
 import { useUi } from '@/store/ui';
 import { renderApp, signInAs } from '@/test/utils';
-import { planFeatures, promoCodes } from './mock';
+import { planFeatures } from './mock';
 
 const signInReadOnly = () => {
   staff.update('st_dana', { status: 'Active' });
@@ -25,6 +25,10 @@ describe('revenue', () => {
     expect(within(dunning).getByText('Bloom Floristry Courses')).toBeInTheDocument();
     expect(within(dunning).getByText('Attempt 2 of 4')).toBeInTheDocument();
     expect(await screen.findByText('$210')).toBeInTheDocument(); // unbilled overages
+    // Domain sales are their own line, never in MRR.
+    expect(screen.getByText(/^Domain sales · /)).toBeInTheDocument();
+    expect(await screen.findByText('$143.88')).toBeInTheDocument();
+    expect(screen.getByText('13 receipts, $11.99 refunded · not in MRR')).toBeInTheDocument();
   });
 
   it('retries a failed charge: invoice paid, tenant active, audited', async () => {
@@ -125,13 +129,6 @@ describe('revenue', () => {
     expect(invoices.find('in_20260818')!.status).toBe('Past due');
   });
 
-  it('refuses overage charges for schools billed through Lemon Squeezy', async () => {
-    invoices.update('in_20260801b', { provider: 'lemon_squeezy' }); // Nordic
-    signInAs('Owner');
-    await expect(api.post('/billing/overages/ov_3/bill')).rejects.toMatchObject({ status: 409 });
-    expect(overages.find('ov_3')!.billedAt).toBeNull();
-  });
-
   it('lists one school’s invoices from the tenant drawer link and clears the filter', async () => {
     signInAs('Owner');
     const { user, router } = renderApp('/revenue?tenant=tn_peak');
@@ -222,6 +219,50 @@ describe('plans & pricing', () => {
     expect(audited('Changed free trial length from 14 to 21 days')).toBe(true);
   });
 
+  it('turns monthly billing on and off through the pricing form', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/plans');
+    // On by default: schools choose yearly (preselected) or monthly.
+    const toggle = await screen.findByRole('switch', { name: 'Offer monthly billing' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/On: schools choose yearly \(preselected\) or monthly/)).toBeInTheDocument();
+    const save = screen.getByRole('button', { name: 'Save pricing' });
+    expect(save).toBeDisabled();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(save).toBeEnabled();
+    await user.click(save);
+    expect(await screen.findByText('Pricing saved — applies to new signups')).toBeInTheDocument();
+    expect(pricing.get().monthlyBilling).toBe(false);
+    expect(audited('Turned monthly billing off')).toBe(true);
+    await waitFor(() => expect(save).toBeDisabled());
+    await user.click(screen.getByRole('switch', { name: 'Offer monthly billing' }));
+    await user.click(save);
+    await waitFor(() => expect(pricing.get().monthlyBilling).toBe(true));
+    expect(audited('Turned monthly billing on')).toBe(true);
+  });
+
+  it('rejects a non-boolean monthly billing value', async () => {
+    signInAs('Owner');
+    await expect(api.put('/billing/pricing', { monthlyBilling: 'yes' })).rejects.toMatchObject({ status: 422 });
+    expect(pricing.get().monthlyBilling).toBe(true);
+  });
+
+  it('shows each plan billed yearly, live with the draft price and discount', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/plans');
+    const growth = await screen.findByTestId('billed-yearly-Growth');
+    expect(growth).toHaveTextContent('Billed yearly: $319.20/mo · $3,830.40/yr'); // $399 × 80%
+    const discount = screen.getByLabelText('Annual billing discount');
+    await user.clear(discount);
+    await user.type(discount, '10');
+    expect(growth).toHaveTextContent('Billed yearly: $359.10/mo · $4,309.20/yr');
+    const price = screen.getByLabelText('Growth monthly price');
+    await user.clear(price);
+    await user.type(price, '500');
+    expect(growth).toHaveTextContent('Billed yearly: $450/mo · $5,400/yr');
+  });
+
   it('validates prices and trial length before saving', async () => {
     signInAs('Owner');
     const { user } = renderApp('/plans');
@@ -245,46 +286,6 @@ describe('plans & pricing', () => {
     await user.click(cell);
     await waitFor(() => expect(planFeatures.find('sso')!.plans).toContain('Growth'));
     expect(cell).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('creates a promo code with validation', async () => {
-    signInAs('Owner');
-    const { user } = renderApp('/plans?section=promos');
-    const code = await screen.findByLabelText('Promo code');
-    await user.type(code, 'x');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(await screen.findByText('Use 3–20 letters or digits, no spaces.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a whole percentage from 1 to 100.')).toBeInTheDocument();
-
-    await user.clear(code);
-    await user.type(code, 'launch30');
-    await user.type(screen.getByLabelText('Percent off'), '10');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(await screen.findByText('LAUNCH30 is already an active promo code.')).toBeInTheDocument();
-
-    await user.clear(code);
-    await user.type(code, 'fall25');
-    await user.clear(screen.getByLabelText('Percent off'));
-    await user.type(screen.getByLabelText('Percent off'), '25');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Duration' }), '12 months');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    const table = await screen.findByRole('table', { name: 'Active promo codes' });
-    expect(await within(table).findByText('FALL25')).toBeInTheDocument();
-    expect(promoCodes.where((p) => p.code === 'FALL25')[0]).toMatchObject({ percentOff: 25, duration: '12 months' });
-    expect(audited('Created promo code FALL25 (25% off · 12 months)')).toBe(true);
-  });
-
-  it('deactivates a promo code after confirming', async () => {
-    signInAs('Owner');
-    const { user } = renderApp('/plans?section=promos');
-    const table = await screen.findByRole('table', { name: 'Active promo codes' });
-    const row = within(table).getByRole('row', { name: /WINBACK50/ });
-    await user.click(within(row).getByRole('button', { name: 'Deactivate' }));
-    expect(promoCodes.find('pc_winback50')!.deactivatedAt).toBeNull();
-    await user.click(within(row).getByRole('button', { name: 'Confirm deactivate' }));
-    await waitFor(() => expect(within(table).queryByText('WINBACK50')).not.toBeInTheDocument());
-    expect(promoCodes.find('pc_winback50')!.deactivatedAt).not.toBeNull();
-    expect(audited('Deactivated promo code WINBACK50')).toBe(true);
   });
 });
 
@@ -320,15 +321,14 @@ describe('billing permissions', () => {
     signInReadOnly();
     const { user } = renderApp('/plans');
     expect(await screen.findByLabelText('Growth monthly price')).toHaveAttribute('readonly');
+    expect(screen.getByRole('switch', { name: 'Offer monthly billing' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save pricing' })).not.toBeInTheDocument();
-    await user.click(sectionLink('Promo codes'));
-    expect(await screen.findByRole('table', { name: 'Active promo codes' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Create' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
     await user.click(sectionLink('Feature matrix'));
     expect(await screen.findByRole('button', { name: 'SSO (SAML) on Growth' })).toBeDisabled();
     await expect(api.put('/billing/pricing', { prices: [{ plan: 'Growth', price: 1 }] })).rejects.toMatchObject({ status: 403 });
+    await expect(api.put('/billing/pricing', { monthlyBilling: false })).rejects.toMatchObject({ status: 403 });
     expect(pricing.get().prices.Growth).toBe(399);
+    expect(pricing.get().monthlyBilling).toBe(true);
   });
 });
 

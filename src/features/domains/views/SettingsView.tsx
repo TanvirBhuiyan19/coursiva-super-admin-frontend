@@ -1,6 +1,19 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, Chip, Field, FormError, Input, QueryState, Seg, SkeletonRows, Spinner, UnsavedChangesGuard } from '@/components/ui';
+import {
+  Badge,
+  Card,
+  Chip,
+  Field,
+  FormError,
+  Input,
+  LoadingRegion,
+  QueryState,
+  Seg,
+  SkForm,
+  Spinner,
+  UnsavedChangesGuard,
+} from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
 import { ApiError, errorMessage } from '@/lib/api/errors';
@@ -89,7 +102,14 @@ function validate(d: Draft): Partial<Record<ErrorKey, string>> {
 export default function SettingsView() {
   const query = useDomainSettings();
   return (
-    <QueryState query={query} skeleton={<SkeletonRows rows={8} />}>
+    <QueryState
+      query={query}
+      skeleton={
+        <LoadingRegion>
+          <SkForm groups={2} fields={4} />
+        </LoadingRegion>
+      }
+    >
       {(settings) => <SettingsForm key={JSON.stringify(settings)} settings={settings} />}
     </QueryState>
   );
@@ -186,7 +206,7 @@ function SettingsForm({ settings }: { settings: DomainSettings }) {
       {current && !current.configured && (
         <div className="callout callout--warn" role="alert">
           {t('settings.registrarMissing', { name: current.name })}{' '}
-          <Link className="link" to={`${pathOf('connections')}?section=cdn`}>
+          <Link className="link" to={`${pathOf('connections')}?section=cdn#conn-cloudflare_registrar`}>
             {t('settings.connectionsLink')}
           </Link>
         </div>

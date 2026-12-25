@@ -144,7 +144,27 @@ Audit (Security): `Rotated the Mux signing key (new …abcd; old …wxyz retires
 
 ### `GET /media/storage`
 
-`{ data: { stats, backends: Connection[], pipeline: [{ step, description, healthy }], archive_after_days, rendition_ladder, direct_uploads, footprint: [{ tenant_id, name, storage_tb, bandwidth_tb }] } }`
+`{ data: { stats, backends: Connection[], pipeline: [{ step, description, healthy }], archive_after_days, rendition_ladder, direct_uploads, stored_bytes, tenants_bytes, tenants_measured, breakdown, platform, measured_at, bandwidth, footprint } }`
+
+**Usage (exact bytes).** Every object a school or the platform keeps in our buckets is counted once (backend
+`docs/storage.md` → "What counts as stored"); files hosted by Mux or another third party are not. Each school's usage is
+re-measured within seconds of any upload, replacement or delete (coalesced) and by an hourly sweep.
+
+| Field                        | Shape                                                                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stored_bytes`               | Integer: `tenants_bytes` + `platform.bytes`. The `Stored` stat is the same figure as text (`12.3 GB`).                                                       |
+| `tenants_bytes`              | Integer: sum of every school's last measure.                                                                                                                 |
+| `tenants_measured`           | Integer: schools with a measure.                                                                                                                             |
+| `breakdown[]`                | `{ key, label, bytes }` in this order: `images`, `video_audio`, `documents`, `uploads`, `scorm`, `other`.                                                    |
+| `platform`                   | `{ bytes, breakdown: [{ key: 'images' \| 'backups', label, bytes }] }`: the platform's own files.                                                            |
+| `measured_at`                | `{ oldest, newest }` (ISO) of the schools' last measures, or `null` before the first.                                                                        |
+| `bandwidth`                  | `{ measured, total_gb, period: 'YYYY-MM', schools_measured, reason }`. Not measured → `measured: false`, `total_gb: null` and a `reason`; never a made-up 0. |
+| `footprint[]`                | Top 5 schools by bytes, then `All other tenants` (`tenant_id: null`, `tenants`: how many) when there are more.                                               |
+| `footprint[].storage_bytes`  | Integer bytes. `breakdown`: `[{ key, bytes }]` (null on the rest row). `measured_at`: ISO or null.                                                           |
+| `footprint[].bandwidth_gb`   | Whole GB this month, `null` when not measured.                                                                                                               |
+| `storage_tb`, `bandwidth_tb` | Deprecated (decimal TB; `bandwidth_tb` null when not measured). Use the byte fields.                                                                         |
+
+The console polls this resource every 30 s while the tab is visible.
 
 `backends[].key`: `r2` (hot delivery) · `s3` (archive masters) · `public_assets` (public images). `rendition_ladder`: `standard` · `uhd` · `budget`.
 
@@ -165,7 +185,12 @@ connected the backend falls back to its environment disk (`BRAND_ASSETS_DISK`). 
 Verification writes a small probe file, reads it back, fetches it through `public_url` (must answer 200 with the same
 bytes) and deletes it; a refusal is a 422 on `credentials` naming what to fix (e.g. the URL doesn't serve the bucket,
 the bucket refuses ACLs, the key can't delete).
-The last `footprint` row has `tenant_id: null` and aggregates every other tenant.
+
+### `POST /media/storage/measure`
+
+Recalculate now. Permission `platform.manage`. No body. Queues a storage measure for every active school; a school whose
+measure is already queued keeps that one. → **202** `{ data: { queued, schools } }` (`queued` may be 0).
+Rate-limited to 5 a minute (429). Audit (Security): `Recalculated storage usage ({queued} of {schools} schools queued)`.
 
 ### `PATCH /media/storage`
 

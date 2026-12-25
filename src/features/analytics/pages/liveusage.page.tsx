@@ -1,12 +1,14 @@
 // Analytics → Live usage (GET /analytics/live): room minutes billed per school, sessions, attendees and peak
 // concurrency for a month, a six-month trend and the month's days.
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { Bar, Card, Empty, ErrorState, Kpi, Screen, Select, SkeletonRows, TRow } from '@/components/ui';
+import { Bar, Card, Empty, ErrorState, Kpi, Screen, Select, LoadingRegion, SkKpis, SkTableRows, Skeleton, TRow } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { monthName, num } from '@/lib/format';
+import { useT as useCommonT } from '@/lib/i18n/common';
 import { useUrlState } from '@/lib/useUrlState';
 import { useLiveUsage } from '../api';
-import { FunnelBar, KpiSkeletons } from '../components/charts';
+import { FunnelBar } from '../components/charts';
 import { compactCount } from '../format';
 import { useT } from '../i18n';
 import type { LiveUsage } from '../types';
@@ -36,6 +38,41 @@ function Kpis({ u }: { u: LiveUsage }) {
       />
       <Kpi small label={t('live.kpis.peak')} value={num(k.peakConcurrency)} sub={t('live.kpis.peakSub')} />
     </div>
+  );
+}
+
+/** Placeholder for `Trend`: six month bars (label row, bar, 11 px foot). Sits inside the page's one region. */
+function SkTrend() {
+  return (
+    <Card>
+      <Skeleton h={16} w="35%" style={{ marginBottom: 14 }} />
+      <div className="stack" style={{ gap: 12, marginTop: 6 }}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i}>
+            <div className="hstack" style={{ justifyContent: 'space-between', height: 16, marginBottom: 4 }}>
+              <Skeleton h={12} w="25%" />
+              <Skeleton h={12} w={48} />
+            </div>
+            <Skeleton h={i === 5 ? 12 : 8} r={5} />
+            <Skeleton h={11} w="45%" style={{ marginTop: 3 }} />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/** Placeholder for `Days`: the 7-column day grid of 26 px cells. */
+function SkDays() {
+  return (
+    <Card>
+      <Skeleton h={16} w="35%" style={{ marginBottom: 14 }} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5, marginTop: 8 }}>
+        {Array.from({ length: 35 }, (_, i) => (
+          <Skeleton key={i} h={26} r={5} />
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -182,6 +219,8 @@ function Schools({ u }: { u: LiveUsage }) {
 
 export default function LiveUsagePage() {
   const t = useT();
+  const tc = useCommonT();
+  const monthId = useId();
   const [f, setF] = useUrlState({ period: '' });
   const q = useLiveUsage(f.period);
   const u = q.data;
@@ -197,37 +236,55 @@ export default function LiveUsagePage() {
 
   return (
     <Screen max={1150} label={t('live.title')}>
-      <div className="hstack wrap" style={{ gap: 12 }}>
-        <Select
-          label={t('live.month')}
-          value={f.period || (u?.period.slice(0, 7) ?? '')}
-          options={options.length ? options : [['', '…'] as const]}
-          onChange={(period) => setF({ period })}
-          disabled={!u}
-          style={{ width: 'auto' }}
-        />
+      {/* The period picker: a month list is long and grows, so it is always a compact select (as ChipGroup does past six). */}
+      <div className="toolbar">
+        <div className="filter-field">
+          <label className="filter-caption" htmlFor={monthId}>
+            {tc('filters.period')}
+          </label>
+          <Select
+            id={monthId}
+            className="select select--sm"
+            label={t('live.month')}
+            value={f.period || (u?.period.slice(0, 7) ?? '')}
+            options={options.length ? options : [['', '…'] as const]}
+            onChange={(period) => setF({ period })}
+            disabled={!u}
+          />
+        </div>
       </div>
-      {u ? <Kpis u={u} /> : <KpiSkeletons n={4} />}
+      {u ? (
+        <Kpis u={u} />
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
+      )}
       {u ? (
         <div className="grid-2" aria-busy={q.isFetching}>
           <Trend u={u} />
           <Days u={u} />
         </div>
       ) : (
-        <div className="grid-2">
-          <Card>
-            <SkeletonRows rows={6} h={22} />
-          </Card>
-          <Card>
-            <SkeletonRows rows={6} h={22} />
-          </Card>
-        </div>
+        <LoadingRegion>
+          <div className="grid-2">
+            <SkTrend />
+            <SkDays />
+          </div>
+        </LoadingRegion>
       )}
       {u ? (
         <Schools u={u} />
       ) : (
         <Card>
-          <SkeletonRows rows={5} h={22} />
+          <SkTableRows
+            template={COLS}
+            min={780}
+            head
+            rows={5}
+            rowStyle={{ gap: 14, padding: '11px 0' }}
+            cells={['70%', { w: '80%', h: 34 }, 56, 56, 56, 40]}
+          />
         </Card>
       )}
     </Screen>

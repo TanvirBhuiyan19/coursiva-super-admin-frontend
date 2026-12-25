@@ -7,7 +7,7 @@ Entries are written by the server as a side effect of other endpoints. There is 
 ## `GET /audit`
 
 Permission: `audit.view`. Paginated, newest first.
-Filters: `search` (actor or action text), `category` (`Tenants|Billing|Flags|Security|Auth`), `tenant_id`.
+Filters: `search` (actor or action text), `category` (`Tenants|Billing|Flags|Security|Auth|Website|Assistant`), `tenant_id`.
 
 ```json
 { "data": [{ "id": "au_…", "created_at": "…", "actor_id": "st_sam", "actor_name": "Sam Ortega",

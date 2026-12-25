@@ -139,3 +139,24 @@ describe('account security', () => {
     expect(staff.find(sam.id)?.recoveryCodes).toEqual([]);
   });
 });
+
+describe('account — sound effects', () => {
+  it('mutes sounds on this device only, and hides the switch while the platform has console sounds off', async () => {
+    localStorage.removeItem('coursiva.sounds');
+    signInAs('Owner');
+    const { user, unmount } = renderApp('/account');
+    const sw = await screen.findByRole('switch', { name: 'Play click sounds' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    await user.click(sw);
+    expect(localStorage.getItem('coursiva.sounds')).toBe('off');
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    // Nothing is sent to the API: the platform setting is untouched.
+    expect(platformSettings.get().soundsConsole).toBe(true);
+    unmount();
+
+    platformSettings.patch({ soundsConsole: false });
+    renderApp('/account');
+    await screen.findByRole('heading', { name: 'Password' });
+    expect(screen.queryByRole('switch', { name: 'Play click sounds' })).not.toBeInTheDocument();
+  });
+});

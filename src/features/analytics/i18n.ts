@@ -158,6 +158,7 @@ export const { t, useT } = defineMessages('analytics', {
   },
   health: {
     title: 'System health',
+    monitoringLink: 'Metrics, alerts, logs and traces are in Platform → Monitoring',
     status: { Operational: 'Operational', Degraded: 'Degraded', Outage: 'Outage' },
     uptime90d: 'Uptime 90d',
     p95: 'p95 latency',

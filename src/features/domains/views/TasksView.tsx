@@ -1,4 +1,4 @@
-import { Chip, ChipGroup, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { ChipGroup, Empty, ErrorState, Pagination, LoadingRegion, SkList } from '@/components/ui';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useUrlState } from '@/lib/useUrlState';
 import { useRegistrarTasks } from '../api';
@@ -31,36 +31,39 @@ export default function TasksView() {
 
   return (
     <>
-      <div className="hstack wrap">
-        <ChipGroup
-          size="sm"
-          label={t('tasks.statusLabel')}
-          options={TASK_STATUS_FILTERS.map((s) => [s, t(`taskStatus.${s}`)] as const)}
-          value={status}
-          onChange={(v) => setF({ status: v })}
-        />
-        {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
-      </div>
-      <div className="hstack wrap" style={{ gap: 6 }} role="group" aria-label={t('tasks.kindLabel')}>
-        <Chip size="sm" on={!kind} onClick={() => setF({ kind: 'all' })}>
-          {openTotal != null ? t('withCount', { label: t('all'), count: openTotal }) : t('all')}
-        </Chip>
-        {REGISTRAR_TASK_KINDS.map((k) => {
-          const count = counts?.find((c) => c.kind === k)?.count;
-          return (
-            <Chip key={k} size="sm" on={kind === k} onClick={() => setF({ kind: k })}>
-              {count != null ? t('withCount', { label: t(`taskKind.${k}`), count }) : t(`taskKind.${k}`)}
-            </Chip>
-          );
-        })}
+      <div className="toolbar">
+        <div className="toolbar-group">
+          <ChipGroup
+            label={t('tasks.statusLabel')}
+            caption={tc('filters.status')}
+            options={TASK_STATUS_FILTERS.map((s) => [s, t(`taskStatus.${s}`)] as const)}
+            value={status}
+            onChange={(v) => setF({ status: v })}
+          />
+          <ChipGroup<RegistrarTaskKind | 'all'>
+            label={t('tasks.kindLabel')}
+            caption={tc('filters.kind')}
+            options={[
+              ['all', openTotal != null ? t('withCount', { label: t('all'), count: openTotal }) : t('all')] as const,
+              ...REGISTRAR_TASK_KINDS.map((k) => {
+                const count = counts?.find((c) => c.kind === k)?.count;
+                const label = t(`taskKind.${k}`);
+                return [k, count != null ? t('withCount', { label, count }) : label] as const;
+              }),
+            ]}
+            value={kind ?? 'all'}
+            onChange={(v) => setF({ kind: v })}
+          />
+          {f.tenant && <TenantFilterChip name={tenantName} onClear={() => setF({ tenant: '' })} />}
+        </div>
       </div>
 
       {list.error ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : list.isPending ? (
-        <div className="card">
-          <SkeletonRows rows={5} h={40} />
-        </div>
+        <LoadingRegion>
+          <SkList rows={5} meta />
+        </LoadingRegion>
       ) : rows.length === 0 ? (
         <div className="card">
           <Empty

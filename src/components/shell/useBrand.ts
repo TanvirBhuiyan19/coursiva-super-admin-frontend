@@ -11,5 +11,7 @@ export function useBrand(fallbackName: string, surface: 'dark' | 'theme' = 'them
   return {
     name: branding?.name || fallbackName,
     logo: (dark && branding?.logoDarkUrl) || branding?.logoUrl || null,
+    /** The shown logo's descriptor (image pipeline), when it has one. */
+    logoImage: (dark && branding?.logoDarkUrl ? branding.logoDarkImage : branding?.logoImage) ?? null,
   };
 }

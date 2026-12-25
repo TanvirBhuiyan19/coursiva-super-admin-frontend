@@ -27,6 +27,13 @@ export function isIpOrCidr(value: string) {
 /** A subdomain label: 1–40 of a–z, 0–9 and hyphens, not starting or ending with a hyphen. */
 export const isSubdomainLabel = (v: string) => /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(v);
 
+/**
+ * A host name for Google One Tap: lower-case labels of a–z, 0–9 and hyphens, dot-separated (single labels and
+ * `.localhost` allowed for development). No scheme, port, path or wildcard.
+ */
+export const isOneTapHost = (v: string) =>
+  v.length <= 253 && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(v);
+
 /** An absolute https URL. */
 export function isHttpsUrl(v: string) {
   try {
@@ -62,3 +69,13 @@ export function splitLines(v: string) {
     ),
   ];
 }
+
+/** A public DNS name: not an IP literal, localhost or a local name; no scheme, port or path (Go ValidDeliveryHost). */
+/** A storage bucket's own address (R2's S3 API, r2.dev, S3): it serves objects but never resizes them. */
+export const isBucketEndpoint = (h: string) => /\.(r2\.cloudflarestorage\.com|r2\.dev|amazonaws\.com)$/i.test(h);
+
+export const isDeliveryHost = (h: string) =>
+  h.length <= 253 &&
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z][a-z0-9-]{0,61}[a-z0-9]$/i.test(h) &&
+  !/\.(localhost|local|internal|lan|home\.arpa)$/i.test(h) &&
+  h.toLowerCase() !== 'localhost';

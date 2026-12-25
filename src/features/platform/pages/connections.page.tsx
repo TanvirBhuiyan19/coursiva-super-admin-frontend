@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Card, QueryState, Screen, SkeletonRows } from '@/components/ui';
+import { Card, QueryState, Screen, LoadingRegion, Skeleton, SkText } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -9,20 +9,9 @@ import { AvailabilityToggle } from '../components/AvailabilityToggle';
 import { useDeleteConnection, usePlatformConnections, useSaveConnection, useTestConnection } from '../api';
 import { useT } from '../i18n';
 import type { ConnectionKind, PlatformConnection } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = [
-  'payments',
-  'cdn',
-  'push',
-  'email',
-  'ads',
-  'insights',
-  'ai',
-  'security',
-  'monitoring',
-  'video',
-  'oauth',
-] as const satisfies readonly ConnectionKind[];
+const SECTIONS = SECTION_IDS.connections satisfies readonly ConnectionKind[];
 
 /** Tab icons (24×24 outline paths). */
 const SECTION_ICONS: Record<(typeof SECTIONS)[number], string> = {
@@ -101,6 +90,32 @@ function Section({ title, sub, list, min = 300 }: { title: string; sub: string; 
   );
 }
 
+/** Placeholder for a connections section: a titled card holding a grid of connection cards. */
+function SkConnections() {
+  return (
+    <LoadingRegion>
+      <Card>
+        <Skeleton h={16} w="30%" />
+        <Skeleton h={12} w="50%" style={{ marginTop: 6, marginBottom: 14 }} />
+        <div style={GRID(300)}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="card card--inset">
+              <div className="hstack" style={{ gap: 10 }}>
+                <Skeleton h={28} w={28} r={8} />
+                <Skeleton h={14} w="40%" />
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <SkText lines={2} />
+              </div>
+              <Skeleton h={33} w={104} r={8} style={{ marginTop: 12 }} />
+            </div>
+          ))}
+        </div>
+      </Card>
+    </LoadingRegion>
+  );
+}
+
 export default function ConnectionsPage() {
   const t = useT();
   const query = usePlatformConnections();
@@ -111,7 +126,7 @@ export default function ConnectionsPage() {
       <Card>
         <p className="t-sm muted" style={{ margin: 0, lineHeight: 1.55 }}>
           {t('connections.intro')}{' '}
-          <Link to={pathOf('media')} className="link">
+          <Link to={`${pathOf('media')}?section=storage`} className="link">
             {t('connections.mediaLink')}
           </Link>
         </p>
@@ -123,7 +138,7 @@ export default function ConnectionsPage() {
         label={t('sections.connections.nav')}
         href={sectionHref}
       >
-        <QueryState query={query} skeleton={<SkeletonRows rows={6} />}>
+        <QueryState query={query} skeleton={<SkConnections />}>
           {(all) =>
             SECTIONS.map((kind) => (
               <SectionPanel key={kind} active={section === kind}>

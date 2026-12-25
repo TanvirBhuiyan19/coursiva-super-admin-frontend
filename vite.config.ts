@@ -83,7 +83,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // Opt-in: against a real API (`DEV_API_PROXY=http://127.0.0.1:8000`), /api and /sanctum are proxied on this
+    // Opt-in: against a real API (`DEV_API_PROXY=http://127.0.0.1:8001`), /api and /sanctum are proxied on this
     // origin, so Sanctum's cookies stay first-party and the API recognises this app by its Host header.
     ...(process.env.DEV_API_PROXY
       ? {

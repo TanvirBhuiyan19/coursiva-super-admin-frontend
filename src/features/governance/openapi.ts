@@ -1,6 +1,6 @@
 import { arrayOf, defineSpec, noContent, paginated, ref, resource, type ParamDef } from '@/openapi/dsl';
 import { PLANS } from '@/lib/domain';
-import { RETENTION_PERIODS, SEVERITIES } from './types';
+import { REPORT_CATEGORIES, RETENTION_PERIODS, SEVERITIES } from './types';
 
 const id = (what: string, sample: string): Record<string, ParamDef> => ({
   id: { type: 'string', description: `${what} id, e.g. \`${sample}\`.` },
@@ -115,6 +115,13 @@ export const spec = defineSpec({
         ...pageParams,
         status: { type: 'string', enum: ['open', 'decided'] },
         severity: { type: 'string', enum: SEVERITIES },
+        q: {
+          type: 'string',
+          description:
+            'Up to 120 characters: an exact reference, or text in the school’s name, the location, the details or a reporter’s email.',
+        },
+        category: { type: 'string', enum: REPORT_CATEGORIES },
+        assigned: { type: 'string', enum: ['me', 'none'], description: '`me`: assigned to you; `none`: unassigned.' },
       },
       response: paginated(ref('ModerationReport'), {
         type: 'object',
@@ -137,16 +144,58 @@ export const spec = defineSpec({
       path: '/governance/reports/{id}/decision',
       summary: 'Decide a moderation report',
       description:
-        '`removed` upholds the report (a strike — reaching the strike limit suspends publishing); `limited` hides the content while the tenant responds; `kept` closes it as no violation. 422 if already decided.',
+        '`removed` upholds the report (a strike — reaching the strike limit suspends publishing); `limited` hides the content while the tenant responds; `kept` closes it as no violation. `reason` (the statement of reasons the school reads in its policy notice) is required, at least 10 characters, to remove or limit. 422 if already decided.',
       auth: 'governance.manage',
       path_params: id('Report', 'rp_1'),
-      body: { type: 'object', required: ['decision'], properties: { decision: ref('ModerationDecision') } },
+      body: {
+        type: 'object',
+        required: ['decision'],
+        properties: {
+          decision: ref('ModerationDecision'),
+          reason: { type: 'string', maxLength: 1000, description: 'Required (min 10 characters) for `removed` and `limited`.' },
+        },
+      },
       response: resource(ref('ModerationReport')),
       audit: {
         text: '{kind} upheld — removed content on {tenant} (+ Publishing suspended for {tenant} — 3 upheld strikes) · Limited access to reported content on {tenant} ({kind}) · Closed {kind} report on {tenant} as no violation',
         category: 'Tenants',
       },
-      example: { params: { id: 'rp_1' }, body: { decision: 'removed' } },
+      example: { params: { id: 'rp_1' }, body: { decision: 'removed', reason: 'Re-uploads the rights holder’s paid course videos.' } },
+    },
+    {
+      method: 'GET',
+      path: '/governance/reports/{id}',
+      summary: 'One moderation report, for review',
+      description:
+        'The report with the reported item as it is now in the school (its text is withheld for child-safety reports), every reporter and their record, the school’s standing, related reports, the school’s notice and appeal, internal notes and a timeline. 404 for an unknown report.',
+      auth: 'governance.view',
+      path_params: id('Report', 'rp_1'),
+      response: resource(ref('ModerationReportDetail')),
+      example: { params: { id: 'rp_1' } },
+    },
+    {
+      method: 'POST',
+      path: '/governance/reports/{id}/notes',
+      summary: 'Add an internal note to a report',
+      description: 'Platform staff only; never shown to the school or the reporter. 201 with the note.',
+      auth: 'governance.manage',
+      path_params: id('Report', 'rp_1'),
+      body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 2000 } } },
+      response: resource(ref('ReportNote'), 201),
+      audit: { text: 'Added a note to the {kind} report on {tenant}', category: 'Tenants' },
+      example: { params: { id: 'rp_1' }, body: { body: 'Asked the rights holder for the original upload dates.' } },
+    },
+    {
+      method: 'POST',
+      path: '/governance/reports/{id}/assign',
+      summary: 'Take or release a report',
+      description: '`assign: true` makes you the reviewer (taking over from anyone else); `false` releases it.',
+      auth: 'governance.manage',
+      path_params: id('Report', 'rp_1'),
+      body: { type: 'object', required: ['assign'], properties: { assign: { type: 'boolean' } } },
+      response: resource(ref('ModerationReport')),
+      audit: { text: 'Took the {kind} report on {tenant} · Released the {kind} report on {tenant}', category: 'Tenants' },
+      example: { params: { id: 'rp_1' }, body: { assign: true } },
     },
 
     // ---------- Policies & terms ----------

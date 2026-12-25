@@ -3,4 +3,4 @@
 export { RichTextEditor } from './RichTextEditor';
 export { preloadRichTextEditor } from './preload';
 export { FULL, STANDARD, BASIC, type EditorFeature } from './features';
-export type { RichTextEditorProps, RichTextHandle } from './types';
+export type { RichTextEditorProps, RichTextExtensions, RichTextHandle } from './types';

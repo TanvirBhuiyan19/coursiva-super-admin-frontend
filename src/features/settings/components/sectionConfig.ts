@@ -8,6 +8,8 @@ import { t as translate } from '../i18n';
 import {
   BILLING_PROVIDERS,
   DATA_REGIONS,
+  MARKETING_BRANDS,
+  PAPER_SIZES,
   IDLE_LOCK_MINUTES,
   SESSION_HOURS,
   type PlatformSettings,
@@ -16,23 +18,14 @@ import {
   type SettingMeta,
   type SettingsSection,
 } from '../types';
-import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isSubdomainLabel, isTimezone, splitLines } from '../validation';
+import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isOneTapHost, isSubdomainLabel, isTimezone, splitLines } from '../validation';
+import { SECTION_IDS } from '@/app/deepLinks';
 
 /** Sections of the screen, in nav order: the `PlatformSettings` sections plus the other cards. */
-export const SCREEN_SECTIONS = [
-  'platform',
-  'signup',
-  'branding',
-  'legal',
-  'email',
-  'security',
-  'billing',
-  'tax',
-  'notifications',
-  'integrations',
-  'maintenance',
-  'appearance',
-] as const;
+export const SCREEN_SECTIONS = SECTION_IDS.settings;
+
+/** Deep-link id of one setting's row: `requireStaffTwoFactor` → `setting-require-staff-two-factor` (`?section=security#…`). */
+export const settingAnchor = (key: string) => `setting-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 export type ScreenSection = (typeof SCREEN_SECTIONS)[number];
 
 export const SECTION_ICONS: Record<ScreenSection, string> = {
@@ -44,7 +37,9 @@ export const SECTION_ICONS: Record<ScreenSection, string> = {
   security: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
   billing: 'M2 7h20v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 7l2-4h16l2 4M2 11h20',
   tax: 'M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22zM9 7h6M9 11h6M9 15h4',
+  payments: 'M2 5h20v14H2zM2 10h20M6 15h4',
   notifications: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+  sounds: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
   integrations: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6',
   maintenance: 'M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 1 5.4-5.4z',
   appearance:
@@ -52,7 +47,12 @@ export const SECTION_ICONS: Record<ScreenSection, string> = {
 };
 
 /** List settings edited as one-per-line text. (Exempt tenants use a checkbox list.) */
-export const LINE_FIELDS = ['reservedSubdomains', 'socialLinks', 'consoleIpAllowlist'] as const satisfies readonly SettingKey[];
+export const LINE_FIELDS = [
+  'reservedSubdomains',
+  'socialLinks',
+  'consoleIpAllowlist',
+  'googleOneTapHosts',
+] as const satisfies readonly SettingKey[];
 type LineKey = (typeof LINE_FIELDS)[number];
 const isLineKey = (k: SettingKey): k is LineKey => (LINE_FIELDS as readonly string[]).includes(k);
 
@@ -61,7 +61,7 @@ export const MONEY_FIELDS = ['cardCheckAmount'] as const satisfies readonly Sett
 const isMoneyKey = (k: SettingKey) => (MONEY_FIELDS as readonly string[]).includes(k);
 /** Card check bounds in minor units (Stripe's minimum charge is 50 = $0.50). */
 export const CARD_CHECK_MIN = 50;
-export const CARD_CHECK_MAX = 500;
+export const CARD_CHECK_MAX = 10000;
 
 /** Form values: the settings as edited (line lists as text). */
 export type FormValues = Omit<PlatformSettings, ReadOnlySetting | LineKey> & Record<LineKey, string>;
@@ -81,13 +81,17 @@ export type FieldKind =
   | 'color'
   | 'tenants'
   /** The billing provider: a segmented control that also says which providers aren't connected yet. */
-  | 'provider';
+  | 'provider'
+  /** A 5–100 % loudness: a slider showing its value, with a button that plays a sample at the chosen (unsaved) level. */
+  | 'volume';
 export interface FieldSpec {
   key: SettingKey;
   kind: FieldKind;
   /** number: bounds. */
   min?: number;
   max?: number;
+  /** money: 0 is also allowed, below `min` (the trial deposit: $0 = the card is checked, not charged). */
+  allowZero?: boolean;
   /** select / seg options; labels resolve at render time (current locale). */
   options?: () => readonly (readonly [string | number, string])[];
   placeholder?: string;
@@ -108,7 +112,7 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'defaultPlan', kind: 'seg', options: () => PLANS.map((p) => [p, tc(`enums.plan.${p}`)] as const) },
     { key: 'trialDays', kind: 'number', min: 0, max: 90 },
     { key: 'trialRequiresCard', kind: 'toggle' },
-    { key: 'cardCheckAmount', kind: 'money', min: CARD_CHECK_MIN, max: CARD_CHECK_MAX },
+    { key: 'cardCheckAmount', kind: 'money', min: CARD_CHECK_MIN, max: CARD_CHECK_MAX, allowZero: true },
     { key: 'reservedSubdomains', kind: 'lines' },
     { key: 'minSubdomainLength', kind: 'number', min: 3, max: 20 },
   ],
@@ -116,10 +120,15 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'defaultBrandColor', kind: 'color' },
     { key: 'defaultDataRegion', kind: 'seg', options: () => DATA_REGIONS.map((r) => [r, r] as const) },
     { key: 'footerText', kind: 'textarea' },
+    { key: 'documentAccentColor', kind: 'color' },
+    { key: 'marketingBrand', kind: 'seg', options: () => MARKETING_BRANDS.map((b) => [b, translate(`options.brand.${b}`)] as const) },
   ],
   legal: [
     { key: 'legalCompanyName', kind: 'text' },
     { key: 'legalAddress', kind: 'textarea' },
+    { key: 'legalTaxId', kind: 'text', placeholder: 'GB123456789' },
+    { key: 'legalTaxIdLabel', kind: 'text', placeholder: 'VAT' },
+    { key: 'legalWebsite', kind: 'url', placeholder: 'https://' },
     { key: 'termsUrl', kind: 'url', placeholder: 'https://' },
     { key: 'privacyUrl', kind: 'url', placeholder: 'https://' },
     { key: 'socialLinks', kind: 'lines' },
@@ -147,6 +156,8 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'consoleIpAllowlist', kind: 'lines', placeholder: '203.0.113.0/24' },
     { key: 'impersonationRequiresReason', kind: 'toggle' },
     { key: 'impersonationMaxMinutes', kind: 'number', min: 15, max: 240 },
+    { key: 'googleOneTapSchools', kind: 'toggle' },
+    { key: 'googleOneTapHosts', kind: 'lines', placeholder: 'learn.example.com' },
   ],
   billing: [
     {
@@ -160,11 +171,25 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
       options: () => [1, 2, 3, 4, 5].map((n) => [n, translate('options.retries', { count: n })] as const),
     },
     { key: 'autoSuspend', kind: 'toggle' },
+    {
+      key: 'invoicePaperSize',
+      kind: 'seg',
+      options: () => PAPER_SIZES.map((p) => [p, translate(`options.paper.${p}`)] as const),
+    },
+    { key: 'invoiceFooterNote', kind: 'textarea' },
+    { key: 'invoicePaymentTerms', kind: 'textarea' },
   ],
   notifications: [
     { key: 'weeklyDigest', kind: 'toggle' },
     { key: 'billingAlerts', kind: 'toggle' },
     { key: 'incidentAlerts', kind: 'toggle' },
+  ],
+  sounds: [
+    { key: 'soundsConsole', kind: 'toggle' },
+    { key: 'soundsDashboard', kind: 'toggle' },
+    { key: 'soundsSchoolSites', kind: 'toggle' },
+    { key: 'soundsMarketingSite', kind: 'toggle' },
+    { key: 'soundsVolume', kind: 'volume', min: 5, max: 100 },
   ],
   maintenance: [
     { key: 'maintenanceMode', kind: 'toggle' },
@@ -176,7 +201,12 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
 // ---------- Client-side rules ----------
 type ValidationKey = Exclude<
   Extract<Parameters<typeof translate>[0], `validation.${string}`>,
-  'validation.subdomain' | 'validation.socialLink' | 'validation.ip' | 'validation.tooMany' | 'validation.maxLength'
+  | 'validation.subdomain'
+  | 'validation.socialLink'
+  | 'validation.ip'
+  | 'validation.oneTapHost'
+  | 'validation.tooMany'
+  | 'validation.maxLength'
 >;
 // Messages resolve when validation runs, so they follow the current locale.
 const msg = (key: ValidationKey) => ({ error: () => translate(key) });
@@ -194,7 +224,11 @@ const int = (min: number, max: number, key: ValidationKey) =>
   z.number(msg('validation.wholeNumber')).int(msg('validation.wholeNumber')).min(min, msg(key)).max(max, msg(key));
 const oneOf = (values: readonly number[]) => z.number(msg('validation.choose')).refine((v) => values.includes(v), msg('validation.choose'));
 /** One entry per line: at most `max`, each passing `valid`. */
-const lines = (max: number, valid: (v: string) => boolean, bad: 'validation.subdomain' | 'validation.socialLink' | 'validation.ip') =>
+const lines = (
+  max: number,
+  valid: (v: string) => boolean,
+  bad: 'validation.subdomain' | 'validation.socialLink' | 'validation.ip' | 'validation.oneTapHost',
+) =>
   z.string().superRefine((v, ctx) => {
     const items = splitLines(v);
     if (items.length > max) ctx.addIssue({ code: 'custom', message: translate('validation.tooMany', { max }) });
@@ -220,14 +254,24 @@ const schema = z.object({
   cardCheckAmount: z
     .number(msg('validation.cardCheckRange'))
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, msg('validation.cents'))
-    .refine((v) => Math.round(v * 100) >= CARD_CHECK_MIN && Math.round(v * 100) <= CARD_CHECK_MAX, msg('validation.cardCheckRange')),
+    // $0 = no deposit (the card is checked, not charged); otherwise Stripe's minimum charge up to $100.
+    .refine((v) => Math.round(v * 100) >= 0 && Math.round(v * 100) <= CARD_CHECK_MAX, msg('validation.cardCheckRange'))
+    .refine((v) => Math.round(v * 100) === 0 || Math.round(v * 100) >= CARD_CHECK_MIN, msg('validation.cardCheckTooSmall')),
   reservedSubdomains: lines(200, (v) => isSubdomainLabel(v.toLowerCase()), 'validation.subdomain'),
   minSubdomainLength: int(3, 20, 'validation.subdomainLength'),
   defaultBrandColor: z.string().trim().refine(isHexColor, msg('validation.color')),
   defaultDataRegion: z.enum(DATA_REGIONS),
   footerText: maxLen(300),
+  documentAccentColor: z.string().trim().refine(isHexColor, msg('validation.color')),
+  marketingBrand: z.enum(MARKETING_BRANDS),
   legalCompanyName: maxLen(160),
   legalAddress: maxLen(300),
+  legalTaxId: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[A-Za-z0-9][A-Za-z0-9 .\-/]{1,39}$/.test(v), msg('validation.taxId')),
+  legalTaxIdLabel: maxLen(20),
+  legalWebsite: httpsOrBlank,
   termsUrl: httpsOrBlank,
   privacyUrl: httpsOrBlank,
   socialLinks: lines(10, isHttpsUrl, 'validation.socialLink'),
@@ -242,6 +286,9 @@ const schema = z.object({
   billingProvider: z.enum(BILLING_PROVIDERS, msg('validation.choose')),
   dunningRetries: int(1, 5, 'validation.choose'),
   autoSuspend: z.boolean(),
+  invoicePaperSize: z.enum(PAPER_SIZES, msg('validation.choose')),
+  invoiceFooterNote: maxLen(300),
+  invoicePaymentTerms: maxLen(500),
   requireStaffTwoFactor: z.boolean(),
   enforceSso: z.boolean(),
   sessionHours: oneOf(SESSION_HOURS),
@@ -249,9 +296,16 @@ const schema = z.object({
   consoleIpAllowlist: lines(50, isIpOrCidr, 'validation.ip'),
   impersonationRequiresReason: z.boolean(),
   impersonationMaxMinutes: int(15, 240, 'validation.impersonationRange'),
+  googleOneTapSchools: z.boolean(),
+  googleOneTapHosts: lines(200, (v) => isOneTapHost(v.toLowerCase()), 'validation.oneTapHost'),
   weeklyDigest: z.boolean(),
   billingAlerts: z.boolean(),
   incidentAlerts: z.boolean(),
+  soundsConsole: z.boolean(),
+  soundsDashboard: z.boolean(),
+  soundsSchoolSites: z.boolean(),
+  soundsMarketingSite: z.boolean(),
+  soundsVolume: int(5, 100, 'validation.volumeRange'),
   maintenanceMode: z.boolean(),
   maintenanceMessage: maxLen(300),
   maintenanceExemptTenants: z.array(z.string()).max(100),

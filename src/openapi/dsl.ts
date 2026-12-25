@@ -28,6 +28,8 @@ export type ResponseDef =
   | { kind: 'paginated'; schema: Schema; meta?: InlineSchema }
   /** `{ data: T[], meta: { has_more, next_cursor } }`: a newest-first keyset window (pass `next_cursor` as `?before=`). */
   | { kind: 'cursorPage'; schema: Schema }
+  /** `{ data: T[], meta: { next_cursor } }`: one page of an opaque-cursor list (pass `next_cursor` back as `?cursor=`). */
+  | { kind: 'cursorList'; schema: Schema }
   | { kind: 'noContent' }
   | { kind: 'file'; mime: string; filename: string };
 
@@ -36,6 +38,7 @@ export const resource = (schema: Schema, status: 200 | 201 | 202 = 200): Respons
 export const pagedResource = (schema: Schema): ResponseDef => ({ kind: 'resource', schema, status: 200, paged: true });
 export const paginated = (schema: Schema, meta?: InlineSchema): ResponseDef => ({ kind: 'paginated', schema, ...(meta ? { meta } : {}) });
 export const cursorPage = (schema: Schema): ResponseDef => ({ kind: 'cursorPage', schema });
+export const cursorList = (schema: Schema): ResponseDef => ({ kind: 'cursorList', schema });
 export const noContent = (): ResponseDef => ({ kind: 'noContent' });
 export const file = (mime: string, filename: string): ResponseDef => ({ kind: 'file', mime, filename });
 

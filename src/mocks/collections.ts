@@ -31,6 +31,16 @@ export interface TenantRow {
   checkoutFrozenAt?: string | null;
   /** A card saved with Coursiva (absent: paying tenants have one, trials don't). */
   cardVerified?: boolean;
+  /** The checkout's trial deposit (TenantDetail.trialDeposit); absent/null = none paid. */
+  trialDeposit?: {
+    amount: number;
+    /** Scenario knob: a held deposit's refundable remainder (default all of it). */
+    refundable?: number;
+    currency: string;
+    status: 'held' | 'credited' | 'refund_pending' | 'refunded' | 'refund_failed';
+    refundedAt: string | null;
+    refundRequestedAt?: string | null;
+  } | null;
   region: Region;
   /** Pending data-residency move (Laravel `tenants.region_request`); `region` stays put until the data is migrated. */
   regionRequest?: { region: Region; requestedAt: string; requestedBy: string } | null;
@@ -460,7 +470,7 @@ export interface InvoiceRow {
   attempts: number;
   nextRetryAt: string | null;
   dunningPaused: boolean;
-  /** Merchant of record that billed it (it retries on its own schedule); absent/null = Coursiva's own Stripe invoice. */
+  /** Merchant of record that billed it (it retries on its own schedule); absent/null = Coursiva's own Stripe invoice. `lemon_squeezy` is retired (old invoices only). */
   provider?: 'paddle' | 'lemon_squeezy' | null;
   /** Mock only: the card on file keeps declining, so a manual retry fails (Laravel: "declined again"). */
   cardDeclines?: boolean;
@@ -681,7 +691,7 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   defaultPlan: 'Launch',
   trialDays: 14,
   trialRequiresCard: true,
-  cardCheckAmount: 50,
+  cardCheckAmount: 100,
   billingCurrency: 'USD',
   reservedSubdomains: ['careers', 'press'],
   minSubdomainLength: 3,
@@ -689,10 +699,15 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   defaultBrandColor: '#4F46E5',
   defaultDataRegion: 'US',
   footerText: '',
+  documentAccentColor: '#4F46E5',
+  marketingBrand: 'auto',
   brandAssets: (['logo', 'logo_dark', 'favicon', 'og_image'] as const).map((slot) => ({ slot, url: null, updatedAt: null })),
   // Legal
   legalCompanyName: 'Coursiva Inc.',
   legalAddress: '548 Market St, San Francisco, CA 94104, United States',
+  legalTaxId: '',
+  legalTaxIdLabel: '',
+  legalWebsite: '',
   termsUrl: 'https://coursiva.io/terms',
   privacyUrl: 'https://coursiva.io/privacy',
   socialLinks: [],
@@ -705,6 +720,9 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   billingProvider: 'stripe',
   dunningRetries: 3,
   autoSuspend: true,
+  invoicePaperSize: 'auto',
+  invoiceFooterNote: '',
+  invoicePaymentTerms: '',
   // Security
   // Laravel's shipped default. While on, members without 2FA (Lee) only reach auth/* until they enrol.
   requireStaffTwoFactor: false,
@@ -714,10 +732,18 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   consoleIpAllowlist: [],
   impersonationRequiresReason: true,
   impersonationMaxMinutes: 30,
+  googleOneTapSchools: false,
+  googleOneTapHosts: [],
   // Notifications
   weeklyDigest: true,
   billingAlerts: true,
   incidentAlerts: true,
+  // Sound effects
+  soundsConsole: true,
+  soundsDashboard: true,
+  soundsSchoolSites: true,
+  soundsMarketingSite: false,
+  soundsVolume: 40,
   // Maintenance
   maintenanceMode: false,
   maintenanceMessage: '',
@@ -727,8 +753,10 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
 export interface Pricing {
   prices: Record<Plan, number>;
   annualDiscountPct: number;
+  /** On (default) = schools choose yearly (preselected) or monthly; off = yearly only (schools already on monthly keep it). Missing in an older stored row = on. */
+  monthlyBilling?: boolean;
 }
-export const pricing = singleton<Pricing>('pricing', () => ({ prices: { ...LIST_PRICE }, annualDiscountPct: 20 }));
+export const pricing = singleton<Pricing>('pricing', () => ({ prices: { ...LIST_PRICE }, annualDiscountPct: 20, monthlyBilling: true }));
 
 /** Extension key → plans that get it free (owned by Extensions, read by Entitlements and tenants). */
 export const extensionInclusions = singleton<Record<string, Plan[]>>('extensionInclusions', () => ({}));
@@ -758,6 +786,12 @@ export const extensionSettings = singleton<ExtensionSettings>('extensionSettings
   rulesOff: [],
 }));
 
+/**
+ * The platform default of which payment modes schools may use (`payments.school_modes`). Owned by Settings → Payments;
+ * the tenant drawer's Payments section derives each school's effective modes from it plus the per-school override.
+ */
+export const paymentModes = singleton<{ connect: boolean; ownKeys: boolean }>('paymentModes', () => ({ connect: true, ownKeys: false }));
+
 /** Platform-hosted live-room minutes per plan (owned by Video & storage). */
 export const liveRoomAllowance = singleton<Record<Plan, number>>('liveRoomAllowance', () => ({ ...LIVE_ROOM_DEFAULTS }));
 
@@ -777,7 +811,7 @@ export const notifications = collection<NotificationRow>('notifications', () => 
     tone: 'bad',
     createdAt: ago({ h: 2 }),
     readAt: null,
-    href: '/revenue',
+    href: '/revenue#revenue-dunning',
   },
   {
     id: 'nt_2',
@@ -795,7 +829,14 @@ export const notifications = collection<NotificationRow>('notifications', () => 
     readAt: null,
     href: '/tenants/tn_kodo',
   },
-  { id: 'nt_4', text: '5 failed sign-ins blocked on admin console', tone: 'bad', createdAt: ago({ d: 4 }), readAt: null, href: '/audit' },
+  {
+    id: 'nt_4',
+    text: '5 failed sign-ins blocked on admin console',
+    tone: 'bad',
+    createdAt: ago({ d: 4 }),
+    readAt: null,
+    href: '/audit?category=Security',
+  },
 ]);
 
 export interface SessionState {

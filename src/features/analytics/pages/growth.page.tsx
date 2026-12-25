@@ -1,11 +1,24 @@
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { Bar, Card, Empty, ErrorState, Kpi, Pagination, Screen, SkeletonRows } from '@/components/ui';
+import {
+  Bar,
+  Card,
+  Empty,
+  ErrorState,
+  Kpi,
+  Pagination,
+  Screen,
+  Skeleton,
+  LoadingRegion,
+  SkKpis,
+  SkTableRows,
+  enterRowRef,
+} from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { money, monthName, num, scoreTone, toneDot, toneFg } from '@/lib/format';
 import { useUrlState } from '@/lib/useUrlState';
 import { useGrowth, useHealthScores } from '../api';
-import { FunnelBar, KpiSkeletons } from '../components/charts';
+import { FunnelBar, SkBars } from '../components/charts';
 import { deltaTone, signed } from '../format';
 import { t as tPlain, useT } from '../i18n';
 import type { FunnelStage, Growth, HealthScore, OnboardingStage } from '../types';
@@ -44,6 +57,35 @@ function Kpis({ k }: { k: Growth['kpis'] }) {
       />
       <Kpi label={t('growth.kpis.logoChurn')} value={`${k.logoChurnPct}%`} {...d(k.logoChurnDeltaPts, 'pts', false)} />
     </div>
+  );
+}
+
+/** Placeholder for `HealthRows`: name (190 px), bar, score, driver; 11 px-padded rows (22 + 18 = 40 px + border). */
+function SkHealthRows({ rows }: { rows: number }) {
+  return (
+    <SkTableRows
+      template="190px minmax(120px,1fr) 34px minmax(0,290px)"
+      rows={rows}
+      rowStyle={{ gap: 14, padding: '11px 0' }}
+      cells={['80%', { w: '100%', h: 10, r: 5 }, 28, '70%']}
+    />
+  );
+}
+
+/** Placeholder for the cohort heat map: a month header and `COHORT_COLS` cells of 30 px per cohort row, 4 px apart. */
+function SkCohorts() {
+  return (
+    <LoadingRegion>
+      <div className="stack" style={{ gap: 4, marginTop: 4 }}>
+        {Array.from({ length: 7 }, (_, r) => (
+          <div key={r} style={{ display: 'grid', gridTemplateColumns: `38px repeat(${COHORT_COLS}, 1fr)`, gap: 4, minWidth: 300 }}>
+            {Array.from({ length: COHORT_COLS + 1 }, (_, c) => (
+              <Skeleton key={c} h={r === 0 ? 14 : 30} r={5} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </LoadingRegion>
   );
 }
 
@@ -201,7 +243,7 @@ function HealthRows({ rows, link }: { rows: HealthScore[]; link: (id: string, na
   return (
     <ul className="stack plain-list">
       {rows.map((h) => (
-        <li key={h.tenantId} className="row wrap" style={{ gap: 14 }}>
+        <li ref={enterRowRef} key={h.tenantId} className="row wrap" style={{ gap: 14 }}>
           <span className="ellipsis" style={{ width: 190, fontWeight: 600, flexShrink: 0 }}>
             {link(h.tenantId, h.name)}
           </span>
@@ -231,7 +273,7 @@ function AllHealthScores({
 }) {
   const t = useT();
   const q = useHealthScores(page);
-  if (q.isPending) return <SkeletonRows rows={8} h={20} />;
+  if (q.isPending) return <SkHealthRows rows={8} />;
   if (q.isError) return <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />;
   if (q.data.data.length === 0) return <Empty>{t('growth.health.empty')}</Empty>;
   return (
@@ -271,11 +313,17 @@ export default function GrowthPage() {
 
   return (
     <Screen max={1150} label={t('growth.title')}>
-      {g ? <Kpis k={g.kpis} /> : <KpiSkeletons n={5} />}
+      {g ? (
+        <Kpis k={g.kpis} />
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={5} />
+        </LoadingRegion>
+      )}
 
       <div className="grid-2">
-        <Card title={t('growth.funnel.title')}>{g ? <AcquisitionFunnel funnel={g.funnel} /> : <SkeletonRows rows={5} h={24} />}</Card>
-        <Card title={t('growth.cohorts.title')}>{g ? <CohortTable cohorts={g.cohorts} /> : <SkeletonRows rows={6} h={24} />}</Card>
+        <Card title={t('growth.funnel.title')}>{g ? <AcquisitionFunnel funnel={g.funnel} /> : <SkBars rows={5} h={18} />}</Card>
+        <Card title={t('growth.cohorts.title')}>{g ? <CohortTable cohorts={g.cohorts} /> : <SkCohorts />}</Card>
       </div>
 
       <Card
@@ -301,7 +349,7 @@ export default function GrowthPage() {
         {allHealth ? (
           <AllHealthScores page={healthPage} onPage={(p) => setF({ healthPage: String(p) })} link={tenantLink} />
         ) : !g ? (
-          <SkeletonRows rows={5} h={20} />
+          <SkHealthRows rows={5} />
         ) : g.healthScores.length === 0 ? (
           <Empty>{t('growth.health.empty')}</Empty>
         ) : (
@@ -311,15 +359,15 @@ export default function GrowthPage() {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         <Card title={t('growth.onboarding.title')} style={{ flex: '1.3 1 380px', minWidth: 0 }}>
-          {g ? <Onboarding g={g} /> : <SkeletonRows rows={5} h={22} />}
+          {g ? <Onboarding g={g} /> : <SkBars rows={5} h={16} />}
         </Card>
         <Card title={t('growth.stuck.title')} style={{ flex: '1 1 300px', minWidth: 0 }}>
           {!g ? (
-            <SkeletonRows rows={2} h={30} />
+            <SkTableRows template="1fr" cells={[{ w: '70%', h: 34 }]} rows={2} rowStyle={{ padding: '11px 0' }} />
           ) : g.stuck.length ? (
             <ul className="stack plain-list">
               {g.stuck.map((s) => (
-                <li key={s.tenantId} className="row" style={{ display: 'block' }}>
+                <li ref={enterRowRef} key={s.tenantId} className="row" style={{ display: 'block' }}>
                   <div style={{ fontWeight: 600 }}>{tenantLink(s.tenantId, s.name)}</div>
                   <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
                     {t('growth.stuck.line', { stage: onboardingLabel(s.stage), count: s.days })}

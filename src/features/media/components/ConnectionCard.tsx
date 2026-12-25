@@ -10,6 +10,8 @@ import { toast } from '@/store/ui';
 import { useConnect, useDisconnect, type ConnectionKind } from '../api';
 import { useT } from '../i18n';
 import type { Connection, ConnectionTest, CredentialsInput } from '../types';
+import { WebhookSetup } from './WebhookSetup';
+import { maskedSecret } from '@/lib/secretMask';
 
 type SaveInput = CredentialsInput & { key: string };
 
@@ -76,6 +78,7 @@ export function ConnectionCard({
 
   return (
     <section
+      id={`conn-${c.key}`}
       aria-label={c.name}
       style={{ border: '1px solid var(--bd)', borderRadius: 11, padding: 14, minWidth: 0, display: 'flex', flexDirection: 'column' }}
     >
@@ -126,8 +129,8 @@ export function ConnectionCard({
             // A fixed choice: a switch, never a text box. Picking the stored value again clears the draft.
             const stored = fd.value ?? fd.default ?? fd.options[0]?.value ?? '';
             return (
-              <div key={fd.key} className="hstack" style={{ gap: 9, alignItems: 'center' }}>
-                <span className="faint" style={{ fontSize: 11.5 }}>
+              <div key={fd.key} className="vstack" style={{ gap: 6 }}>
+                <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>
                   {fd.label}
                 </span>
                 <Seg
@@ -167,8 +170,10 @@ export function ConnectionCard({
                     fd.value
                       ? t('connection.valuePlaceholder', { label: fd.label, value: fd.value })
                       : fd.configured
-                        ? t('connection.configuredPlaceholder', { label: fd.label, last4: fd.last4 ?? '' })
-                        : fd.label
+                        ? t('connection.configuredPlaceholder', { label: fd.label, mask: maskedSecret(fd.last4) })
+                        : fd.default
+                          ? t('connection.defaultPlaceholder', { label: fd.label, value: fd.default })
+                          : fd.label
                   }
                   aria-label={t('connection.fieldLabel', { name: c.name, label: fd.label })}
                   aria-invalid={err ? true : undefined}
@@ -199,11 +204,17 @@ export function ConnectionCard({
           );
         })}
       </div>
+      {/* Webhook setup and the actions sit together at the card's foot, so they line up across a row of cards. */}
+      {c.webhooks && c.webhooks.length > 0 && (
+        <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+          <WebhookSetup webhooks={c.webhooks} name={c.name} fieldKeys={c.fields.map((fd) => fd.key)} />
+        </div>
+      )}
       {children}
       {rejected && <FormError>{rejected}</FormError>}
       {connect.error && !apiErr && <FormError>{errorMessage(connect.error)}</FormError>}
       {manage && (
-        <div className="hstack" style={{ gap: 8, marginTop: 'auto', paddingTop: 10 }}>
+        <div className="hstack" style={{ gap: 8, marginTop: c.webhooks?.length ? 0 : 'auto', paddingTop: 10 }}>
           {(!c.connected || typed) && (
             <button type="button" className="btn btn--sm" style={{ flex: 1 }} disabled={connect.isPending} onClick={save}>
               {connect.isPending ? t('connection.verifying') : c.connected ? t('connection.reverify') : t('connection.connect')}

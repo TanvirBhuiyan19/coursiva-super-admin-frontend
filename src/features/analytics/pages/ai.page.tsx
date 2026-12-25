@@ -14,9 +14,14 @@ import {
   Pagination,
   Screen,
   Select,
-  SkeletonRows,
+  LoadingRegion,
+  SkKpis,
+  SkTableRows,
+  SkText,
+  Skeleton,
   Spinner,
   TRow,
+  UnsavedChangesGuard,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
@@ -27,7 +32,7 @@ import { applyServerErrors, useZodForm } from '@/lib/useForm';
 import { useUrlState } from '@/lib/useUrlState';
 import { toast } from '@/store/ui';
 import { useAiTenants, useAiUsage, useSetAiThrottle, useUpdateAiSettings } from '../api';
-import { KpiSkeletons } from '../components/charts';
+import { SkBars } from '../components/charts';
 import { t as tPlain, useT } from '../i18n';
 import { ROUTING_POLICIES, type AiFeature, type AiTenantUsage, type AiUsage, type RoutingPolicy } from '../types';
 
@@ -76,7 +81,8 @@ function CapCard({ ai }: { ai: AiUsage }) {
     .join(' · ');
 
   return (
-    <Card title={t('ai.cap.title')} right={<span className="card-sub">{t('ai.cap.usedThisMonth', { pct: ratio })}</span>}>
+    <Card id="ai-cap" title={t('ai.cap.title')} right={<span className="card-sub">{t('ai.cap.usedThisMonth', { pct: ratio })}</span>}>
+      <UnsavedChangesGuard when={form.formState.isDirty} />
       <div className="hstack wrap" style={{ gap: 12, alignItems: 'flex-start', marginTop: 4 }}>
         <form onSubmit={(e) => void onSubmit(e)} noValidate className="hstack wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
           <Field label={t('ai.cap.field')} error={form.formState.errors.monthlyCap?.message}>
@@ -121,6 +127,42 @@ function CapCard({ ai }: { ai: AiUsage }) {
         {!allowed && ` ${t('ai.cap.noPermission')}`}
       </p>
     </Card>
+  );
+}
+
+/** Placeholder for `TenantTable`: the real head and 11 px-padded two-line rows (33 + 22 = 55 px). */
+function SkTenantRows({ rows }: { rows: number }) {
+  return (
+    <SkTableRows
+      template={COLS}
+      min={680}
+      head
+      rows={rows}
+      rowStyle={{ gap: 10, padding: '11px 0' }}
+      cells={['two', '70%', 'two', '60%', '60%', '50%', { w: 56, h: 28, r: 8 }]}
+    />
+  );
+}
+
+/** Placeholder for `CapCard`: title, the cap field + save button, the usage bar, the explainer paragraph. */
+function SkCapCard() {
+  return (
+    <LoadingRegion>
+      <div className="card">
+        <Skeleton h={16} w="25%" style={{ marginBottom: 14 }} />
+        <div className="hstack" style={{ gap: 8, alignItems: 'flex-end' }}>
+          <div className="stack" style={{ gap: 6 }}>
+            <Skeleton h={12} w={90} />
+            <Skeleton h={36} w={130} r={8} />
+          </div>
+          <Skeleton h={33} w={64} r={8} />
+        </div>
+        <Skeleton h={10} r={5} style={{ marginTop: 14 }} />
+        <div style={{ marginTop: 10 }}>
+          <SkText lines={2} />
+        </div>
+      </div>
+    </LoadingRegion>
   );
 }
 
@@ -212,7 +254,7 @@ function TenantTable({ rows }: { rows: AiTenantUsage[] }) {
 function AllTenants({ page, onPage }: { page: number; onPage: (p: number) => void }) {
   const t = useT();
   const q = useAiTenants(page);
-  if (q.isPending) return <SkeletonRows rows={8} h={22} />;
+  if (q.isPending) return <SkTenantRows rows={8} />;
   if (q.isError) return <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />;
   return (
     <>
@@ -310,10 +352,12 @@ export default function AiPage() {
           ]}
         />
       ) : (
-        <KpiSkeletons n={5} />
+        <LoadingRegion>
+          <SkKpis count={5} />
+        </LoadingRegion>
       )}
 
-      {ai ? <CapCard ai={ai} /> : <SkeletonRows rows={3} h={24} />}
+      {ai ? <CapCard ai={ai} /> : <SkCapCard />}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         <Card
@@ -340,7 +384,7 @@ export default function AiPage() {
           ) : ai ? (
             <TenantTable rows={ai.tenants} />
           ) : (
-            <SkeletonRows rows={7} h={22} />
+            <SkTenantRows rows={7} />
           )}
         </Card>
         <Card title={t('ai.byFeature.title')} style={{ flex: '1 1 300px', minWidth: 0 }}>
@@ -351,7 +395,7 @@ export default function AiPage() {
               <Empty>{t('ai.byFeature.empty')}</Empty>
             )
           ) : (
-            <SkeletonRows rows={4} h={22} />
+            <SkBars rows={4} h={8} />
           )}
         </Card>
       </div>

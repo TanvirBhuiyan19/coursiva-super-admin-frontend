@@ -84,6 +84,14 @@ docs/openapi.yaml generated OpenAPI 3.1 spec (`npm run openapi`) — never edit 
   Plans, Extensions, Entitlements, Backup) use `SectionedPage` + one `SectionPanel` per section, with the active section
   in `?section=` via `useSection` (`lib/useSection.ts`). Import them from `@/components/ui/Sectioned` (kept out of the
   barrel so they stay off the critical path). Dashboards and single big lists don't use it.
+- **Deep links land on the exact card:** `path?section=<id>#<card-id>`. Give the target `<Card id>` / `<Field anchor>` /
+  `<SettingRow anchor>` a stable readable id, register it (and any new section or URL param) in `app/deepLinks.ts`, and
+  link to it; `Screen`/`SectionedPage` scroll to, focus and ring it (`components/ui/deepLink.ts`). Backend console hrefs
+  come only from Go `internal/consolelinks` + Laravel `ConsoleLinks`. `src/test/deepLinks.test.ts` fails on any mismatch.
+- **Menus and filters are one style everywhere.** Switching views/areas inside a screen = `SectionedPage` (nested routes: `href` + `onChange` → navigate), never chip or link rows.
+  Single-choice filters and period pickers = `ChipGroup` (≤ 6 options: compact segmented radiogroup; more: compact labelled select) with a short
+  `caption` (`tc('filters.*')`); a page's filters sit on one `.toolbar` row (filters in a `.toolbar-group` at the start, search / dates / actions at the end).
+  `Chip` is only for multi-select tags and toggles.
 - Dates via `timeAgo`, `formatDate`, `formatDateTime`; numbers via `num`, `money`, `moneyFine`, `moneyCompact`.
 
 ### Internationalisation (lint-enforced)

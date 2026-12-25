@@ -1,4 +1,4 @@
-import { Badge, Dot, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { Badge, Dot, Empty, ErrorState, Pagination, LoadingRegion, Skeleton, enterRowRef } from '@/components/ui';
 import type { Paginated } from '@/lib/api/types';
 import { timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -22,15 +22,28 @@ export function TicketList({ query, selectedId, onSelect, onPage, onClear }: Pro
   const rows = query.data?.data ?? [];
   return (
     <section
+      id="support-tickets"
       className="card card--flush"
       aria-label={t('list.label')}
       aria-busy={query.isFetching}
       style={{ flex: '1 1 280px', minWidth: 0, padding: 0 }}
     >
       {query.isPending ? (
-        <div style={{ padding: 16 }}>
-          <SkeletonRows rows={5} h={40} />
-        </div>
+        <LoadingRegion>
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} style={{ padding: '13px 16px 13px 16px', borderBottom: '1px solid var(--bd2)' }}>
+              <div className="hstack" style={{ gap: 8, justifyContent: 'space-between' }}>
+                <Skeleton h={14} w={`${60 - ((i * 8) % 24)}%`} />
+                <Skeleton h={11} w={36} />
+              </div>
+              <Skeleton h={12} w="85%" style={{ marginTop: 6 }} />
+              <div className="hstack" style={{ gap: 6, marginTop: 8 }}>
+                <Skeleton h={18} w={52} r={9} />
+                <Skeleton h={18} w={60} r={9} />
+              </div>
+            </div>
+          ))}
+        </LoadingRegion>
       ) : rows.length === 0 ? (
         <Empty
           action={
@@ -47,7 +60,7 @@ export function TicketList({ query, selectedId, onSelect, onPage, onClear }: Pro
             const on = tk.id === selectedId;
             const tone = slaTone(tk.slaState);
             return (
-              <li key={tk.id}>
+              <li ref={enterRowRef} key={tk.id}>
                 <button
                   type="button"
                   aria-current={on ? 'true' : undefined}

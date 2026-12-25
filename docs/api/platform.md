@@ -37,9 +37,15 @@ The incident is the same record the header reads from `GET /status` (see [shell.
 { data: {
   incident: { title, posted_at, service_ids: [] } | null,
   status_page_url: "https://status.{primary_domain}",
-  services: [{ id, name, uptime_90d, status: Operational|Degraded }]
+  services: [{ id, name, uptime_90d, status: Operational|Degraded }],
+  readiness: { apex_ips_configured: bool, edge_rules_near_limit: bool, edge_rules_used: int | null, edge_rules_limit: int }
 } }
 ```
+
+`readiness` is the domain readiness block: `apex_ips_configured` is false while `PLATFORM_APEX_IPS` is empty (schools can only connect `www.{apex}`);
+`edge_rules_near_limit` is true once the redirect rules we write to the Cloudflare zone (hosts share rules, so far fewer than domains) reach 80% of
+`CLOUDFLARE_RULES_LIMIT` (default 125; non-positive reads as the default). `edge_rules_used` is null (and near-limit false) when the count could not
+be read. The console renders both under the services list. Identical in both backends.
 
 A service is `Degraded` while an open incident lists it in `service_ids`.
 
@@ -191,19 +197,30 @@ server verifies them with the provider, stores them encrypted and uses them at o
 Types: `PlatformConnection`, `ConnectionInput`, `ConnectionTestResult` in `src/features/platform/types.ts`. Mock:
 `src/features/platform/mock.ts` (`CONNECTIONS`).
 
+**Webhook setup.** Every connection (and DRM provider / storage backend) also carries `webhooks: ConnectionWebhook[]`
+(`[]` when the service sends none; type in `src/features/media/types.ts`, mock in `src/mocks/webhooks.ts`): `{ id,
+label, url, events[], notes[{ label, value }], auth, auth_note, secret_field, secret_field_label, optional,
+optional_note, automatic, status, setup_url, steps[], last_delivery_at }`. `url` is the full URL on the API's webhook
+origin (`WEBHOOK_BASE_URL`, else `APP_BASE_URL`); `events` are exactly the types the handler processes; `notes` are the
+other choices at the provider (Stripe: _Events from_, _API version_, _Payload style_). `status`: `set` · `set_env`
+(the server environment provides the secret) · `missing` (every delivery is refused) · `optional` (missing, but the
+feature works without it, e.g. Mux polls). `last_delivery_at`: the newest verified delivery within 7 days, else null.
+Never a secret value. Stripe has two: `stripe` (Your account) and `stripe_connect` (Connected accounts). The card shows
+them in a "Webhook" section with copy buttons for the URL and the events (`WebhookSetup`, `src/features/media`).
+
 | Endpoint                                | Permission                                         | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | --------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /platform/connections`             | `platform.view`                                    | `[{ key, name, description, role, kind, connected, verified_at, fields[], capabilities[] }]`. `capabilities`: `[{ key, label, on }]`, the [feature availability](#feature-availability) switches of the capabilities that need this connection (the card's "Available to schools" switches; same `PUT /platform/availability/{key}`). `kind`: `payments` · `cdn` · `push` · `email` · `ads` · `insights` · `ai` · `security` · `monitoring` · `video` · `oauth` (plus `storage` · `drm`, shown on Media). Field: `key, label, secret, configured, last4, value, options, default`. `last4` only for stored values of 12+ characters; `value` only for non-secret fields. `options` (`[{ value, label }]` or null): a fixed choice shown as a switch, not a text box (e.g. Cloudflare Registrar `mode`); `default`: the value in effect while none is stored. |
 | `PUT /platform/connections/{key}`       | `platform.manage` (payments also `billing.manage`) | Body `{ credentials: [{ field, value }] }`. Blank or omitted fields keep their stored value; after merging every required field must be set (422 `credentials.{field}`, e.g. `Enter the Secret key.`, `The secret key should start with sk_live_ or …`). The provider refuses → 422 `credentials` (`Stripe rejected these credentials: …`), shown on the card. Needs a password confirmed in the last 15 minutes: 423 `password_confirmation_required` (see [auth.md](auth.md)).                                                                                                                                                                                                                                                                                                                                                                             |
-| `DELETE /platform/connections/{key}`    | as above                                           | Deletes the stored credentials → the connection (`connected: false`). 409 for `paddle` / `lemon_squeezy` (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `DELETE /platform/connections/{key}`    | as above                                           | Deletes the stored credentials → the connection (`connected: false`). 409 for `paddle` (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `POST /platform/connections/{key}/test` | `platform.manage`                                  | Re-verifies → `{ ok, latency_ms, message }`; 409 when not connected. No audit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-Keys: `stripe` (secret key, publishable key, webhook signing secret, optional Connect webhook signing secret) · `paddle`, `lemon_squeezy` (below) · `paypal_payouts` (kind payments: client ID, client secret, optional webhook ID, mode `sandbox`|`live` default sandbox — Coursiva's partner payouts by PayPal, verified by issuing a token; webhook `/api/v1/webhooks/paypal-payouts?scope=platform`; `PAYPAL_PAYOUTS_*` only as the fallback; docs/payouts.md) · `cloudflare` (API token, zone ID) · `cloudflare_registrar` (below) · `expo` (access token; only
+Keys: `stripe` (secret key, publishable key, webhook signing secret, optional Connect webhook signing secret) · `paddle` (below) · `paypal_payouts` (kind payments: client ID, client secret, optional webhook ID, mode `sandbox`|`live` default sandbox — Coursiva's partner payouts by PayPal, verified by issuing a token; webhook `/api/v1/webhooks/paypal-payouts?scope=platform`; `PAYPAL_PAYOUTS_*` only as the fallback; docs/payouts.md) · `cloudflare` (API token, zone ID) · `cloudflare_registrar` (below) · `expo` (access token; only
 needed when the Expo project enables enhanced push security; Expo refuses → `Expo push rejected these credentials: the
 access token was refused`) · `postmark` (server token, optional message stream, optional secret `webhook_password` — 24+ characters without spaces or
 colons, else 422 `Use at least 24 characters without spaces or colons, e.g. from \`openssl rand -hex 24\`.`; the HTTP Basic
 auth password of the bounce/complaint webhook `{API}/api/v1/webhooks/postmark`, backend docs/communications.md) · `smtp`(host, port, security`STARTTLS`/`SSL/TLS`, username, password;
-Postmark wins when both are connected) · `google_ads`, `microsoft_ads`, `google_crux`(below) ·`anthropic`, `assemblyai`(below) ·`clamav`, `turnstile`, `metrics`(below) ·`daily`(below) ·`oauth_{provider}` (below).
+Postmark wins when both are connected) · `google_ads`, `microsoft_ads`, `google_crux`(below) ·`anthropic`, `openai`, `gemini`, `perplexity`, `assemblyai`(below) ·`clamav`, `turnstile`, `metrics`(below) ·`daily`(below) ·`oauth_{provider}` (below).
 
 Screen sections, in this order: Payments · Custom domains · Push notifications · Platform email · Ads & channels ·
 Insights · AI studio · Security · Monitoring · Live video · Sign-in apps
@@ -267,6 +284,25 @@ live** with the provider (refused → 422 `credentials`):
 
 Descriptions: `Claude for the AI studio (outlines, quizzes, grading, copy, captions translation, tutor) · an API key from
 the Claude Console` · `Speech-to-text for AI captions and lesson transcripts`.
+
+**AI visibility answer engines** (school SEO v2 wave 5, backend docs/website.md → SEO v2, wave 5): each school's tracked
+prompts are also asked to ChatGPT, Gemini and Perplexity through their APIs with web search (Claude keeps the
+`anthropic` key). Same `kind: ai` section, in this order after `anthropic`: `openai`, `gemini`, `perplexity`, then
+`assemblyai`. No environment fallback.
+
+| Key          | Name          | Fields                                                                                                    | Check (message)                                                                                                                                                                                                                  |
+| ------------ | ------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openai`     | OpenAI        | `api_key` (secret), `model` (optional, `default: "gpt-6-luna"`), `input_price`, `output_price` (optional) | `^sk-[A-Za-z0-9_-]{20,}$` — `An OpenAI API key starts with sk- (OpenAI platform → API keys).` Verified live (`GET /v1/models`).                                                                                                  |
+| `gemini`     | Google Gemini | `api_key` (secret), `model` (optional, `default: "gemini-3.5-flash-lite"`), prices                        | `^[A-Za-z0-9_-]{30,64}$` — `A Gemini API key is 30–64 letters, digits, - or _ (Google AI Studio → API keys).` Verified live (`GET /v1beta/models`).                                                                              |
+| `perplexity` | Perplexity    | `api_key` (secret), `model` (optional, `default: null` = the fast preset's model), prices                 | `^pplx-[A-Za-z0-9_-]{20,}$` — `A Perplexity API key starts with pplx- (Perplexity → API settings).` Format check only (its model list is unauthenticated), so `…/test` answers `ok: true` once the stored key passes the format. |
+
+- `model` (non-secret): `^[A-Za-z0-9][A-Za-z0-9._/:-]{1,99}$` — `Enter a model id as the provider lists it (letters, digits, . - _ / :).`
+  An empty text field with a `default` shows it in the placeholder (`Model · default gpt-6-luna`).
+- `input_price` / `output_price` (non-secret, "Input price ($ per million tokens)" / "Output price ($ per million
+  tokens)"): `^\d{1,4}(\.\d{1,4})?$` — `Enter dollars per million tokens, e.g. 0.10.` Only for the recorded cost (0 when unset).
+- Descriptions: `ChatGPT answers with web search for AI visibility (Responses API, web_search tool) · an API key from the
+OpenAI platform` · `Gemini answers grounded with Google Search for AI visibility · an API key from Google AI Studio` ·
+  `Perplexity answers with web search for AI visibility (Agent API, effort fast) · an API key from the Perplexity API settings`.
 
 ### Security (`kind: security`) and monitoring (`kind: monitoring`)
 
@@ -341,9 +377,9 @@ Audit (Security): `Connected {name}` · `Updated credentials for {name}` · `Dis
 
 ### Payment providers (`kind: payments`)
 
-Listed in this order: Stripe, Paddle, Lemon Squeezy. **Writing any of them (PUT, DELETE) needs `platform.manage` and
+Listed in this order: Stripe, Paddle. **Writing any of them (PUT, DELETE) needs `platform.manage` and
 `billing.manage`**; the screen shows them read-only otherwise. Which one bills new checkouts is the
-`billing_provider` setting ([settings.md](settings.md#billing_provider)); Paddle and Lemon Squeezy are merchants of record.
+`billing_provider` setting ([settings.md](settings.md#billing_provider)); Paddle is a merchant of record.
 
 **`paddle`** — `School subscriptions through Paddle Billing (merchant of record: Paddle collects, handles tax and issues the invoices)`
 
@@ -359,33 +395,18 @@ are checked against the token), then the product is read with the key on the tok
 `credentials`: `Paddle rejected these credentials: the API key and the client-side token are from different environments (sandbox and live)` ·
 `… there is no product pro_… in this sandbox account` · `… the product pro_… is archived` · the provider's own message for a refused key.
 
-**`lemon_squeezy`** — `School subscriptions through Lemon Squeezy (merchant of record) · plans only: one subscription variant per plan and cycle`
-
-| Field                                                                                        | Label                                                         | Secret | Check                                                             |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------ | ----------------------------------------------------------------- |
-| `api_key`                                                                                    | API key                                                       | yes    | ≥ 40 characters                                                   |
-| `store_id`                                                                                   | Store ID                                                      | no     | digits (`The store ID is a number, e.g. 12345.`)                  |
-| `webhook_secret`                                                                             | Webhook signing secret                                        | yes    | 6–40 characters                                                   |
-| `variant_{launch,growth,scale}_{monthly,annual}` (six fields, e.g. `variant_growth_monthly`) | `{Plan} {cycle} variant ID`, e.g. `Growth monthly variant ID` | no     | digits (`The Growth monthly variant ID is a number, e.g. 12345.`) |
-
-Verification: the key must read the store; each variant must exist, belong to that store, be a subscription billed
-every month (monthly) / year (annual), and cost exactly the console price book's price for that plan and cycle
-(annual = 12 × the discounted monthly price). Refusals → 422 `credentials`, e.g.
-`Lemon Squeezy rejected these credentials: variant 13 (Growth monthly) costs $299, but the price book says $399`.
-
-Disconnecting (`DELETE`) `paddle` or `lemon_squeezy` → **409**:
+Disconnecting (`DELETE`) `paddle` → **409**:
 
 - while it is the billing provider: `Paddle is the billing provider. Choose another one in Settings → Billing & dunning first.`
-- while schools are still billed through it: `1 school is still billed through Lemon Squeezy. Disconnecting would stop their renewals from being recorded.`
+- while schools are still billed through it: `1 school is still billed through Paddle. Disconnecting would stop their renewals from being recorded.`
   (`{n} schools are …`).
 
 Webhook endpoints to register with each provider (shown in the Payments card's subtitle):
 
-| Provider      | Endpoint                                   | Events                                                                  |
-| ------------- | ------------------------------------------ | ----------------------------------------------------------------------- |
-| Stripe        | `{API base}/api/v1/webhooks/stripe`        | as configured for Stripe                                                |
-| Paddle        | `{API base}/api/v1/webhooks/paddle`        | `subscription.*`, `transaction.completed`, `transaction.payment_failed` |
-| Lemon Squeezy | `{API base}/api/v1/webhooks/lemon-squeezy` | subscription and subscription payment events                            |
+| Provider | Endpoint                            | Events                                                                  |
+| -------- | ----------------------------------- | ----------------------------------------------------------------------- |
+| Stripe   | `{API base}/api/v1/webhooks/stripe` | as configured for Stripe                                                |
+| Paddle   | `{API base}/api/v1/webhooks/paddle` | `subscription.*`, `transaction.completed`, `transaction.payment_failed` |
 
 ## Feature availability
 
@@ -395,7 +416,9 @@ app — above plans, extensions and per-school overrides. A capability is **avai
 switch is on) and its `requires` connections are connected (all of them; any one when `requires_any`). An unavailable
 capability is hidden everywhere — dashboard nav and screens, student site (404), API (`403 feature_unavailable`,
 `reason: platform_disabled`, `capability`), jobs — never shown disabled. Extensions in `extensions[]` leave the store,
-trials and marketing pricing; schools already paying keep their billing (comp or cancel them from Billing).
+trials and marketing pricing, and **nobody is billed for them while unavailable**: a school that added one keeps it,
+paused (not on renewals, previews, prorations, MRR or a merchant of record's price), and is billed again from its next
+invoice once it is available — no back-charge. The all-access bundle's price is unchanged.
 Schools learn it from `/auth/me` `unavailable: string[]` (dashboard) and the public site payload `unavailable`.
 Storage: `platform_settings` `availability.switches` (`{key: bool}`), cached and shared by both backends. Mock:
 `CAPABILITIES` in `src/features/platform/mock.ts` (per-network, per-provider and per-app entries are generated from

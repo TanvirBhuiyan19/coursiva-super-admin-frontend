@@ -1,7 +1,7 @@
 // Email deliverability → sender reputation: Coursiva Mail's sending IPs (shared pool and dedicated, checked daily on
 // Spamhaus ZEN) and the schools' dedicated IP requests. A dedicated Postmark server token is write-only.
 import { useId, useState } from 'react';
-import { Badge, Card, ConfirmButton, Empty, Field, FormError, Input, SkeletonRows, Spinner, TRow } from '@/components/ui';
+import { Badge, Card, ConfirmButton, Empty, Field, FormError, Input, Spinner, TRow, enterRowRef, SkTableRows } from '@/components/ui';
 import { Pagination } from '@/components/ui/Pagination';
 import { ApiError } from '@/lib/api/errors';
 import type { Tone } from '@/lib/domain';
@@ -119,12 +119,22 @@ export function SendingIps({ canManage, monitored }: { canManage: boolean; monit
   const t = useT();
   const q = useSendingIps();
   return (
-    <Card title={t('deliver.rep.ipsTitle')} style={{ padding: '18px 20px' }}>
+    <Card id="deliver-ips" title={t('deliver.rep.ipsTitle')} style={{ padding: '18px 20px' }}>
       <p className="muted t-sm" style={{ margin: '0 0 6px' }}>
         {monitored ? t('deliver.rep.ipsIntro') : t('deliver.rep.notMonitored')}
       </p>
       <div className="table-scroll">
-        <div role="table" aria-label={t('deliver.rep.ipsTitle')}>
+        {q.isPending && (
+          <SkTableRows
+            template={IP_COLS}
+            min={720}
+            head
+            rows={3}
+            rowStyle={{ gap: 10, padding: '10px 0' }}
+            cells={['70%', '60%', '80%', '70%', 40]}
+          />
+        )}
+        <div role="table" aria-label={t('deliver.rep.ipsTitle')} hidden={q.isPending}>
           <TRow cols={IP_COLS} min={720} head style={{ gap: 10, fontSize: 10.5 }}>
             <div role="columnheader">{t('deliver.rep.cols.ip')}</div>
             <div role="columnheader">{t('deliver.rep.cols.kind')}</div>
@@ -134,7 +144,6 @@ export function SendingIps({ canManage, monitored }: { canManage: boolean; monit
               <span className="sr-only">{t('deliver.rep.cols.actions')}</span>
             </div>
           </TRow>
-          {q.isPending && <SkeletonRows rows={3} h={20} />}
           {q.data?.map((ip) => (
             <IpRow key={ip.id} ip={ip} canManage={canManage} />
           ))}
@@ -204,7 +213,7 @@ function Request({ r, canManage }: { r: DedicatedIpRequest; canManage: boolean }
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   return (
-    <li className="row" style={{ display: 'block', padding: '12px 0', fontSize: 12.5 }}>
+    <li ref={enterRowRef} className="row" style={{ display: 'block', padding: '12px 0', fontSize: 12.5 }}>
       <div className="hstack wrap" style={{ gap: 8 }}>
         <span style={{ fontWeight: 600, flex: 1 }}>{r.tenantName}</span>
         <Badge tone={REQ_TONE[r.status]} style={{ fontSize: 11, padding: '3px 8px' }}>
@@ -278,12 +287,12 @@ export function DedicatedRequests({ canManage }: { canManage: boolean }) {
   const [page, setPage] = useState(1);
   const q = useDedicatedIpRequests(page);
   return (
-    <Card title={t('deliver.rep.requestsTitle')} style={{ padding: '18px 20px' }}>
+    <Card id="deliver-dedicated" title={t('deliver.rep.requestsTitle')} style={{ padding: '18px 20px' }}>
       <p className="muted t-sm" style={{ margin: '0 0 4px' }}>
         {t('deliver.rep.requestsIntro')}
       </p>
       {q.isPending ? (
-        <SkeletonRows rows={3} h={20} />
+        <SkTableRows template="minmax(0,1fr)" rows={3} rowStyle={{ padding: '12px 0' }} cells={['two']} />
       ) : q.data?.data.length ? (
         <>
           <ul className="plain-list">

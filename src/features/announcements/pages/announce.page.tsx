@@ -13,9 +13,11 @@ import {
   Screen,
   Seg,
   Select,
-  SkeletonRows,
+  SkTableRows,
   Spinner,
   Textarea,
+  UnsavedChangesGuard,
+  enterRowRef,
 } from '@/components/ui';
 import { errorMessage } from '@/lib/api/errors';
 import { formatDate } from '@/lib/format';
@@ -75,6 +77,7 @@ function Composer() {
 
   return (
     <Card title={t('composer.title')}>
+      <UnsavedChangesGuard when={message.trim() !== ''} />
       <form onSubmit={(e) => void onSubmit(e)} noValidate>
         <Field
           label={t('composer.message')}
@@ -166,13 +169,13 @@ export default function AnnouncePage() {
         {history.error ? (
           <ErrorState compact error={history.error} onRetry={() => void history.refetch()} />
         ) : history.isPending ? (
-          <SkeletonRows rows={4} />
+          <SkTableRows template="minmax(0,1fr) 90px" rows={4} rowStyle={{ padding: '12px 0' }} cells={['two', { w: 70, h: 22, r: 11 }]} />
         ) : history.data.data.length === 0 ? (
           <Empty>{t('history.empty')}</Empty>
         ) : (
           <ol className="stack plain-list" aria-label={t('history.label')} style={{ marginTop: 6 }}>
             {history.data.data.map((a) => (
-              <li key={a.id} className="row wrap" style={{ padding: '12px 0' }}>
+              <li ref={enterRowRef} key={a.id} className="row wrap" style={{ padding: '12px 0' }}>
                 <span style={{ flex: 1, minWidth: 200, fontSize: 13, fontWeight: 500, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
                   {a.message}
                 </span>

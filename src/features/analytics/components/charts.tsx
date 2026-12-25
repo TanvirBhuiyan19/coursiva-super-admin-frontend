@@ -1,6 +1,6 @@
 // Small presentational pieces shared by the analytics screens.
 import type { ReactNode } from 'react';
-import { Bar, Skeleton } from '@/components/ui';
+import { Bar, LoadingRegion, Skeleton } from '@/components/ui';
 
 /** A labelled horizontal bar row (funnel stages). The bar itself is decorative; pair it with an sr-only table. */
 export function FunnelBar({
@@ -32,17 +32,24 @@ export function FunnelBar({
   );
 }
 
-/** Skeleton for a KPI row while data loads. */
-export function KpiSkeletons({ n }: { n: number }) {
+/**
+ * Placeholder for a stack of `FunnelBar`s (label line over a bar of height `h`; the label row is 16 px, 4 px gap).
+ * Carries its own `LoadingRegion`.
+ */
+export function SkBars({ rows, h }: { rows: number; h: number }) {
   return (
-    <div className="grid-kpi" aria-hidden="true">
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="card card--tight">
-          <Skeleton h={12} w="50%" />
-          <Skeleton h={24} w="60%" style={{ marginTop: 10 }} />
-          <Skeleton h={11} w="70%" style={{ marginTop: 10 }} />
-        </div>
-      ))}
-    </div>
+    <LoadingRegion>
+      <div className="stack" style={{ gap: 10, marginTop: 8 }}>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i}>
+            <div className="hstack" style={{ justifyContent: 'space-between', height: 16, marginBottom: 4 }}>
+              <Skeleton h={12} w="30%" />
+              <Skeleton h={12} w={48} />
+            </div>
+            <Skeleton h={h} r={5} />
+          </div>
+        ))}
+      </div>
+    </LoadingRegion>
   );
 }

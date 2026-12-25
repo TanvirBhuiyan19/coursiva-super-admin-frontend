@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { z } from 'zod';
-import { Field, FormError, Input, Spinner } from '@/components/ui';
+import { Field, FormError, Input, Spinner, UnsavedChangesGuard } from '@/components/ui';
 import { errorMessage } from '@/lib/api/errors';
 import { applyServerErrors, useZodForm } from '@/lib/useForm';
 import { toast } from '@/store/ui';
@@ -40,6 +40,7 @@ export function InviteForm({ onInvited }: { onInvited?: (id: string) => void }) 
 
   return (
     <form onSubmit={(e) => void onSubmit(e)} noValidate aria-label={t('invite.formLabel')}>
+      <UnsavedChangesGuard when={form.formState.isDirty} />
       <div className="hstack wrap" style={{ gap: 10, alignItems: 'flex-end' }}>
         <Field label={t('invite.emailLabel')} error={errors.email?.message} style={{ width: 280, maxWidth: '100%' }}>
           {(p) => <Input {...p} {...form.register('email')} type="email" placeholder={t('invite.emailPlaceholder')} autoComplete="off" />}

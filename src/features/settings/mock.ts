@@ -1,7 +1,8 @@
 // Mock implementation of /settings (Laravel: a settings table / spatie-settings + a FormRequest per section).
-import { http } from 'msw';
-import { connectionStore } from '@/features/platform/mock';
-import { platformSettings, tenants, type StaffRow } from '@/mocks/collections';
+import { http, HttpResponse } from 'msw';
+import { simplePdf } from '@/features/billing/creditNotes/mock';
+import { connectionStore, OAUTH_REDIRECT } from '@/features/platform/mock';
+import { paymentModes, platformSettings, tenants, type StaffRow } from '@/mocks/collections';
 import { collection, singleton } from '@/mocks/db';
 import {
   authorize,
@@ -23,13 +24,21 @@ import {
   BILLING_PROVIDERS,
   BRAND_ASSET_SLOTS,
   DATA_REGIONS,
+  MARKETING_BRANDS,
+  PAPER_SIZES,
   IDLE_LOCK_MINUTES,
   SESSION_HOURS,
   SETTINGS_SECTIONS,
   type BillingProvider,
   type BrandAssetSlot,
   type EmailTestResult,
+  type GoogleOneTapSetup,
   type IntegrationSettings,
+  type ImageDelivery,
+  type ImageDeliveryUpdate,
+  type ImageDeliveryVerify,
+  type PaymentsSettings,
+  type PaymentsSettingsUpdate,
   type PlatformSettings,
   type PlatformSettingsUpdate,
   type SettingKey,
@@ -40,7 +49,17 @@ import {
   type TaxSettings,
   type TaxSettingsUpdate,
 } from './types';
-import { isEmail, isHexColor, isHttpsUrl, isIpOrCidr, isSubdomainLabel, isTimezone } from './validation';
+import {
+  isBucketEndpoint,
+  isDeliveryHost,
+  isEmail,
+  isHexColor,
+  isHttpsUrl,
+  isIpOrCidr,
+  isOneTapHost,
+  isSubdomainLabel,
+  isTimezone,
+} from './validation';
 
 /** Domains the platform controls DNS for (a Laravel config value / verified-domains table). */
 const VERIFIED_DOMAINS = ['coursiva.io', 'coursiva.com', 'coursiva.app'];
@@ -65,8 +84,13 @@ export const FIELD_LABELS: Record<SettingKey, string> = {
   defaultBrandColor: 'default brand colour',
   defaultDataRegion: 'default data region',
   footerText: 'platform footer',
+  documentAccentColor: 'document colour',
+  marketingBrand: 'marketing site brand',
   legalCompanyName: 'company name',
   legalAddress: 'registered address',
+  legalTaxId: 'tax ID',
+  legalTaxIdLabel: 'tax ID label',
+  legalWebsite: 'website',
   termsUrl: 'terms URL',
   privacyUrl: 'privacy URL',
   socialLinks: 'social profiles',
@@ -77,6 +101,9 @@ export const FIELD_LABELS: Record<SettingKey, string> = {
   billingProvider: 'billing provider',
   dunningRetries: 'payment retries',
   autoSuspend: 'auto-suspend',
+  invoicePaperSize: 'paper size',
+  invoiceFooterNote: 'document footer note',
+  invoicePaymentTerms: 'payment terms',
   requireStaffTwoFactor: 'staff two-factor requirement',
   enforceSso: 'SSO enforcement',
   sessionHours: 'session timeout',
@@ -84,9 +111,16 @@ export const FIELD_LABELS: Record<SettingKey, string> = {
   consoleIpAllowlist: 'console IP allowlist',
   impersonationRequiresReason: 'impersonation reason requirement',
   impersonationMaxMinutes: 'impersonation limit',
+  googleOneTapSchools: 'Google One Tap on school sites',
+  googleOneTapHosts: 'One Tap school hosts',
   weeklyDigest: 'weekly digest',
   billingAlerts: 'billing alerts',
   incidentAlerts: 'incident alerts',
+  soundsConsole: 'console sounds',
+  soundsDashboard: 'dashboard sounds',
+  soundsSchoolSites: 'school site sounds',
+  soundsMarketingSite: 'marketing site sounds',
+  soundsVolume: 'sound volume',
   maintenanceMode: 'maintenance mode',
   maintenanceMessage: 'maintenance message',
   maintenanceExemptTenants: 'maintenance exemptions',
@@ -107,14 +141,24 @@ const META: MetaRow[] = [
   ['defaultPlan', 'signup', 'Launch', 'Plan of new tenants (console and self-service sign-up)'],
   ['trialDays', 'signup', 14, 'Free-trial length of new schools (marketing sign-up, console provisioning, Plans & pricing)'],
   ['trialRequiresCard', 'signup', true, 'Marketing sign-up (card check before the trial starts) and trial end (pause without a card)'],
-  ['cardCheckAmount', 'signup', 50, 'Card check at marketing sign-up (charged, then refunded)'],
+  [
+    'cardCheckAmount',
+    'signup',
+    100,
+    'Trial deposit at marketing checkout (credited to the first payment; refunded when the trial is cancelled)',
+  ],
   ['reservedSubdomains', 'signup', [], 'Subdomain checks at sign-up and tenant creation'],
   ['minSubdomainLength', 'signup', 3, 'Subdomain checks at sign-up and tenant creation'],
   ['defaultBrandColor', 'branding', '#4F46E5', 'Brand colour new workspaces start with'],
   ['defaultDataRegion', 'branding', 'US', 'Region of new workspaces when none is chosen'],
   ['footerText', 'branding', '', 'Footer of platform emails'],
+  ['documentAccentColor', 'branding', '#4F46E5', 'Accent colour of invoice and credit note PDFs'],
+  ['marketingBrand', 'branding', 'auto', 'Brand in the marketing site’s header, mobile menu, footer and checkout (logo, name or both)'],
   ['legalCompanyName', 'legal', '', 'Footer of platform emails and invoice PDFs'],
   ['legalAddress', 'legal', '', 'Footer of platform emails and invoice PDFs'],
+  ['legalTaxId', 'legal', '', 'Issuer details of invoice and credit note PDFs'],
+  ['legalTaxIdLabel', 'legal', '', 'Issuer details of invoice and credit note PDFs'],
+  ['legalWebsite', 'legal', '', 'Issuer details of invoice and credit note PDFs'],
   ['termsUrl', 'legal', '', 'Links in platform emails and marketing sign-up'],
   ['privacyUrl', 'legal', '', 'Links in platform emails and marketing sign-up'],
   ['socialLinks', 'legal', [], 'Footer of platform emails and invoice PDFs'],
@@ -130,6 +174,18 @@ const META: MetaRow[] = [
   ['impersonationRequiresReason', 'security', true, 'Starting and ending tenant impersonation'],
   ['impersonationMaxMinutes', 'security', 30, 'Starting and ending tenant impersonation'],
   [
+    'googleOneTapSchools',
+    'security',
+    false,
+    'Learner sign-in on the listed school sites (Google’s One Tap prompt; coursiva.com always offers it with Google connected)',
+  ],
+  [
+    'googleOneTapHosts',
+    'security',
+    [],
+    'Learner sign-in on the listed school sites (Google’s One Tap prompt; coursiva.com always offers it with Google connected)',
+  ],
+  [
     'billingProvider',
     'billing',
     'stripe',
@@ -138,9 +194,22 @@ const META: MetaRow[] = [
   ],
   ['dunningRetries', 'billing', 3, 'Failed-payment retries and suspension (billing run)'],
   ['autoSuspend', 'billing', true, 'Failed-payment retries and suspension (billing run)'],
+  ['invoicePaperSize', 'billing', 'auto', 'Invoice and credit note PDFs (automatic: Letter for schools in North America, else A4)'],
+  ['invoiceFooterNote', 'billing', '', 'Footer of invoice and credit note PDFs'],
+  ['invoicePaymentTerms', 'billing', '', 'Payment terms on invoice PDFs'],
   ['weeklyDigest', 'notifications', true, 'Staff notification emails'],
   ['billingAlerts', 'notifications', true, 'Staff notification emails'],
   ['incidentAlerts', 'notifications', true, 'Staff notification emails'],
+  ['soundsConsole', 'sounds', true, 'Clicks in the platform console'],
+  ['soundsDashboard', 'sounds', true, 'Clicks in school dashboards'],
+  [
+    'soundsSchoolSites',
+    'sounds',
+    true,
+    'Lets schools turn sounds on for their site (Site builder → Settings); off here = off on every school site',
+  ],
+  ['soundsMarketingSite', 'sounds', false, 'Clicks on the marketing site'],
+  ['soundsVolume', 'sounds', 40, 'Loudness of every interface sound (percent)'],
   ['maintenanceMode', 'maintenance', false, 'Tenant dashboards and school sites (503 while on)'],
   ['maintenanceMessage', 'maintenance', '', 'Tenant dashboards and school sites (503 while on)'],
   ['maintenanceExemptTenants', 'maintenance', [], 'Tenant dashboards and school sites (503 while on)'],
@@ -180,6 +249,8 @@ function current(): PlatformSettings {
 
 const isInt = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 const isStr = (v: unknown, max: number, min = 0): v is string => typeof v === 'string' && v.length >= min && v.length <= max;
+/** A tax registration number as written (the backend's tax_id rule). */
+const TAX_ID = /^[A-Za-z0-9][A-Za-z0-9 .\-/]{1,39}$/;
 const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const BOOLEAN_FIELDS = [
   'publicSignup',
@@ -188,12 +259,24 @@ const BOOLEAN_FIELDS = [
   'requireStaffTwoFactor',
   'enforceSso',
   'impersonationRequiresReason',
+  'googleOneTapSchools',
   'weeklyDigest',
   'billingAlerts',
   'incidentAlerts',
+  'soundsConsole',
+  'soundsDashboard',
+  'soundsSchoolSites',
+  'soundsMarketingSite',
   'maintenanceMode',
 ] as const satisfies readonly SettingKey[];
-const LOWERCASE_FIELDS: readonly SettingKey[] = ['supportEmail', 'primaryDomain', 'mailFromAddress', 'mailReplyTo', 'reservedSubdomains'];
+const LOWERCASE_FIELDS: readonly SettingKey[] = [
+  'supportEmail',
+  'primaryDomain',
+  'mailFromAddress',
+  'mailReplyTo',
+  'reservedSubdomains',
+  'googleOneTapHosts',
+];
 
 /** Trims strings, lowercases addresses and cleans lists (trimmed, no blanks, no duplicates). */
 function normalise(key: SettingKey, value: unknown): unknown {
@@ -217,7 +300,7 @@ function ipMatches(ip: string, entry: string) {
 /** Validates a PATCH /settings body like a Laravel FormRequest (`sometimes` rules). Runs on normalised values. */
 function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings): Record<string, string> {
   const e: Record<string, string> = {};
-  const url = (key: 'helpCentreUrl' | 'termsUrl' | 'privacyUrl', message: string) => {
+  const url = (key: 'helpCentreUrl' | 'termsUrl' | 'privacyUrl' | 'legalWebsite', message: string) => {
     const v: unknown = body[key];
     if (v !== undefined && (typeof v !== 'string' || (v !== '' && !isHttpsUrl(v)))) e[key] = message;
   };
@@ -226,6 +309,7 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
     socialLinks: [10, isHttpsUrl, 'Add up to 10 https:// profile URLs.'],
     consoleIpAllowlist: [50, isIpOrCidr, 'Add up to 50 IP addresses or CIDR ranges, like 203.0.113.0/24.'],
     maintenanceExemptTenants: [100, (tid: string) => !!tenants.find(tid), 'Exempt up to 100 tenants.'],
+    googleOneTapHosts: [200, isOneTapHost, 'Add up to 200 school hosts, like learn.example.com (no https://, path or wildcard).'],
   } as const satisfies Partial<Record<SettingKey, readonly [number, (v: string) => boolean, string]>>;
   for (const [key, [max, valid, message]] of Object.entries(LIST_RULES)) {
     const v: unknown = body[key as keyof typeof LIST_RULES];
@@ -251,8 +335,10 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
     e.defaultTimezone = 'Choose a timezone from the list.';
   // Signup & provisioning
   if (body.trialDays !== undefined && !isInt(body.trialDays, 0, 90)) e.trialDays = 'The trial length must be between 0 and 90 days.';
-  if (body.cardCheckAmount !== undefined && !isInt(body.cardCheckAmount, 50, 500))
-    e.cardCheckAmount = "The card check must be between 50 and 500 (minor units; Stripe's minimum is 50).";
+  if (body.cardCheckAmount !== undefined && !isInt(body.cardCheckAmount, 0, 10000))
+    e.cardCheckAmount = 'The trial deposit can be $0, or from $0.50 to $100.00.';
+  else if (body.cardCheckAmount !== undefined && body.cardCheckAmount > 0 && body.cardCheckAmount < 50)
+    e.cardCheckAmount = 'Use $0 for no deposit, or at least $0.50.';
   if (body.defaultPlan !== undefined && !PLANS.includes(body.defaultPlan)) e.defaultPlan = 'The selected plan is invalid.';
   if (body.minSubdomainLength !== undefined && !isInt(body.minSubdomainLength, 3, 20))
     e.minSubdomainLength = 'The minimum subdomain length must be between 3 and 20.';
@@ -262,10 +348,19 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
   if (body.defaultDataRegion !== undefined && !(DATA_REGIONS as readonly string[]).includes(body.defaultDataRegion))
     e.defaultDataRegion = 'Choose US, EU or APAC.';
   if (body.footerText !== undefined && !isStr(body.footerText, 300)) e.footerText = 'Keep the footer under 300 characters.';
+  if (body.documentAccentColor !== undefined && (typeof body.documentAccentColor !== 'string' || !isHexColor(body.documentAccentColor)))
+    e.documentAccentColor = 'Use a hex colour like #4F46E5.';
+  if (body.marketingBrand !== undefined && !(MARKETING_BRANDS as readonly unknown[]).includes(body.marketingBrand))
+    e.marketingBrand = 'Choose Auto, Logo, Name or Logo and name.';
   // Legal
   if (body.legalCompanyName !== undefined && !isStr(body.legalCompanyName, 160))
     e.legalCompanyName = 'Keep the company name under 160 characters.';
   if (body.legalAddress !== undefined && !isStr(body.legalAddress, 300)) e.legalAddress = 'Keep the address under 300 characters.';
+  if (body.legalTaxId !== undefined && (typeof body.legalTaxId !== 'string' || !(body.legalTaxId === '' || TAX_ID.test(body.legalTaxId))))
+    e.legalTaxId = 'Enter the tax ID as registered (letters, numbers, spaces, . - /; up to 40), or leave it empty.';
+  if (body.legalTaxIdLabel !== undefined && !isStr(body.legalTaxIdLabel, 20))
+    e.legalTaxIdLabel = 'Keep the tax ID label under 20 characters (e.g. VAT, GST, EIN).';
+  url('legalWebsite', 'Enter an https:// URL, or leave it empty.');
   url('termsUrl', 'Enter an https:// URL, or leave it empty.');
   url('privacyUrl', 'Enter an https:// URL, or leave it empty.');
   // Email
@@ -291,8 +386,16 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
     e.enforceSso = 'Staff single sign-on isn’t available yet — staff sign in with a password and two-factor authentication.';
   // Billing & dunning
   if (body.billingProvider !== undefined && !(BILLING_PROVIDERS as readonly string[]).includes(body.billingProvider))
-    e.billingProvider = 'Choose Stripe, Paddle or Lemon Squeezy.';
+    e.billingProvider = 'Choose Stripe or Paddle.';
   if (body.dunningRetries !== undefined && !isInt(body.dunningRetries, 1, 5)) e.dunningRetries = 'Payment retries must be between 1 and 5.';
+  if (body.invoicePaperSize !== undefined && !(PAPER_SIZES as readonly string[]).includes(body.invoicePaperSize))
+    e.invoicePaperSize = 'Choose automatic, A4 or Letter.';
+  if (body.invoiceFooterNote !== undefined && !isStr(body.invoiceFooterNote, 300))
+    e.invoiceFooterNote = 'Keep the footer note under 300 characters.';
+  if (body.invoicePaymentTerms !== undefined && !isStr(body.invoicePaymentTerms, 500))
+    e.invoicePaymentTerms = 'Keep the payment terms under 500 characters.';
+  // Sound effects
+  if (body.soundsVolume !== undefined && !isInt(body.soundsVolume, 5, 100)) e.soundsVolume = 'Volume must be between 5 and 100.';
   // Maintenance
   if (body.maintenanceMessage !== undefined && !isStr(body.maintenanceMessage, 300))
     e.maintenanceMessage = 'Keep the message under 300 characters.';
@@ -306,7 +409,7 @@ function validateSettings(body: PlatformSettingsUpdate, prev: PlatformSettings):
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-const PROVIDER_NAMES: Record<BillingProvider, string> = { stripe: 'Stripe', paddle: 'Paddle', lemon_squeezy: 'Lemon Squeezy' };
+const PROVIDER_NAMES: Record<BillingProvider, string> = { stripe: 'Stripe', paddle: 'Paddle' };
 
 /**
  * Schools can only be sent to a provider the console has connected, and only billing staff choose it (403 before the
@@ -417,22 +520,174 @@ function taxSettings(): TaxSettings {
   };
 }
 
-/** A merchant of record (Paddle, Lemon Squeezy) collects tax itself. */
+/** A merchant of record (Paddle) collects tax itself. */
 function handledBy(): string | null {
   const p = current().billingProvider;
-  return p === 'paddle' || p === 'lemon_squeezy' ? p : null;
+  return p === 'paddle' ? p : null;
+}
+
+// ---------- Google One Tap ----------
+/** What the Google OAuth client must list, and whether learners see One Tap (Go: settings/google-one-tap). */
+function googleOneTapSetup(): GoogleOneTapSetup {
+  const s = current();
+  const connected = connectionStore.get().credentials.some((c) => c.connection === 'oauth_google');
+  const hosts = s.googleOneTapHosts.map((host) => {
+    const tenant = tenants.all().find((tn) => tn.domain === host);
+    return {
+      host,
+      // Development hosts are served over plain http.
+      origin: `${host === 'localhost' || host.endsWith('.localhost') ? 'http' : 'https'}://${host}`,
+      school: tenant ? { id: tenant.id, name: tenant.name } : null,
+      primary: !!tenant,
+    };
+  });
+  return {
+    connected,
+    schoolsEnabled: s.googleOneTapSchools,
+    offeredToLearners: connected && s.googleOneTapSchools && hosts.some((h) => h.primary),
+    // One Tap is for school sites only (the marketing site has no sign-in): the key stays for the contract, always null.
+    marketingOrigin: null,
+    javascriptOrigins: hosts.map((h) => h.origin),
+    redirectUri: OAUTH_REDIRECT,
+    hosts,
+  };
 }
 
 type SectionParams = { section: string };
 type SlotParams = { slot: string };
 type IdParams = { id: string };
 
+/** `images.delivery` (Video & storage → Storage → Image delivery). */
+export const imageDelivery = singleton<{
+  provider: 'cloudflare' | 'bunny';
+  host: string | null;
+  enabled: boolean;
+  quality: number;
+  /** Write-only (sealed by the API): never in a response, only `has_bunny_api_key`. */
+  bunnyApiKey?: string | null;
+}>('imageDelivery', () => ({
+  provider: 'cloudflare',
+  host: null,
+  enabled: false,
+  quality: 80,
+  bunnyApiKey: null,
+}));
+
+const probeUrl = (provider: string, host: string) =>
+  provider === 'bunny'
+    ? `https://${host}/platform/img/0f1e2d3c4b5a69788796.webp?width=16&quality=80&format=webp`
+    : `https://${host}/cdn-cgi/image/width=16,quality=80,format=webp,fit=scale-down/platform/img/0f1e2d3c4b5a69788796.webp`;
+
+const deliveryView = ({ bunnyApiKey, ...d }: ReturnType<typeof imageDelivery.get>): ImageDelivery => ({
+  ...d,
+  production: false,
+  probeUrl: d.host ? probeUrl(d.provider, d.host) : null,
+  hasBunnyApiKey: !!bunnyApiKey,
+});
+
+function parseDelivery(body: ImageDeliveryUpdate, d: ReturnType<typeof imageDelivery.get>) {
+  const next = { ...d };
+  const errors: Record<string, string> = {};
+  if (body.provider !== undefined) {
+    if (body.provider !== 'cloudflare' && body.provider !== 'bunny') errors.provider = 'Choose Cloudflare or Bunny.';
+    else next.provider = body.provider;
+  }
+  if (body.host !== undefined) {
+    const h = typeof body.host === 'string' ? body.host.trim().toLowerCase() : '';
+    if (h === '') next.host = null;
+    else if (!isDeliveryHost(h)) errors.host = 'Enter the public host name images are served from, like images.example.com.';
+    else if (isBucketEndpoint(h))
+      errors.host =
+        "That is the bucket's own address, and it can't resize images. Connect a custom domain to the bucket (like images.example.com) and enter that.";
+    else next.host = h;
+  }
+  if (body.enabled !== undefined) next.enabled = body.enabled;
+  if (body.quality !== undefined) {
+    if (!Number.isInteger(body.quality) || body.quality < 60 || body.quality > 90) errors.quality = 'Choose a quality from 60 to 90.';
+    else next.quality = body.quality;
+  }
+  if (body.bunnyApiKey !== undefined) {
+    const k = typeof body.bunnyApiKey === 'string' ? body.bunnyApiKey.trim() : '';
+    if (k === '' || k.length > 200 || /\s/.test(k)) errors.bunnyApiKey = 'Paste the API key from your Bunny account settings.';
+    else next.bunnyApiKey = k;
+  }
+  if (next.enabled && !next.host && !errors.host) errors.host = 'Enter the host before turning image delivery on.';
+  if (Object.keys(errors).length) throw invalid(errors);
+  return next;
+}
+
 export const handlers = [
+  // ---------- Image delivery (the image CDN for srcsets) ----------
+  http.get(
+    route('/settings/image-delivery'),
+    handle(() => {
+      authorize('platform.view');
+      return ok<ImageDelivery>(deliveryView(imageDelivery.get()));
+    }),
+  ),
+  http.put(
+    route('/settings/image-delivery'),
+    handle(async ({ request }) => {
+      authorize('platform.manage');
+      requireRecentPassword();
+      const next = parseDelivery(await readBody<ImageDeliveryUpdate>(request), imageDelivery.get());
+      imageDelivery.patch(next);
+      recordAudit(
+        `Image delivery ${next.enabled ? 'on' : 'off'} (${next.provider === 'bunny' ? 'Bunny' : 'Cloudflare'}, ${next.host ?? 'no host'})`,
+        'Security',
+      );
+      return ok<ImageDelivery>(deliveryView(next));
+    }),
+  ),
+  http.post(
+    route('/settings/image-delivery/verify'),
+    handle(async ({ request }) => {
+      authorize('platform.manage');
+      requireRecentPassword();
+      const d = parseDelivery({ ...(await readBody<ImageDeliveryUpdate>(request)), enabled: false }, imageDelivery.get());
+      if (!d.host) throw invalid({ host: 'Enter the public host name images are served from, like images.example.com.' });
+      // The demo: any host ending in .example fails like a zone without Image Transformations.
+      const fails = d.host.endsWith('.example');
+      return ok<ImageDeliveryVerify>({
+        ok: !fails,
+        resized: !fails,
+        reason: fails ? 'Cloudflare didn’t resize the image. Turn on Image Transformations for the zone.' : null,
+        url: probeUrl(d.provider, d.host),
+      });
+    }),
+  ),
+
   http.get(
     route('/settings'),
     handle(() => {
       authorize('platform.view');
       return ok(current());
+    }),
+  ),
+
+  // A sample invoice / credit note with the saved settings (the real backend draws the full branded document).
+  http.get(
+    route('/settings/documents/preview'),
+    handle(({ request }) => {
+      authorize('platform.view');
+      const kind = new URL(request.url).searchParams.get('kind') ?? 'invoice';
+      if (kind !== 'invoice' && kind !== 'credit_note') throw invalid({ kind: 'The selected kind is invalid.' });
+      const s = current();
+      const name = kind === 'invoice' ? 'invoice-preview.pdf' : 'credit-note-preview.pdf';
+      return new HttpResponse(
+        simplePdf(`${kind === 'invoice' ? 'Invoice' : 'Credit note'} preview - ${s.legalCompanyName || s.platformName}`),
+        {
+          headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` },
+        },
+      );
+    }),
+  ),
+
+  http.get(
+    route('/settings/google-one-tap'),
+    handle(() => {
+      authorize('platform.view');
+      return ok(googleOneTapSetup());
     }),
   ),
 
@@ -635,6 +890,38 @@ export const handlers = [
       regions.remove(region.id);
       recordAudit(`Ended the ${region.region} tax registration on Stripe Tax: new invoices there carry no tax`, 'Billing');
       return noContent();
+    }),
+  ),
+
+  // ---------- Payments: which payment modes schools may use ----------
+  http.get(
+    route('/settings/payments'),
+    handle(() => {
+      authorize('platform.view');
+      return ok<PaymentsSettings>({ schoolModes: { ...paymentModes.get() } });
+    }),
+  ),
+
+  http.put(
+    route('/settings/payments'),
+    handle(async ({ request }) => {
+      authorize('platform.manage');
+      requireRecentPassword();
+      const body = await readBody<Partial<PaymentsSettingsUpdate>>(request);
+      const errors: Record<string, string> = {};
+      const modes = body.schoolModes;
+      if (typeof modes?.connect !== 'boolean') errors['schoolModes.connect'] = 'Must be on or off.';
+      if (typeof modes?.ownKeys !== 'boolean') errors['schoolModes.ownKeys'] = 'Must be on or off.';
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (reason.length < 10 || reason.length > 500) errors.reason = 'Give a reason of 10 to 500 characters.';
+      if (Object.keys(errors).length || !modes) throw invalid(errors);
+      const prev = paymentModes.get();
+      const next = paymentModes.patch({ connect: modes.connect, ownKeys: modes.ownKeys });
+      const changed: string[] = [];
+      if (prev.connect !== next.connect) changed.push(`Coursiva Stripe Connect ${next.connect ? 'on' : 'off'}`);
+      if (prev.ownKeys !== next.ownKeys) changed.push(`schools' own Stripe keys ${next.ownKeys ? 'on' : 'off'}`);
+      recordAudit(`Updated school payment modes: ${changed.join(', ') || 'no change'}. Reason: ${reason}`, 'Billing');
+      return ok<PaymentsSettings>({ schoolModes: { ...next } });
     }),
   ),
 ];

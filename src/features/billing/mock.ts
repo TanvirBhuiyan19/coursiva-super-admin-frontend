@@ -2,27 +2,12 @@
 import { http } from 'msw';
 import { PLANS, type Plan } from '@/lib/domain';
 import { invoices, liveRoomAllowance, overages, platformSettings, pricing, tenants, type InvoiceRow } from '@/mocks/collections';
-import { ago, collection, id } from '@/mocks/db';
+import { collection } from '@/mocks/db';
 import { tenantMrr } from '@/mocks/derive';
-import {
-  authorize,
-  handle,
-  HttpError,
-  invalid,
-  noContent,
-  notFound,
-  json,
-  ok,
-  pageSlice,
-  paginate,
-  query,
-  readBody,
-  recordAudit,
-  route,
-} from '@/mocks/http';
+import { authorize, handle, invalid, notFound, json, ok, pageSlice, paginate, query, readBody, recordAudit, route } from '@/mocks/http';
 import { PLAN_LIMITS } from '@/mocks/reference';
+import { creditNotes, creditSummary } from './creditNotes/mock';
 import {
-  PROMO_DURATIONS,
   ROLLOUTS,
   type Invoice,
   type InvoiceStatus,
@@ -30,8 +15,6 @@ import {
   type OverageList,
   type PricingConfig,
   type PricingUpdate,
-  type PromoCode,
-  type PromoInput,
   type RevenueSummary,
 } from './types';
 
@@ -63,25 +46,8 @@ export const planFeatures = collection<PlanFeatureRow>('planFeatures', () => [
   { id: 'success_manager', label: 'Dedicated success manager', plans: ['Scale'] },
 ]);
 
-interface PromoRow extends PromoCode {
-  deactivatedAt: string | null;
-}
-const P = (
-  pid: string,
-  code: string,
-  percentOff: number,
-  duration: PromoRow['duration'],
-  audience: string,
-  redemptions: number,
-  daysAgo: number,
-): PromoRow => {
-  return { id: pid, code, percentOff, duration, audience, redemptions, createdAt: ago({ d: daysAgo }), deactivatedAt: null };
-};
-export const promoCodes = collection<PromoRow>('promoCodes', () => [
-  P('pc_launch30', 'LAUNCH30', 30, '3 months', 'New tenants', 14, 40),
-  P('pc_annual15', 'ANNUAL15', 15, '12 months', 'Annual plans', 6, 25),
-  P('pc_winback50', 'WINBACK50', 50, '2 months', 'Churned tenants', 3, 12),
-]);
+// Promo codes and batches: ./promos/mock.ts (its own handlers); the tables are re-exported for tests.
+export { promoBatches, promoCodes, promoRedemptions } from './promos/mock';
 
 // ---------- Reference (config in Laravel) ----------
 /** Movement as a signed share of MRR for the last closed month (seeded; Laravel reads the MRR ledger). */
@@ -110,6 +76,7 @@ const monthStart = (offset: number) => {
 const platformMrr = () => tenants.all().reduce((s, t) => s + tenantMrr(t), 0);
 
 const toInvoice = (v: InvoiceRow): Invoice => ({
+  ...creditSummary(v),
   id: v.id,
   number: v.number,
   tenantId: v.tenantId,
@@ -117,14 +84,14 @@ const toInvoice = (v: InvoiceRow): Invoice => ({
   plan: v.plan,
   amount: v.amount,
   issuedAt: v.issuedAt,
-  status: v.status,
   attempts: v.attempts,
   nextRetryAt: v.dunningPaused ? null : v.nextRetryAt,
   dunningPaused: v.dunningPaused,
   provider: v.provider ?? null,
 });
 
-const PROVIDER_NAMES = { paddle: 'Paddle', lemon_squeezy: 'Lemon Squeezy' } as const;
+// `lemon_squeezy` only labels old (retired) invoices.
+const PROVIDER_NAMES = { paddle: 'Paddle', lemon_squeezy: 'Lemon Squeezy (retired)' } as const;
 
 const sortedInvoices = () => [...invoices.all()].sort((a, b) => b.issuedAt.localeCompare(a.issuedAt) || b.number.localeCompare(a.number));
 
@@ -142,7 +109,6 @@ function requirePastDue(v: InvoiceRow) {
   }
 }
 /** The school's merchant of record (a real backend reads its subscription; the mock looks at its invoices). */
-const billedBy = (tenantId: string) => invoices.where((v) => v.tenantId === tenantId && !!v.provider)[0]?.provider ?? null;
 /** A tenant leaves dunning once it has no past-due invoices left. */
 function settleTenant(tenantId: string) {
   const t = tenants.find(tenantId);
@@ -168,7 +134,7 @@ function payouts(mrr: number): RevenueSummary['payouts'] {
 }
 
 function pricingConfig(): PricingConfig {
-  const { prices, annualDiscountPct } = pricing.get();
+  const { prices, annualDiscountPct, monthlyBilling } = pricing.get();
   const all = tenants.all();
   const live = liveRoomAllowance.get();
   return {
@@ -187,14 +153,14 @@ function pricingConfig(): PricingConfig {
       };
     }),
     annualDiscountPct,
+    // Missing in an older stored row → true (monthly offered, yearly preselected), like the backends' price book default.
+    monthlyBilling: monthlyBilling ?? true,
     trialDays: platformSettings.get().trialDays,
     addons: billingAddons.all().map((a) => ({ key: a.id, label: a.label, price: a.price, availability: a.availability })),
     features: planFeatures.all().map((f) => ({ key: f.id, label: f.label, plans: PLANS.filter((p) => f.plans.includes(p)) })),
   };
 }
 
-const toPromo = ({ deactivatedAt: _d, ...p }: PromoRow): PromoCode => p;
-const activePromos = () => promoCodes.where((p) => !p.deactivatedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 const isWholeIn = (n: unknown, min: number, max: number): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
 const isPrice = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100_000;
@@ -234,6 +200,8 @@ export const handlers = [
         movementCount: movements.length,
         churnReasons: CHURN_REASONS,
         payouts: payouts(mrr),
+        // Domain sales are their own line (never in MRR): receipts paid in the month less card refunds on them.
+        domainSales: { gross: 155.87, refunded: 11.99, net: 143.88, receipts: 13 },
       };
       return ok(body);
     }),
@@ -245,10 +213,14 @@ export const handlers = [
       authorize('billing.view');
       const q = query(request);
       const status = q.get('status') as InvoiceStatus | undefined;
-      if (status && !['Paid', 'Past due', 'Waived'].includes(status)) throw invalid({ status: 'The selected status is invalid.' });
+      if (status && !['Paid', 'Past due', 'Waived', 'Credited'].includes(status))
+        throw invalid({ status: 'The selected status is invalid.' });
       const tenant = q.get('tenant');
+      // `Credited`: any paid invoice with an issued credit note.
+      const credited = (v: InvoiceRow) =>
+        v.status === 'Paid' && creditNotes.where((n) => n.invoiceId === v.id && n.status === 'issued').length > 0;
       const rows = sortedInvoices()
-        .filter((v) => (!status || v.status === status) && (!tenant || v.tenantId === tenant))
+        .filter((v) => (!status || (status === 'Credited' ? credited(v) : v.status === status)) && (!tenant || v.tenantId === tenant))
         .map(toInvoice);
       const focus = q.get('focus');
       const idx = focus && !q.get('page') ? rows.findIndex((v) => v.id === focus) : -1;
@@ -353,13 +325,7 @@ export const handlers = [
       const o = overages.find(params.id);
       if (!o) throw notFound('Overage');
       if (o.billedAt) throw invalid({ overage: 'This overage is already on the next invoice.' });
-      // Lemon Squeezy bills one variant per plan and cycle (reason `provider_unsupported`); on Paddle the overage
-      // becomes a one-off charge on the school's next renewal.
-      if (billedBy(o.tenantId) === 'lemon_squeezy')
-        throw new HttpError(
-          409,
-          'Overage charges aren’t available while billing goes through Lemon Squeezy, which bills plans only. Contact support to arrange them.',
-        );
+      // On Paddle the overage becomes a one-off charge on the school's next renewal.
       overages.update(o.id, { billedAt: new Date().toISOString() });
       recordAudit(
         `Added $${o.amount} ${o.meter.replace(/_/g, ' ')} overage to ${tenantName(o.tenantId)}’s next invoice`,
@@ -399,6 +365,9 @@ export const handlers = [
         errors.annualDiscountPct = 'The annual discount must be a whole number from 0 to 60%.';
       if (body.trialDays !== undefined && !isWholeIn(body.trialDays, 0, 90))
         errors.trialDays = 'The trial length must be a whole number of days from 0 to 90.';
+      const monthlyInput: unknown = body.monthlyBilling;
+      if (monthlyInput !== undefined && typeof monthlyInput !== 'boolean')
+        errors.monthlyBilling = 'The monthly billing field must be true or false.';
       const rollout = body.rollout ?? 'new_signups';
       if (!ROLLOUTS.includes(rollout)) errors.rollout = 'The selected rollout is invalid.';
       if (Object.keys(errors).length) throw invalid(errors);
@@ -420,7 +389,10 @@ export const handlers = [
       const annualDiscountPct = body.annualDiscountPct ?? current.annualDiscountPct;
       if (annualDiscountPct !== current.annualDiscountPct)
         recordAudit(`Changed annual billing discount from ${current.annualDiscountPct}% to ${annualDiscountPct}%`, 'Billing');
-      pricing.set({ prices: nextPrices, annualDiscountPct });
+      const wasMonthly = current.monthlyBilling ?? true;
+      const monthlyBilling = body.monthlyBilling ?? wasMonthly;
+      if (monthlyBilling !== wasMonthly) recordAudit(`Turned monthly billing ${monthlyBilling ? 'on' : 'off'}`, 'Billing');
+      pricing.set({ prices: nextPrices, annualDiscountPct, monthlyBilling });
 
       for (const { key, price } of addons) {
         const row = billingAddons.find(key)!;
@@ -451,54 +423,6 @@ export const handlers = [
         recordAudit(`${included ? 'Included' : 'Removed'} ${f.label} ${included ? 'in' : 'from'} the ${plan} plan`, 'Billing');
       }
       return ok(pricingConfig());
-    }),
-  ),
-
-  http.get(
-    route('/billing/promos'),
-    handle(() => {
-      authorize('billing.view');
-      return ok(activePromos().map(toPromo));
-    }),
-  ),
-
-  http.post(
-    route('/billing/promos'),
-    handle(async ({ request }) => {
-      authorize('billing.manage');
-      const body = await readBody<Partial<PromoInput>>(request);
-      const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
-      const errors: Record<string, string> = {};
-      if (!/^[A-Z0-9]{3,20}$/.test(code)) errors.code = 'Use 3–20 letters or digits, no spaces.';
-      else if (activePromos().some((p) => p.code === code)) errors.code = `${code} is already an active promo code.`;
-      if (!isWholeIn(body.percentOff, 1, 100)) errors.percentOff = 'Enter a whole percentage from 1 to 100.';
-      if (!body.duration || !PROMO_DURATIONS.includes(body.duration)) errors.duration = 'Choose how long the discount lasts.';
-      if (Object.keys(errors).length) throw invalid(errors);
-      const row: PromoRow = {
-        id: id('pc'),
-        code,
-        percentOff: body.percentOff!,
-        duration: body.duration!,
-        audience: 'All tenants',
-        redemptions: 0,
-        createdAt: new Date().toISOString(),
-        deactivatedAt: null,
-      };
-      promoCodes.insert(row);
-      recordAudit(`Created promo code ${code} (${row.percentOff}% off · ${row.duration})`, 'Billing');
-      return ok(toPromo(row), 201);
-    }),
-  ),
-
-  http.delete<Params>(
-    route('/billing/promos/:id'),
-    handle<Params>(({ params }) => {
-      authorize('billing.manage');
-      const p = promoCodes.find(params.id);
-      if (!p || p.deactivatedAt) throw notFound('Promo code');
-      promoCodes.update(p.id, { deactivatedAt: new Date().toISOString() });
-      recordAudit(`Deactivated promo code ${p.code}`, 'Billing');
-      return noContent();
     }),
   ),
 ];

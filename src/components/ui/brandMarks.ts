@@ -1,5 +1,5 @@
 // Brand marks, vendored as static data (no runtime fetch, no CDN). Generated from Simple Icons
-// v16.37.0 (https://simpleicons.org, CC0-1.0): 28 single-colour marks in a 24×24 viewBox, with each brand's hex.
+// v16.37.0 (https://simpleicons.org, CC0-1.0): 30 single-colour marks in a 24×24 viewBox, with each brand's hex.
 // Multicolour marks (google, microsoft) are the brands' official sign-in button assets (Google Identity /
 // Microsoft identity platform branding guidelines).
 // 5 brands with no official SVG use their official raster icon (source above each entry): downloaded
@@ -53,12 +53,6 @@ export const MARKS: Record<string, Mark> = {
     path: 'M2.363 7.904v.849a3.95 3.95 0 0 1 3.65 2.425c.198.476.3.987.299 1.502h.791c0-1.04.416-2.037 1.157-2.772a3.962 3.962 0 0 1 2.792-1.149V7.91a3.959 3.959 0 0 1-3.65-2.425 3.893 3.893 0 0 1-.299-1.502h-.791c0 1.04-.416 2.037-1.157 2.772a3.96 3.96 0 0 1-2.792 1.149M13.105 2.51H6.312V0h6.793c4.772 0 8.532 3.735 8.532 8.314 0 4.58-3.76 8.314-8.532 8.314H9.156V24H6.312v-9.882h6.793c3.319 0 5.688-2.352 5.688-5.804 0-3.451-2.37-5.804-5.688-5.804',
     tone: 'light',
   },
-  lemonsqueezy: {
-    title: 'Lemon Squeezy',
-    hex: '#FFC233',
-    path: 'm7.4916 10.835 2.3748-6.5114a3.1497 3.1497 0 0 0-.065-2.3418C9.0315.183 6.9427-.398 5.2928.265 3.643.929 2.71 2.4348 3.512 4.3046l2.8197 6.5615c.219.509.97.489 1.16-.03m1.6798 1.0969 6.5334-2.7758c2.1699-.9219 2.7218-3.6907 1.022-5.2905l-.068-.063c-1.6669-1.5469-4.4217-1.002-5.3706 1.0359L8.3566 11.135c-.234.503.295 1.0199.8159.7979m.373.87 6.6454-2.5119c2.2078-.8349 4.6206.745 4.5886 3.0398l-.002.09c-.048 2.2358-2.3938 3.7376-4.5536 2.9467l-6.6724-2.4418a.595.595 0 0 1-.006-1.1229m-.386 1.9269 6.4375 2.9767a3.2997 3.2997 0 0 1 1.6658 1.6989c.769 1.7998-.283 3.6396-1.9328 4.3016-1.6499.662-3.4097.235-4.2097-1.6359l-2.8027-6.5694c-.217-.509.328-1.009.8419-.772',
-    tone: 'light',
-  },
   cloudflare: {
     title: 'Cloudflare',
     hex: '#F38020',
@@ -85,6 +79,16 @@ export const MARKS: Record<string, Mark> = {
     hex: '#191919',
     path: 'M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z',
     tone: 'dark',
+  },
+  googlegemini: {
+    title: 'Google Gemini',
+    hex: '#8E75B2',
+    path: 'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81',
+  },
+  perplexity: {
+    title: 'Perplexity',
+    hex: '#1FB8CD',
+    path: 'M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z',
   },
   prometheus: {
     title: 'Prometheus',
@@ -705,6 +709,7 @@ const ALIASES: Record<string, string> = {
   googleworkspace: 'google',
   googlebusinessprofile: 'google',
   chromeuxreportapi: 'googlechrome',
+  gemini: 'googlegemini',
   googlecrux: 'googlechrome',
   metaads: 'meta',
   metapixelandcapi: 'meta',

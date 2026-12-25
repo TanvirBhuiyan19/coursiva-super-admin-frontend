@@ -1,6 +1,7 @@
-import { Screen, SkeletonRows } from '@/components/ui';
+import { LoadingRegion, Screen, SkForm } from '@/components/ui';
 import { useSession } from '../api';
 import { PasswordCard } from '../components/PasswordCard';
+import { SoundEffectsCard } from '../components/SoundEffectsCard';
 import { TwoFactorCard } from '../components/TwoFactorCard';
 import { useT } from '../i18n';
 
@@ -14,7 +15,9 @@ export default function AccountPage() {
   if (!user)
     return (
       <Screen max={760}>
-        <SkeletonRows rows={4} />
+        <LoadingRegion>
+          <SkForm groups={3} fields={2} />
+        </LoadingRegion>
       </Screen>
     );
   return (
@@ -26,6 +29,7 @@ export default function AccountPage() {
       )}
       <TwoFactorCard user={user} />
       <PasswordCard />
+      <SoundEffectsCard user={user} />
     </Screen>
   );
 }

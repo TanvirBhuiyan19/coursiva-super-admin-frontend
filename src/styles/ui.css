@@ -116,6 +116,16 @@
   padding: 0;
   overflow: hidden;
 }
+/* An edge-to-edge card still insets its own title row and pager: they line up with the rows' text (16px), never on
+   the card's border. */
+.card--flush > .card-head {
+  padding: 16px 16px 0;
+  margin-bottom: 4px;
+}
+.card--flush > .pagination {
+  padding: 12px 16px;
+  margin-top: 0;
+}
 .card--inset {
   border-color: var(--bd2);
   border-radius: 10px;
@@ -171,17 +181,8 @@
   margin-top: 4px;
 }
 
-/* ---------- Chips (filter pills) ---------- */
-/* Visible caption in front of a chip group ("Plan", "Status") when a row holds more than one group. */
-.chip-caption {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--tx3);
-  margin-right: 2px;
-  flex-shrink: 0;
-}
+/* ---------- Chips (multi-select tags, removable tokens) ---------- */
+/* Single-choice filters are not chips: they use ChipGroup (a segmented track or, for long lists, a select). */
 .chip {
   display: inline-flex;
   flex-shrink: 0;
@@ -249,6 +250,113 @@
   border-color: var(--ac);
   background: var(--acT);
   color: var(--ac);
+}
+/* ---------- Toolbar & date range ---------- */
+/* A page toolbar row above content: controls on the left, a range or actions pushed right; wraps on narrow screens. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+/* One side of a toolbar: filters on the start side, search / dates / actions on the end side. */
+.toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+/* From – To as one joined field: each date keeps its visible label; matches the compact segmented track. */
+.date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--card);
+}
+.date-range-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tx3);
+}
+.date-range-field input {
+  border: 0;
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 2px;
+  border-radius: 6px;
+}
+.date-range-field input:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+.date-range-sep {
+  color: var(--tx3);
+  padding: 0 2px;
+}
+
+/* Compact toolbar variant: options on one soft track (like the section nav), sized to their labels. On a screen too
+   narrow for the track it wraps inside its border rather than pushing the page sideways. */
+.seg--sm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--card);
+}
+.seg--sm > button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  background: transparent;
+}
+.seg--sm > button.is-on {
+  background: var(--acT);
+}
+
+/* ---------- Filter field (ChipGroup) ---------- */
+/* A caption and its control on one line, for `.toolbar` rows: "STATUS [All | Open | Closed]" or "CATEGORY [select]". */
+.filter-field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.filter-caption {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tx3);
+  flex-shrink: 0;
+}
+/* Compact select, the height of the segmented track; sized to its longest option (beats `.select`'s full width). */
+.select.select--sm {
+  width: auto;
+  max-width: 100%;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 10px;
 }
 
 /* ---------- Badges ---------- */
@@ -499,6 +607,17 @@
   accent-color: var(--ac);
   margin: 0;
 }
+/* A native range slider in the accent colour; a 24px-tall hit area around the thin track. */
+.range {
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--ac);
+}
+.range:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 
 /* ---------- Toggle ---------- */
 .toggle {
@@ -610,7 +729,7 @@
   cursor: pointer;
 }
 .trow--click:hover {
-  background: var(--pg2);
+  background: var(--hov);
 }
 .sortable {
   cursor: pointer;
@@ -655,7 +774,7 @@
   font-size: 12.5px;
   line-height: 1.5;
   border: 1px solid var(--bd);
-  background: var(--pg2);
+  background: var(--hov);
   color: var(--tx2);
 }
 .callout--warn {
@@ -804,18 +923,53 @@
 }
 
 /* ---------- Loading, feedback & a11y helpers ---------- */
+/* A skeleton stat tile: in a narrow tile (two a row on a phone) the real sub line wraps to two lines, so the skeleton
+   shows a second line there and keeps the real height. */
+.sk-kpi {
+  container-type: inline-size;
+}
+.sk-kpi-wrap {
+  display: none;
+}
+@container (max-width: 180px) {
+  .sk-kpi-wrap {
+    display: block;
+  }
+}
 .skeleton {
   display: block;
-  background: linear-gradient(90deg, var(--bd2) 0%, var(--track) 50%, var(--bd2) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.3s ease-in-out infinite;
+  position: relative;
+  overflow: hidden;
+  background: var(--bd2);
 }
-@keyframes shimmer {
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--track), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton::after {
+    animation: sk-sheen 1.6s var(--ease-in-out) infinite;
+  }
+}
+@keyframes sk-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* A loading region appears after 150 ms, so a fast load never flashes a skeleton. A delay, not motion: it runs under
+   reduced motion too. */
+.sk-region {
+  animation: sk-reveal 1ms linear 150ms both;
+}
+@keyframes sk-reveal {
   from {
-    background-position: 200% 0;
+    opacity: 0;
   }
   to {
-    background-position: -200% 0;
+    opacity: 1;
   }
 }
 .spinner {
@@ -1162,6 +1316,29 @@
   overflow-wrap: anywhere;
 }
 
+/* ---------- Deep-link target (ui/deepLink.ts) ----------
+   `/path?section=x#card-id` rings the card or field it lands on for a moment. The ring is an outline (no layout
+   shift, follows the radius); it fades out, or stays static until removed under reduced motion. */
+[data-deeplink-target] {
+  outline: 3px solid var(--ac);
+  outline-offset: 3px;
+  animation: deeplink-ring 2.4s ease-out both;
+}
+@keyframes deeplink-ring {
+  0%,
+  55% {
+    outline-color: var(--ac);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-deeplink-target] {
+    animation: none;
+  }
+}
+
 /* ---------- Windows High Contrast / forced colours ----------
    Forced colours strip backgrounds and box-shadows, so every state that is shown by fill alone gets a
    system-colour border or fill instead (toggles, selected chips/segments/rows/nav, progress, status dots). */
@@ -1213,6 +1390,10 @@
   :focus-visible {
     outline-color: Highlight;
   }
+  [data-deeplink-target] {
+    animation: none;
+    outline-color: Highlight;
+  }
 }
 
 /* ---------- Brand logos (ui/BrandLogo.tsx) ---------- */
@@ -1224,7 +1405,7 @@
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  background: var(--pg2);
+  background: var(--hov);
   border: 1px solid var(--bd);
 }
 .ext-tile--sm {
@@ -1251,5 +1432,192 @@
   .ext-logo--dark path,
   .ext-logo--light path {
     fill: CanvasText;
+  }
+}
+
+/* Drag-and-drop reordering (DragReorder.tsx): the grip, the dragged / keyboard-grabbed row and the drop line. */
+.drag-handle {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--tx3);
+  cursor: grab;
+  touch-action: none;
+}
+.drag-handle:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+.drag-handle:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+.drag-handle[aria-pressed='true'] {
+  background: var(--acT);
+  color: var(--ac);
+  cursor: grabbing;
+}
+.drag-row--dragging {
+  opacity: 0.35;
+}
+.drag-row--grabbed {
+  box-shadow: 0 0 0 2px var(--ac);
+}
+.drag-row--before {
+  box-shadow: inset 0 2.5px 0 var(--ac);
+}
+.drag-row--after {
+  box-shadow: inset 0 -2.5px 0 var(--ac);
+}
+@media (forced-colors: active) {
+  .drag-row--grabbed,
+  .drag-row--before,
+  .drag-row--after {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* Disclosure (components/ui/Disclosure.tsx): setup guidance in a rounded panel that opens in place. The ≥ 52 px row
+   (icon tile · title + status line · chevron) is one button; the content opens inside the same border. */
+.disclosure {
+  min-width: 0;
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  background: var(--pg2);
+}
+.disclosure--flush {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.disclosure-head {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.disclosure--flush .disclosure-head {
+  margin: -6px;
+}
+.disclosure-heading {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+.disclosure-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.disclosure.is-open .disclosure-toggle {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.disclosure-toggle:hover {
+  background: var(--hov);
+}
+.disclosure-toggle:active {
+  background: var(--hov);
+  box-shadow: inset 0 0 0 1px var(--bd);
+}
+.disclosure-toggle:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+.disclosure-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--acT);
+  color: var(--ac);
+}
+.disclosure-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.disclosure-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.disclosure-status {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--tx2);
+  overflow-wrap: anywhere;
+}
+.disclosure-status > .dot {
+  flex: none;
+  transform: translateY(-1px);
+}
+.disclosure-chevron {
+  flex: none;
+  color: var(--tx3);
+  transition: transform 200ms ease;
+}
+.disclosure-toggle[aria-expanded='true'] .disclosure-chevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .disclosure-toggle,
+  .disclosure-chevron {
+    transition: none;
+  }
+}
+.disclosure-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-inline-end: 6px;
+}
+.disclosure-panel {
+  min-width: 0;
+  padding: 14px;
+  border-top: 1px solid var(--bd2);
+  border-radius: 0 0 11px 11px;
+  background: var(--card);
+}
+.disclosure--flush .disclosure-panel {
+  margin-top: 10px;
+  padding: 0;
+  border-top: 0;
+  background: none;
+}
+@media (forced-colors: active) {
+  .disclosure-toggle:hover {
+    outline: 1px solid CanvasText;
   }
 }

@@ -13,6 +13,7 @@ import type {
   DsarStatus,
   ModerationDecision,
   ModerationReport,
+  ModerationReportDetail,
   ModerationSummary,
   PolicyAcceptance,
   PolicyAcceptanceMeta,
@@ -23,6 +24,7 @@ import type {
   RegionSummary,
   ReportListMeta,
   ReportListParams,
+  ReportNote,
   RetentionPeriod,
   RetentionPreview,
   RetentionSetting,
@@ -40,6 +42,7 @@ export const governanceKeys = {
   subProcessors: [...root, 'sub-processors'] as const,
   moderation: [...root, 'moderation'] as const,
   reports: (params: ReportListParams) => [...root, 'moderation', 'reports', params] as const,
+  report: (id: string) => [...root, 'moderation', 'report', id] as const,
   strikes: [...root, 'moderation', 'strikes'] as const,
   strikesPage: (page: number) => [...governanceKeys.strikes, page] as const,
   policies: [...root, 'policies'] as const,
@@ -164,11 +167,48 @@ export const useStrikes = (page = 1) =>
     placeholderData: keepPreviousData,
   });
 
+/** One report with everything needed to decide it: the item, reporters, the school, notes and the timeline. */
+export const useReport = (id: string | null) =>
+  useQuery({
+    queryKey: governanceKeys.report(id ?? ''),
+    queryFn: ({ signal }) => get<ModerationReportDetail>(`/governance/reports/${id ?? ''}`, signal),
+    enabled: !!id,
+  });
+
+/** An internal note on a report (never shown to the school or the reporter). */
+export function useAddReportNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: string }) =>
+      api.post<Resource<ReportNote>>(`/governance/reports/${id}/notes`, { body }).then((r) => r.data),
+    onSuccess: (_note, { id }) => {
+      void qc.invalidateQueries({ queryKey: governanceKeys.report(id) });
+      audit(qc);
+    },
+  });
+}
+
+/** Take a report (`assign: true`) or release it. */
+export function useAssignReport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, assign }: { id: string; assign: boolean }) =>
+      api.post<Resource<ModerationReport>>(`/governance/reports/${id}/assign`, { assign }).then((r) => r.data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: governanceKeys.moderation });
+      audit(qc);
+    },
+  });
+}
+
+/** `reason`: the statement of reasons the school reads in its notice — required to remove or limit. */
 export function useDecideReport() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: ModerationDecision }) =>
-      api.post<Resource<ModerationReport>>(`/governance/reports/${id}/decision`, { decision }).then((r) => r.data),
+    mutationFn: ({ id, decision, reason }: { id: string; decision: ModerationDecision; reason?: string }) =>
+      api
+        .post<Resource<ModerationReport>>(`/governance/reports/${id}/decision`, { decision, ...(reason ? { reason } : {}) })
+        .then((r) => r.data),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: governanceKeys.moderation });
       audit(qc);

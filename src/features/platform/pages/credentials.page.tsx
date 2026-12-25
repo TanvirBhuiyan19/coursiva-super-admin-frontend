@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Badge, Card, ConfirmButton, Empty, ErrorState, Pagination, Screen, SkeletonRows, ToggleRow, TRow } from '@/components/ui';
+import { Badge, Card, ConfirmButton, Empty, ErrorState, Pagination, Screen, ToggleRow, TRow, SkTableRows } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
 import { formatDate, num } from '@/lib/format';
@@ -11,8 +11,9 @@ import { useCertificateAction, useCertificates, useCertificateSummary, useRegist
 import { Tiles } from '../components/Tiles';
 import { useT } from '../i18n';
 import type { Certificate, CertificateParams } from '../types';
+import { SECTION_IDS } from '@/app/deepLinks';
 
-const SECTIONS = ['certificates', 'policy'] as const;
+const SECTIONS = SECTION_IDS.credentials;
 
 const COLS = 'minmax(0,1.3fr) minmax(0,1.1fr) minmax(0,1.4fr) minmax(0,0.8fr) minmax(0,1.5fr)';
 const shortUrl = (url: string) => url.replace(/^https?:\/\//, '');
@@ -101,7 +102,7 @@ function PolicyCard({ canManage }: { canManage: boolean }) {
   return (
     <Card title={t('credentials.policyTitle')} style={{ padding: '18px 20px' }}>
       {policies.isPending ? (
-        <SkeletonRows rows={4} h={22} />
+        <SkTableRows template="minmax(0,1fr) 40px" rows={4} rowStyle={{ padding: '12px 0' }} cells={['two', { w: 36, h: 20, r: 10 }]} />
       ) : policies.error ? (
         <ErrorState compact error={policies.error} onRetry={() => void policies.refetch()} />
       ) : (
@@ -180,7 +181,17 @@ export default function CredentialsPage() {
             <ErrorState error={list.error} onRetry={() => void list.refetch()} />
           ) : (
             <div className="card table-scroll" style={{ padding: '6px 18px 4px' }} aria-busy={list.isFetching}>
-              <div role="table" aria-label={t('credentials.table')}>
+              {list.isPending && (
+                <SkTableRows
+                  template={COLS}
+                  min={720}
+                  head
+                  rows={5}
+                  rowStyle={{ gap: 10, padding: '11px 0' }}
+                  cells={['two', '70%', 'two', '60%', { w: 76, h: 22, r: 11 }]}
+                />
+              )}
+              <div role="table" aria-label={t('credentials.table')} hidden={list.isPending}>
                 <TRow cols={COLS} min={720} head style={{ gap: 10, fontSize: 10.5 }}>
                   <div role="columnheader">{t('credentials.cols.certificate')}</div>
                   <div role="columnheader">{t('credentials.cols.learner')}</div>
@@ -188,7 +199,6 @@ export default function CredentialsPage() {
                   <div role="columnheader">{t('credentials.cols.issued')}</div>
                   <div role="columnheader">{t('credentials.cols.status')}</div>
                 </TRow>
-                {list.isPending && <SkeletonRows rows={5} h={22} />}
                 {rows.map((c) => (
                   <CertificateRow key={c.id} c={c} canManage={canManage} />
                 ))}

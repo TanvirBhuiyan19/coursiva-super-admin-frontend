@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Avatar, Badge, ConfirmButton, ConfirmDialog, Empty, Select, SkeletonRows, TRow } from '@/components/ui';
+import { Avatar, Badge, ConfirmButton, ConfirmDialog, Empty, Select, SkTableRows, TRow, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { cx } from '@/lib/cx';
 import type { Tone } from '@/lib/domain';
@@ -122,6 +122,7 @@ function StaffRowView({ m, highlighted }: { m: StaffMember; highlighted: boolean
 
   return (
     <div
+      ref={enterRowRef}
       id={`staff-${m.id}`}
       role="row"
       tabIndex={-1}
@@ -217,22 +218,33 @@ export function StaffTable({ rows, loading, highlight }: { rows: StaffMember[] |
   }, [highlight, found]);
 
   return (
-    <div role="table" aria-label={t('page.title')}>
-      <TRow cols={COLS} min={MIN_W} head>
-        <div role="columnheader">{t('table.columns.member')}</div>
-        <div role="columnheader">{t('table.columns.email')}</div>
-        <div role="columnheader">{t('table.columns.role')}</div>
-        <div role="columnheader">{t('table.columns.scope')}</div>
-        <div role="columnheader">{t('table.columns.twoFactor')}</div>
-        <div role="columnheader">{t('table.columns.lastActive')}</div>
-        <div role="columnheader">{t('table.columns.status')}</div>
-        <div role="columnheader">{t('table.columns.actions')}</div>
-      </TRow>
-      {loading && <SkeletonRows rows={5} h={22} />}
-      {rows?.map((m) => (
-        <StaffRowView key={m.id} m={m} highlighted={m.id === highlight} />
-      ))}
-      {rows?.length === 0 && <Empty>{t('table.empty')}</Empty>}
-    </div>
+    <>
+      {loading && (
+        <SkTableRows
+          template={COLS}
+          min={MIN_W}
+          head
+          rows={5}
+          rowStyle={{ padding: '12px 0' }}
+          cells={['avatar', '70%', { w: 90, h: 22, r: 11 }, 90, 20, '60%', { w: 60, h: 22, r: 11 }, { w: 180, h: 28, r: 7 }]}
+        />
+      )}
+      <div role="table" aria-label={t('page.title')} hidden={loading}>
+        <TRow cols={COLS} min={MIN_W} head>
+          <div role="columnheader">{t('table.columns.member')}</div>
+          <div role="columnheader">{t('table.columns.email')}</div>
+          <div role="columnheader">{t('table.columns.role')}</div>
+          <div role="columnheader">{t('table.columns.scope')}</div>
+          <div role="columnheader">{t('table.columns.twoFactor')}</div>
+          <div role="columnheader">{t('table.columns.lastActive')}</div>
+          <div role="columnheader">{t('table.columns.status')}</div>
+          <div role="columnheader">{t('table.columns.actions')}</div>
+        </TRow>
+        {rows?.map((m) => (
+          <StaffRowView key={m.id} m={m} highlighted={m.id === highlight} />
+        ))}
+        {rows?.length === 0 && <Empty>{t('table.empty')}</Empty>}
+      </div>
+    </>
   );
 }
