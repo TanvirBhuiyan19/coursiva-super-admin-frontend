@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Card, Dot, Empty, ErrorState, Screen, SkeletonRows, Spinner, enterRowRef } from '@/components/ui';
+import { Card, Dot, Empty, ErrorState, Screen, LoadingRegion, SkTableRows, Skeleton, Spinner, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { usePlatformStatus } from '@/features/shell/api';
 import type { Tone } from '@/lib/domain';
@@ -161,12 +161,47 @@ export default function HealthPage() {
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         <Card title={t('health.services')} style={{ flex: '1.4 1 420px', minWidth: 0 }}>
-          {h ? <Services services={h.services} /> : <SkeletonRows rows={6} h={22} />}
+          {h ? (
+            <Services services={h.services} />
+          ) : (
+            // The real list: a small column-header line, then one row per service (four today).
+            <LoadingRegion>
+              <div className="hstack" style={{ gap: 10, justifyContent: 'flex-end', marginTop: 4 }}>
+                <Skeleton h={12} w={60} />
+                <Skeleton h={12} w={40} />
+              </div>
+              <SkTableRows
+                bare
+                template="minmax(0,1fr) 90px 72px 72px"
+                rows={4}
+                rowStyle={{ gap: 10, padding: '13px 0' }}
+                cells={['60%', 64, 48, 48]}
+              />
+            </LoadingRegion>
+          )}
         </Card>
 
         <div className="stack" style={{ gap: 16, flex: '1 1 320px', minWidth: 0 }}>
-          <Card title={t('health.queues')}>{h ? <Queues queues={h.queues} /> : <SkeletonRows rows={4} h={20} />}</Card>
-          <Card title={t('health.email')}>{h ? <Deliverability d={h.deliverability} /> : <SkeletonRows rows={2} h={40} />}</Card>
+          <Card title={t('health.queues')}>
+            {h ? (
+              <Queues queues={h.queues} />
+            ) : (
+              <SkTableRows template="minmax(0,1fr) 70px 64px" rows={4} rowStyle={{ gap: 10, padding: '10px 0' }} cells={['70%', 60, 52]} />
+            )}
+          </Card>
+          <Card title={t('health.email')}>
+            {h ? (
+              <Deliverability d={h.deliverability} />
+            ) : (
+              <LoadingRegion>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 6 }}>
+                  {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} h={62} r={10} />
+                  ))}
+                </div>
+              </LoadingRegion>
+            )}
+          </Card>
         </div>
       </div>
     </Screen>

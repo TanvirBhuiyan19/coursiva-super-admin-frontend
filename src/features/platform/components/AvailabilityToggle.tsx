@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ConfirmDialog, SkeletonRows, Toggle } from '@/components/ui';
+import { ConfirmDialog, Toggle, LoadingRegion, SkText } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
 import { useExtensions } from '@/features/extensions/api';
@@ -35,7 +35,12 @@ function Impact({ capKey }: { capKey: string }) {
   const can = useCan();
   const query = useAvailability();
   const c = query.data?.capabilities.find((x) => x.key === capKey);
-  if (!c) return query.isPending ? <SkeletonRows rows={3} /> : null;
+  if (!c)
+    return query.isPending ? (
+      <LoadingRegion>
+        <SkText lines={3} />
+      </LoadingRegion>
+    ) : null;
   const paying = c.payingSchools ?? 0;
   return (
     <>

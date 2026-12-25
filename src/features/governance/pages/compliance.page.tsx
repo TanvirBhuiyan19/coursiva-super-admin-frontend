@@ -11,8 +11,9 @@ import {
   QueryState,
   Screen,
   Select,
-  Skeleton,
-  SkeletonRows,
+  SkKpis,
+  SkTableRows,
+  LoadingRegion,
   TRow,
 } from '@/components/ui';
 import { useUrlState } from '@/lib/useUrlState';
@@ -81,7 +82,16 @@ function DsarTable() {
   if (list.error) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   return (
     <Card id="compliance-dsars" title={t('compliance.dsars.title')} sub={t('compliance.dsars.sub')} className="table-scroll">
-      <div role="table" aria-label={t('compliance.dsars.title')} aria-busy={list.isFetching}>
+      {list.isPending && (
+        <SkTableRows
+          template={COLS}
+          min={760}
+          head
+          rows={4}
+          cells={['70%', '60%', { w: 60, h: 22, r: 11 }, '50%', '50%', { w: 70, h: 22, r: 11 }]}
+        />
+      )}
+      <div role="table" aria-label={t('compliance.dsars.title')} aria-busy={list.isFetching} hidden={list.isPending}>
         <TRow cols={COLS} min={760} head>
           <div role="columnheader">{t('compliance.dsars.requester')}</div>
           <div role="columnheader">{t('compliance.dsars.tenant')}</div>
@@ -90,9 +100,7 @@ function DsarTable() {
           <div role="columnheader">{t('compliance.dsars.due')}</div>
           <div role="columnheader">{t('compliance.dsars.status')}</div>
         </TRow>
-        {list.isPending ? (
-          <SkeletonRows rows={4} h={22} />
-        ) : list.data.data.length === 0 ? (
+        {list.isPending ? null : list.data.data.length === 0 ? (
           <Empty>{t('compliance.dsars.empty')}</Empty>
         ) : (
           list.data.data.map((d) => {
@@ -173,7 +181,13 @@ function RetentionCard() {
       <p className="t-sm muted" style={{ margin: '0 0 12px' }}>
         {t('compliance.retention.intro')}
       </p>
-      <QueryState query={q} skeleton={<SkeletonRows rows={4} h={22} />} compact>
+      <QueryState
+        query={q}
+        skeleton={
+          <SkTableRows template="minmax(0,1fr) 110px" rows={4} rowStyle={{ padding: '11px 0' }} cells={['two', { w: 110, h: 30, r: 7 }]} />
+        }
+        compact
+      >
         {(rows) => (
           <ul className="stack plain-list">
             {rows.map((r) => {
@@ -277,14 +291,9 @@ export default function CompliancePage() {
           ]}
         />
       ) : (
-        <div className="grid-kpi">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="50%" />
-              <Skeleton h={24} w="40%" style={{ marginTop: 10 }} />
-            </div>
-          ))}
-        </div>
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       )}
 
       <SectionedPage

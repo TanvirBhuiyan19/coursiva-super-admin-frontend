@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Chip, ConfirmButton, Field, Input, Seg, Spinner, Textarea, ToggleRow } from '@/components/ui';
 import { useBrand } from '@/components/shell/useBrand';
+import { ResponsiveImage } from '@/components/ui/ResponsiveImage';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { intlLocale } from '@/lib/i18n';
 import { toast } from '@/store/ui';
@@ -327,6 +328,7 @@ function PostImage({ post, kind, alt, manage }: { post: BlogPost; kind: BlogImag
   return (
     <ImageDrop
       url={cover ? post.coverUrl : post.ogImageUrl}
+      image={cover ? post.coverImage : post.ogImage}
       fileLabel={cover ? t('editor.cover.fileLabel') : t('editor.social.fileLabel')}
       drop={cover ? t('editor.cover.drop') : t('editor.social.drop')}
       alt={alt}
@@ -517,6 +519,7 @@ export function SeoPanel({
   const metaTitle = form.seoTitle || form.title || t('editor.untitled');
   const metaDesc = form.seoDescription || form.excerpt || firstLine(form.body) || t('editor.previewDesc');
   const social = post?.ogImageUrl ?? post?.coverUrl ?? null;
+  const socialImage = (post?.ogImageUrl ? post.ogImage : post?.coverImage) ?? null;
   const canonicalBad = form.canonicalUrl.trim() !== '' && !isCanonical(form.canonicalUrl.trim());
   return (
     <Panel id="blog-panel-seo" title={t('editor.panels.seo')} forceOpen={hasError(errors, PANEL_FIELDS.seo)}>
@@ -583,7 +586,11 @@ export function SeoPanel({
           )}
           <span className="field-hint">{t('editor.social.hint')}</span>
           <figure className="wb-social" aria-label={t('editor.social.preview')}>
-            {social ? <img src={social} alt="" /> : <div className="wb-social-blank" aria-hidden="true" />}
+            {social ? (
+              <ResponsiveImage image={socialImage} url={social} alt="" sizes="360px" style={{ height: 'auto' }} />
+            ) : (
+              <div className="wb-social-blank" aria-hidden="true" />
+            )}
             <figcaption>
               <span className="wb-social-host">{host || site}</span>
               <b>{metaTitle}</b>

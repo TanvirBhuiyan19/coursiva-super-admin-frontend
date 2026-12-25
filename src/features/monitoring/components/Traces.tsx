@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, ChipGroup, Empty, ErrorState, Field, Input, SkeletonRows } from '@/components/ui';
+import { Badge, Card, ChipGroup, Empty, ErrorState, Field, Input, SkTableRows } from '@/components/ui';
 import { useTrace, useTraces } from '../api';
 import { formatClock, formatMs } from '../format';
+import { SkDataTable } from './Sk';
 import { useT } from '../i18n';
 import type { Span, Trace, TraceSummary } from '../types';
 import { useMonitoringView } from '../view';
@@ -138,7 +139,15 @@ function TraceView({ id, logsHref, onClose }: { id: string; logsHref: string; on
       }
     >
       {q.isPending ? (
-        <SkeletonRows rows={8} h={16} />
+        <div className="table-scroll">
+          <SkTableRows
+            template="minmax(150px,260px) minmax(0,1fr)"
+            min={520}
+            rows={8}
+            rowStyle={{ padding: '6px 0' }}
+            cells={['85%', { w: '60%', h: 12, r: 6 }]}
+          />
+        </div>
       ) : q.error ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.trace ? (
@@ -175,7 +184,7 @@ function TraceList({ kind, onOpen }: { kind: 'slow' | 'errors'; onOpen: (id: str
       }
     >
       {q.isPending ? (
-        <SkeletonRows rows={5} h={20} />
+        <SkDataTable widths={['minmax(180px, 2fr)', 'minmax(90px, 1fr)', '80px', '120px']} rows={5} cells={['75%', '60%', 56, 80]} />
       ) : q.error ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.status === 'empty' ? (

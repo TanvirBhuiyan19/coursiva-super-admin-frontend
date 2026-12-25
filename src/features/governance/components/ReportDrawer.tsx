@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, ConfirmButton, Drawer, ErrorState, Field, SkeletonRows, Textarea } from '@/components/ui';
+import { Badge, ConfirmButton, Drawer, ErrorState, Field, LoadingRegion, Skeleton, SkText, Textarea } from '@/components/ui';
 import { useSession } from '@/features/auth/api';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
@@ -24,20 +24,36 @@ const MIN_REASON = 10;
 export function ReportDrawer({ id, onOpen, onClose }: { id: string; onOpen: (id: string) => void; onClose: () => void }) {
   const t = useT();
   const q = useReport(id);
+  // Unsent text in the decision reason or the note box: closing the drawer asks first.
+  const [drafts, setDrafts] = useState<Record<string, boolean>>({});
+  // Stable: the sections' effects depend on it, so a new function each render would loop.
+  const setDraft = useCallback((key: string, has: boolean) => setDrafts((d) => (d[key] === has ? d : { ...d, [key]: has })), []);
   const label = q.data
     ? t('moderation.detail.label', { kind: q.data.kind, tenant: q.data.tenantName })
     : t('moderation.detail.fallbackLabel');
   return (
-    <Drawer onClose={onClose} width={560} label={label}>
+    <Drawer onClose={onClose} width={560} label={label} dirty={Object.values(drafts).some(Boolean)}>
       {q.isPending ? (
-        <SkeletonRows rows={12} h={20} />
+        <LoadingRegion>
+          <div className="stack" style={{ gap: 18 }}>
+            <Skeleton h={22} w="55%" />
+            <div className="hstack" style={{ gap: 8 }}>
+              <Skeleton h={22} w={70} r={11} />
+              <Skeleton h={22} w={90} r={11} />
+            </div>
+            <SkText lines={4} />
+            <Skeleton h={90} r={8} />
+            <SkText lines={3} />
+            <Skeleton h={34} w={140} r={8} />
+          </div>
+        </LoadingRegion>
       ) : q.error ? (
         <>
           <CloseRow onClose={onClose} />
           <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />
         </>
       ) : (
-        <Body r={q.data} onOpen={onOpen} onClose={onClose} />
+        <Body r={q.data} onOpen={onOpen} onClose={onClose} onDraft={setDraft} />
       )}
     </Drawer>
   );
@@ -88,7 +104,17 @@ const Muted = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-function Body({ r, onOpen, onClose }: { r: ModerationReportDetail; onOpen: (id: string) => void; onClose: () => void }) {
+function Body({
+  r,
+  onOpen,
+  onClose,
+  onDraft,
+}: {
+  r: ModerationReportDetail;
+  onOpen: (id: string) => void;
+  onClose: () => void;
+  onDraft: (key: string, has: boolean) => void;
+}) {
   const t = useT();
   const can = useCan();
   const open = r.decision === null || r.decision === 'limited';
@@ -152,9 +178,9 @@ function Body({ r, onOpen, onClose }: { r: ModerationReportDetail; onOpen: (id: 
 
       <ContentSection r={r} />
       <ReportersSection r={r} />
-      <DecisionSection r={r} open={open} canManage={can('governance.manage')} />
+      <DecisionSection r={r} open={open} canManage={can('governance.manage')} onDraft={onDraft} />
       <NoticeSection r={r} />
-      <NotesSection r={r} canManage={can('governance.manage')} />
+      <NotesSection r={r} canManage={can('governance.manage')} onDraft={onDraft} />
       <SchoolSection r={r} canViewTenant={can('tenants.view')} />
       <TimelineSection events={r.timeline} />
       <RelatedSection r={r} onOpen={onOpen} />
@@ -273,12 +299,26 @@ function ReportersSection({ r }: { r: ModerationReportDetail }) {
   );
 }
 
-function DecisionSection({ r, open, canManage }: { r: ModerationReportDetail; open: boolean; canManage: boolean }) {
+function DecisionSection({
+  r,
+  open,
+  canManage,
+  onDraft,
+}: {
+  r: ModerationReportDetail;
+  open: boolean;
+  canManage: boolean;
+  onDraft: (key: string, has: boolean) => void;
+}) {
   const t = useT();
   const decide = useDecideReport();
   const assign = useAssignReport();
   const { data: me } = useSession();
   const [reason, setReason] = useState('');
+  useEffect(() => {
+    onDraft('reason', reason.trim() !== '');
+    return () => onDraft('reason', false);
+  }, [reason, onDraft]);
   const [error, setError] = useState<string | null>(null);
   const pending = decide.isPending;
   const mine = !!me && r.assignee?.id === me.id;
@@ -435,10 +475,22 @@ function NoticeSection({ r }: { r: ModerationReportDetail }) {
   );
 }
 
-function NotesSection({ r, canManage }: { r: ModerationReportDetail; canManage: boolean }) {
+function NotesSection({
+  r,
+  canManage,
+  onDraft,
+}: {
+  r: ModerationReportDetail;
+  canManage: boolean;
+  onDraft: (key: string, has: boolean) => void;
+}) {
   const t = useT();
   const add = useAddReportNote();
   const [body, setBody] = useState('');
+  useEffect(() => {
+    onDraft('note', body.trim() !== '');
+    return () => onDraft('note', false);
+  }, [body, onDraft]);
   const [error, setError] = useState<string | null>(null);
   const submit = () => {
     const text = body.trim();

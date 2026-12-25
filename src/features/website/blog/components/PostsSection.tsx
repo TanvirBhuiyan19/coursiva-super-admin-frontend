@@ -1,6 +1,7 @@
+import { ResponsiveImage } from '@/components/ui/ResponsiveImage';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Card, ChipGroup, ConfirmButton, Empty, ErrorState, Pagination, SkeletonRows, Spinner, TRow } from '@/components/ui';
+import { Badge, Card, ChipGroup, ConfirmButton, Empty, ErrorState, Pagination, SkTableRows, Spinner, TRow } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDate, num, timeAgo } from '@/lib/format';
 import { useDebounced } from '@/lib/useDebounced';
@@ -68,7 +69,15 @@ function PostRow({
       </div>
       <div role="cell" className="hstack min0" style={{ gap: 10 }}>
         {p.coverUrl ? (
-          <img className="wb-thumb" src={p.coverUrl} alt={t('posts.coverOf', { title: p.title })} loading="lazy" />
+          <ResponsiveImage
+            className="wb-thumb"
+            image={p.coverImage}
+            url={p.coverUrl}
+            alt={t('posts.coverOf', { title: p.title })}
+            sizes="64px"
+            width={64}
+            height={36}
+          />
         ) : (
           <span className="wb-thumb wb-thumb--blank">{t('posts.noCover')}</span>
         )}
@@ -346,7 +355,14 @@ export function PostsSection() {
 
       <Card className="table-scroll" id="blog-posts">
         {list.isPending ? (
-          <SkeletonRows rows={6} h={28} />
+          <SkTableRows
+            template={COLS}
+            min={MIN}
+            head
+            rows={6}
+            rowStyle={{ gap: 12, padding: '10px 0' }}
+            cells={['check', 'two', { w: 80, h: 22, r: 11 }, 50, 60, 70, '60%']}
+          />
         ) : list.error ? (
           <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
         ) : rows.length === 0 ? (

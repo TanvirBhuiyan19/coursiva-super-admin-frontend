@@ -68,6 +68,10 @@
 .grid-kpi > :nth-child(n + 4) {
   animation-delay: 150ms;
 }
+/* A loading region keeps its own 150 ms reveal (ui.css): the arrival cascade above must not show it at once. */
+.screen > .sk-region {
+  animation: sk-reveal 1ms linear 150ms both;
+}
 /* A section switch (tab bar) brings its panel in without replaying the whole page. */
 .sectioned-panel:not([hidden]) {
   animation: riseIn var(--dur-medium) var(--ease-out) both;
@@ -370,12 +374,6 @@ textarea.input {
   animation-play-state: paused;
 }
 
-/* ---------- Loading: a calmer, softer shimmer ---------- */
-.skeleton {
-  animation-duration: 1.6s;
-  animation-timing-function: var(--ease-in-out);
-}
-
 /* ---------- Section tab bar: one pill slides to the active tab (Sectioned.tsx positions it) ---------- */
 .sectioned-nav ul {
   position: relative;
@@ -561,6 +559,10 @@ textarea.input {
   *::before,
   *::after {
     animation-delay: 0ms !important;
+  }
+  /* …except a loading region's 150 ms reveal: a delay, not motion, so a fast load still never flashes a skeleton. */
+  .sk-region {
+    animation-delay: 150ms !important;
   }
   /* No motion at all: entrances, intros, tints and status loops are off; final states render at once. */
   .fx-grow,

@@ -5,7 +5,7 @@ import { ApiError } from '@/lib/api/errors';
 import { audit, invoices, overages, platformSettings, pricing, staff, tenants } from '@/mocks/collections';
 import { useUi } from '@/store/ui';
 import { renderApp, signInAs } from '@/test/utils';
-import { planFeatures, promoCodes } from './mock';
+import { planFeatures } from './mock';
 
 const signInReadOnly = () => {
   staff.update('st_dana', { status: 'Active' });
@@ -127,13 +127,6 @@ describe('revenue', () => {
       message: 'CV-20260818 is billed by Paddle, which retries it on its own schedule. Manage it in Paddle.',
     });
     expect(invoices.find('in_20260818')!.status).toBe('Past due');
-  });
-
-  it('refuses overage charges for schools billed through Lemon Squeezy', async () => {
-    invoices.update('in_20260801b', { provider: 'lemon_squeezy' }); // Nordic
-    signInAs('Owner');
-    await expect(api.post('/billing/overages/ov_3/bill')).rejects.toMatchObject({ status: 409 });
-    expect(overages.find('ov_3')!.billedAt).toBeNull();
   });
 
   it('lists one school’s invoices from the tenant drawer link and clears the filter', async () => {
@@ -294,46 +287,6 @@ describe('plans & pricing', () => {
     await waitFor(() => expect(planFeatures.find('sso')!.plans).toContain('Growth'));
     expect(cell).toHaveAttribute('aria-pressed', 'true');
   });
-
-  it('creates a promo code with validation', async () => {
-    signInAs('Owner');
-    const { user } = renderApp('/plans?section=promos');
-    const code = await screen.findByLabelText('Promo code');
-    await user.type(code, 'x');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(await screen.findByText('Use 3–20 letters or digits, no spaces.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a whole percentage from 1 to 100.')).toBeInTheDocument();
-
-    await user.clear(code);
-    await user.type(code, 'launch30');
-    await user.type(screen.getByLabelText('Percent off'), '10');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(await screen.findByText('LAUNCH30 is already an active promo code.')).toBeInTheDocument();
-
-    await user.clear(code);
-    await user.type(code, 'fall25');
-    await user.clear(screen.getByLabelText('Percent off'));
-    await user.type(screen.getByLabelText('Percent off'), '25');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Duration' }), '12 months');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    const table = await screen.findByRole('table', { name: 'Active promo codes' });
-    expect(await within(table).findByText('FALL25')).toBeInTheDocument();
-    expect(promoCodes.where((p) => p.code === 'FALL25')[0]).toMatchObject({ percentOff: 25, duration: '12 months' });
-    expect(audited('Created promo code FALL25 (25% off · 12 months)')).toBe(true);
-  });
-
-  it('deactivates a promo code after confirming', async () => {
-    signInAs('Owner');
-    const { user } = renderApp('/plans?section=promos');
-    const table = await screen.findByRole('table', { name: 'Active promo codes' });
-    const row = within(table).getByRole('row', { name: /WINBACK50/ });
-    await user.click(within(row).getByRole('button', { name: 'Deactivate' }));
-    expect(promoCodes.find('pc_winback50')!.deactivatedAt).toBeNull();
-    await user.click(within(row).getByRole('button', { name: 'Confirm deactivate' }));
-    await waitFor(() => expect(within(table).queryByText('WINBACK50')).not.toBeInTheDocument());
-    expect(promoCodes.find('pc_winback50')!.deactivatedAt).not.toBeNull();
-    expect(audited('Deactivated promo code WINBACK50')).toBe(true);
-  });
 });
 
 function sectionLink(name: string) {
@@ -370,10 +323,6 @@ describe('billing permissions', () => {
     expect(await screen.findByLabelText('Growth monthly price')).toHaveAttribute('readonly');
     expect(screen.getByRole('switch', { name: 'Offer monthly billing' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save pricing' })).not.toBeInTheDocument();
-    await user.click(sectionLink('Promo codes'));
-    expect(await screen.findByRole('table', { name: 'Active promo codes' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Create' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
     await user.click(sectionLink('Feature matrix'));
     expect(await screen.findByRole('button', { name: 'SSO (SAML) on Growth' })).toBeDisabled();
     await expect(api.put('/billing/pricing', { prices: [{ plan: 'Growth', price: 1 }] })).rejects.toMatchObject({ status: 403 });

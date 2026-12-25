@@ -3,11 +3,12 @@
 // (the client asks on 423) and is audited server-side.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, Dot, ErrorState, Modal, SkeletonRows, Spinner } from '@/components/ui';
+import { Badge, Card, Dot, ErrorState, Modal, Spinner } from '@/components/ui';
 import { ApiError } from '@/lib/api/errors';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useRuntime, useSaveRuntime } from '../api';
+import { SkSwitch } from './Sk';
 import { useT } from '../i18n';
 
 /** A small persistent indicator for the page header while monitoring is off. */
@@ -61,7 +62,7 @@ export function MonitoringSwitch({ canManage }: { canManage: boolean }) {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !d ? (
-        <SkeletonRows rows={2} />
+        <SkSwitch />
       ) : (
         <div className="stack" style={{ gap: 12 }}>
           <div className="hstack wrap" style={{ gap: 12 }}>

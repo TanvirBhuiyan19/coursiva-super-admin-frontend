@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Screen, SkeletonRows } from '@/components/ui';
+import { LoadingRegion, Screen, SkTable } from '@/components/ui';
 import { SectionedPage } from '@/components/ui/Sectioned';
 import { useT } from '../i18n';
 
@@ -41,7 +41,13 @@ export default function DomainsPage() {
         label={t('areas.label')}
         href={pathOfArea}
       >
-        <Suspense fallback={<SkeletonRows rows={8} h={22} />}>
+        <Suspense
+          fallback={
+            <LoadingRegion>
+              <SkTable cols={['2fr', '1fr', '1fr', 120]} toolbar />
+            </LoadingRegion>
+          }
+        >
           <Routes>
             <Route path="tasks" element={<TasksView />} />
             <Route path="orders" element={<OrdersView />} />

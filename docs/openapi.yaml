@@ -10,7 +10,7 @@ info:
 servers:
   - url: https://console.example.com/api/v1/platform
     description: Production (same origin as the console; host is deployment-specific)
-  - url: http://localhost:8000/api/v1/platform
+  - url: http://localhost:8001/api/v1/platform
     description: Local Laravel
 tags:
   - name: Analytics
@@ -3113,7 +3113,7 @@ paths:
       tags:
         - Billing
       summary: One invoice with its lines, credit notes and credit options
-      description: "`creditable_minor` is the exact maximum (integer cents) a credit or refund may be. `credit_notes` are oldest first, pending and failed ones included. `credit_options.{credit|refund}`: `{ available, reason }` — `reason` is empty when available, otherwise a sentence to show (a merchant-of-record school: refund it in Paddle / Lemon Squeezy; not paid or nothing left: neither)."
+      description: "`creditable_minor` is the exact maximum (integer cents) a credit or refund may be. `credit_notes` are oldest first, pending and failed ones included. `credit_options.{credit|refund}`: `{ available, reason }` — `reason` is empty when available, otherwise a sentence to show (a merchant-of-record school: refund it in Paddle; not paid or nothing left: neither)."
       parameters:
         - name: id
           in: path
@@ -3573,7 +3573,7 @@ paths:
       tags:
         - Billing
       summary: Add an overage to the tenant’s next invoice
-      description: "409 (`reason: provider_unsupported`) for schools billed through Lemon Squeezy, which bills plans only; for a Paddle school the overage becomes a one-off charge on its next Paddle renewal."
+      description: For a Paddle school the overage becomes a one-off charge on its next Paddle renewal.
       parameters:
         - name: id
           in: path
@@ -3789,12 +3789,122 @@ paths:
       x-audit:
         text: Changed {plan} plan price from ${a} to ${b} (new signups only | migrated {n} tenants) · Changed annual billing discount from {a}% to {b}% · Changed {add-on} add-on price from ${a} to ${b}/mo · Changed free trial length from {a} to {b} days · Turned monthly billing on | off
         category: Billing
-  /billing/promos:
+  /billing/promo-batches:
     get:
-      operationId: getBillingPromos
+      operationId: getBillingPromoBatches
       tags:
         - Billing
-      summary: Active promo codes, oldest first
+      summary: Batches of single-use codes, newest first
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based).
+          schema:
+            type: integer
+        - name: per_page
+          in: query
+          required: false
+          description: Items per page (max 100, default 25).
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paginated list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PromoBatch"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                  links:
+                    type: object
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.view
+    post:
+      operationId: postBillingPromoBatches
+      tags:
+        - Billing
+      summary: Generate single-use codes
+      description: "`count` (1–500) unique codes: the optional prefix (≤ 12 letters or digits, upper-cased) + 8 crypto-random characters without 0/O/1/I/L, each redeemable once (`max_redemptions` is ignored). The same terms as a code."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PromoBatchInput"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PromoBatch"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Created {count} single-use promo codes ({summary})
+        category: Billing
+  /billing/promo-batches/{id}:
+    get:
+      operationId: getBillingPromoBatchesById
+      tags:
+        - Billing
+      summary: A batch
+      description: "Its codes: `GET /billing/promos?batch={id}`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Batch id, e.g. `pmb_partners`.
+          schema:
+            type: string
       responses:
         "200":
           description: OK
@@ -3806,10 +3916,312 @@ paths:
                   - data
                 properties:
                   data:
+                    $ref: "#/components/schemas/PromoBatch"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.view
+    delete:
+      operationId: deleteBillingPromoBatchesById
+      tags:
+        - Billing
+      summary: Archive a batch and its codes
+      description: Final. Redemptions keep their discount.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Batch id, e.g. `pmb_partners`.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No content.
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Deactivated a batch of {count} promo codes
+        category: Billing
+  /billing/promo-batches/{id}/export:
+    get:
+      operationId: getBillingPromoBatchesByIdExport
+      tags:
+        - Billing
+      summary: Export a batch as CSV
+      description: Columns `code,status,redeemed_by,redeemed_at`; cells formula-guarded. Audited.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Batch id, e.g. `pmb_partners`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File download (`promo-codes.csv`).
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.view
+      x-audit:
+        text: Exported a batch of {count} promo codes
+        category: Billing
+  /billing/promo-batches/{id}/pause:
+    post:
+      operationId: postBillingPromoBatchesByIdPause
+      tags:
+        - Billing
+      summary: Pause a batch and its codes
+      description: 409 when already paused.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Batch id, e.g. `pmb_partners`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PromoBatch"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Conflict with the current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Paused a batch of {count} promo codes
+        category: Billing
+  /billing/promo-batches/{id}/resume:
+    post:
+      operationId: postBillingPromoBatchesByIdResume
+      tags:
+        - Billing
+      summary: Resume a paused batch
+      description: 409 when not paused.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Batch id, e.g. `pmb_partners`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PromoBatch"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Conflict with the current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Resumed a batch of {count} promo codes
+        category: Billing
+  /billing/promos:
+    get:
+      operationId: getBillingPromos
+      tags:
+        - Billing
+      summary: Promo codes by status, newest first
+      description: "One status tab (default `active`; others 422). Status is derived: archived > paused > scheduled (before `starts_at`) > expired (past `expires_at` or `max_redemptions` reached) > active. Batch codes are left out unless `batch` is given. `meta.counts` gives every status tab’s count over the same search and batch."
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Status tab (default active).
+          schema:
+            type: string
+            enum:
+              - active
+              - scheduled
+              - paused
+              - expired
+              - archived
+        - name: search
+          in: query
+          required: false
+          description: Code or note contains.
+          schema:
+            type: string
+        - name: batch
+          in: query
+          required: false
+          description: "A batch id: lists its codes."
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based).
+          schema:
+            type: integer
+        - name: per_page
+          in: query
+          required: false
+          description: Items per page (max 100, default 25).
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paginated list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
                     type: array
                     items:
                       $ref: "#/components/schemas/PromoCode"
-                additionalProperties: false
+                  meta:
+                    allOf:
+                      - $ref: "#/components/schemas/PaginationMeta"
+                      - type: object
+                        required:
+                          - counts
+                        properties:
+                          counts:
+                            type: array
+                            items:
+                              type: object
+                              required:
+                                - status
+                                - count
+                              properties:
+                                status:
+                                  $ref: "#/components/schemas/PromoStatus"
+                                count:
+                                  type: integer
+                  links:
+                    type: object
         "401":
           description: Not signed in or session expired.
           content:
@@ -3830,7 +4242,7 @@ paths:
       tags:
         - Billing
       summary: Create a promo code
-      description: The code (3–20 letters or digits) is trimmed and upper-cased; 422 if it duplicates an active code.
+      description: "Exactly one of `percent_off` (1–100) / `amount_off` (dollars, 1–1,000,000, per billed month; once for `Once`). The code (3–20 letters or digits) is trimmed and upper-cased; unique among codes not archived (422 `code`: “That code already exists.”)."
       requestBody:
         required: true
         content:
@@ -3872,14 +4284,123 @@ paths:
         - sanctumSession: []
       x-permission: billing.manage
       x-audit:
-        text: Created promo code {code} ({percent}% off · {duration})
+        text: Created promo code {code} ({summary})
         category: Billing
   /billing/promos/{id}:
+    get:
+      operationId: getBillingPromosById
+      tags:
+        - Billing
+      summary: A promo code with what its redemptions have discounted
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Promo code id, e.g. `pc_launch30`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PromoCode"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.view
+    patch:
+      operationId: patchBillingPromosById
+      tags:
+        - Billing
+      summary: Edit a promo code
+      description: "Only the keys sent change. Note, expiry and limit any time (the limit never below the redemptions so far); `starts_at` only while scheduled; the discount terms (type, value, duration, plans, cycle, new schools only) only until the first redemption — then 422 with `reason: terms_locked`. 404 when archived."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Promo code id, e.g. `pc_launch30`.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PromoPatch"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PromoCode"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Updated promo code {code} ({changed fields})
+        category: Billing
     delete:
       operationId: deleteBillingPromosById
       tags:
         - Billing
-      summary: Deactivate a promo code
+      summary: Archive a promo code
+      description: Final. Schools already discounted keep their discount; the code string can be reused by a new code. 404 when already archived.
       parameters:
         - name: id
           in: path
@@ -3913,6 +4434,185 @@ paths:
       x-permission: billing.manage
       x-audit:
         text: Deactivated promo code {code}
+        category: Billing
+  /billing/promos/{id}/pause:
+    post:
+      operationId: postBillingPromosByIdPause
+      tags:
+        - Billing
+      summary: Pause a promo code
+      description: No new redemptions; running discounts continue. 409 when already paused.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Promo code id, e.g. `pc_launch30`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PromoCode"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Conflict with the current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Paused promo code {code}
+        category: Billing
+  /billing/promos/{id}/redemptions:
+    get:
+      operationId: getBillingPromosByIdRedemptions
+      tags:
+        - Billing
+      summary: Schools that redeemed a code, newest first
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Promo code id, e.g. `pc_launch30`.
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          description: Page number (1-based).
+          schema:
+            type: integer
+        - name: per_page
+          in: query
+          required: false
+          description: Items per page (max 100, default 25).
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paginated list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PromoRedemption"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                  links:
+                    type: object
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.view
+  /billing/promos/{id}/resume:
+    post:
+      operationId: postBillingPromosByIdResume
+      tags:
+        - Billing
+      summary: Resume a paused promo code
+      description: 409 when not paused.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Promo code id, e.g. `pc_launch30`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PromoCode"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Conflict with the current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: Resumed promo code {code}
         category: Billing
   /billing/revenue:
     get:
@@ -7947,7 +8647,8 @@ paths:
       operationId: getMediaStorage
       tags:
         - Media
-      summary: Storage & delivery backends, pipeline and footprint
+      summary: Storage & delivery backends, pipeline, exact usage and footprint
+      description: "Usage is exact bytes in our buckets (each object once; Mux and other third-party hosting excluded): `stored_bytes` = schools + the platform’s own files, the schools’ `breakdown` by category, `measured_at` {oldest, newest} of the schools’ last measures (null before any). Measures run within seconds of each upload or delete and hourly. `bandwidth.measured` is false with nulls when no snapshot records it — never 0. `footprint` = top 5 schools by bytes + “All other tenants” (`tenant_id` null, `tenants` = count). `storage_tb` / `bandwidth_tb` are deprecated."
       responses:
         "200":
           description: OK
@@ -8155,6 +8856,50 @@ paths:
       x-permission: platform.manage
       x-audit:
         text: Disconnected storage backend {name}
+        category: Security
+  /media/storage/measure:
+    post:
+      operationId: postMediaStorageMeasure
+      tags:
+        - Media
+      summary: Recalculate storage usage now
+      description: Queues a storage measure for every active school; a school whose measure is already queued keeps it (coalesced). 202 with how many were queued now. Rate-limited (5 a minute).
+      responses:
+        "202":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/StorageMeasureResult"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `platform.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Too many attempts — throttled; retry later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: platform.manage
+      x-audit:
+        text: Recalculated storage usage ({queued} of {schools} schools queued)
         category: Security
   /monitoring/alert-history:
     get:
@@ -12578,7 +13323,7 @@ paths:
       tags:
         - Platform
       summary: Services connected with pasted credentials
-      description: "Payment providers (Stripe, Paddle, Lemon Squeezy), Cloudflare, Expo push, platform email, the ad networks’ developer tokens (`kind: ads`: Google Ads, Microsoft Advertising), the Chrome UX Report API key (`kind: insights`), the AI studio keys (`kind: ai`: Anthropic for Claude, AssemblyAI for speech-to-text), ClamAV virus scanning of uploads (`kind: security`), the Prometheus scrape token (`kind: monitoring`), Daily for the schools’ built-in live rooms (`kind: video`) and the OAuth apps schools sign in to (the backend also lists storage and DRM, shown on the Media screen). Secrets are never returned: `configured`, non-secret `value`s and `last4` (values of 12+ characters)."
+      description: "Payment providers (Stripe, Paddle), Cloudflare, Expo push, platform email, the ad networks’ developer tokens (`kind: ads`: Google Ads, Microsoft Advertising), the Chrome UX Report API key (`kind: insights`), the AI studio keys (`kind: ai`: Anthropic for Claude, AssemblyAI for speech-to-text), ClamAV virus scanning of uploads (`kind: security`), the Prometheus scrape token (`kind: monitoring`), Daily for the schools’ built-in live rooms (`kind: video`) and the OAuth apps schools sign in to (the backend also lists storage and DRM, shown on the Media screen). Secrets are never returned: `configured`, non-secret `value`s and `last4` (values of 12+ characters)."
       responses:
         "200":
           description: OK
@@ -12615,12 +13360,12 @@ paths:
       tags:
         - Platform
       summary: Connect & verify, or replace credentials
-      description: 'Blank or omitted fields keep their stored value; after merging every required field must be set (422 `credentials.{field}`). The server verifies the credentials with the provider before saving (422 `credentials` with its message, e.g. "Stripe rejected these credentials: …"). Needs a password confirmed in the last 15 minutes (423). Payment providers (`kind: payments`: Stripe, Paddle, Lemon Squeezy) also need `billing.manage`. Paddle checks the key and client-side token are one environment and reads the product; Lemon Squeezy checks the store and that each plan/cycle variant is a monthly/yearly subscription of it priced like the price book. Anthropic and AssemblyAI (`kind: ai`) check the key format, then call the provider with it. ClamAV (`kind: security`) checks the host and port, then sends clamd a PING (no PONG → 422 `credentials`: "ClamAV rejected these credentials: no clamd answered PING at {host}:{port}"). The Prometheus scrape token (`kind: monitoring`) is format-checked only (32–256 characters). Daily (`kind: video`) reads the account with the API key (`GET https://api.daily.co/v1/`); an optional pasted domain must be the account’s, and the optional webhook HMAC secret must be base64. Cloudflare’s check proves only "SSL and Certificates: Edit"; the edge also needs Cache Purge, Single Redirect: Edit and Analytics: Read. Cloudflare Registrar (`cloudflare_registrar`) checks the 32-hex account ID and a token of at least 20 characters, then reads the registrar’s extension list (refused → "Cloudflare Registrar rejected these credentials: … (the token needs Registrar: Edit on this account)").'
+      description: 'Blank or omitted fields keep their stored value; after merging every required field must be set (422 `credentials.{field}`). The server verifies the credentials with the provider before saving (422 `credentials` with its message, e.g. "Stripe rejected these credentials: …"). Needs a password confirmed in the last 15 minutes (423). Payment providers (`kind: payments`: Stripe, Paddle) also need `billing.manage`. Paddle checks the key and client-side token are one environment and reads the product. Anthropic and AssemblyAI (`kind: ai`) check the key format, then call the provider with it. ClamAV (`kind: security`) checks the host and port, then sends clamd a PING (no PONG → 422 `credentials`: "ClamAV rejected these credentials: no clamd answered PING at {host}:{port}"). The Prometheus scrape token (`kind: monitoring`) is format-checked only (32–256 characters). Daily (`kind: video`) reads the account with the API key (`GET https://api.daily.co/v1/`); an optional pasted domain must be the account’s, and the optional webhook HMAC secret must be base64. Cloudflare’s check proves only "SSL and Certificates: Edit"; the edge also needs Cache Purge, Single Redirect: Edit and Analytics: Read. Cloudflare Registrar (`cloudflare_registrar`) checks the 32-hex account ID and a token of at least 20 characters, then reads the registrar’s extension list (refused → "Cloudflare Registrar rejected these credentials: … (the token needs Registrar: Edit on this account)").'
       parameters:
         - name: key
           in: path
           required: true
-          description: "Connection key: `stripe`, `paddle`, `lemon_squeezy`, `cloudflare`, `cloudflare_registrar`, `expo`, `postmark`, `smtp`, `google_ads`, `microsoft_ads`, `google_crux`, `anthropic`, `openai`, `gemini`, `perplexity`, `assemblyai`, `clamav`, `metrics`, `monitoring`, `oauth_{provider}`."
+          description: "Connection key: `stripe`, `paddle`, `cloudflare`, `cloudflare_registrar`, `expo`, `postmark`, `smtp`, `google_ads`, `microsoft_ads`, `google_crux`, `anthropic`, `openai`, `gemini`, `perplexity`, `assemblyai`, `clamav`, `metrics`, `monitoring`, `oauth_{provider}`."
           schema:
             type: string
       requestBody:
@@ -12683,7 +13428,7 @@ paths:
       tags:
         - Platform
       summary: Disconnect (deletes the stored credentials)
-      description: Payment providers also need `billing.manage`. 409 for `paddle` / `lemon_squeezy` while it is the billing provider (Settings → Billing & dunning) or still bills schools (“1 school is still billed through Lemon Squeezy. …”).
+      description: Payment providers also need `billing.manage`. 409 for `paddle` while it is the billing provider (Settings → Billing & dunning) or still bills schools (“1 school is still billed through Paddle. …”).
       parameters:
         - name: key
           in: path
@@ -13904,7 +14649,7 @@ paths:
       tags:
         - Settings
       summary: Update platform settings
-      description: "Any subset of fields. `primary_domain` must be a verified platform domain; `trial_days` 0–90 (the single source, same as `GET /billing/pricing`; 0 = pay at sign-up); `trial_requires_card` bool; `card_check_amount` 50–500 minor units of `billing_currency` (read-only, ignored here); `dunning_retries` 1–5; `session_hours` 4/8/12/24; `idle_lock_minutes` 5/10/15/30/60. `google_one_tap_schools` bool; `google_one_tap_hosts` ≤ 200 lower-cased host names (no scheme, port, path or wildcard; 422 on `google_one_tap_hosts.{index}`). `billing_provider` (`stripe` · `paddle` · `lemon_squeezy`): changing it also needs `billing.manage` (403 “Changing the billing provider needs the billing.manage permission.”) and a connected provider (422 “Connect Paddle in Platform → Connections first.”). Switching `maintenance_mode` on (every school offline) requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`); switching it off does not."
+      description: 'Any subset of fields. `primary_domain` must be a verified platform domain; `trial_days` 0–90 (the single source, same as `GET /billing/pricing`; 0 = pay at sign-up); `trial_requires_card` bool; `card_check_amount` 0 (no deposit: the card is checked, not charged) or 50–10000 minor units of `billing_currency` (read-only, ignored here; 1–49 answers "Use $0 for no deposit, or at least $0.50."; new sign-ups only); `dunning_retries` 1–5; `session_hours` 4/8/12/24; `idle_lock_minutes` 5/10/15/30/60. `google_one_tap_schools` bool; `google_one_tap_hosts` ≤ 200 lower-cased host names (no scheme, port, path or wildcard; 422 on `google_one_tap_hosts.{index}`). `billing_provider` (`stripe` · `paddle`): changing it also needs `billing.manage` (403 “Changing the billing provider needs the billing.manage permission.”) and a connected provider (422 “Connect Paddle in Platform → Connections first.”). Switching `maintenance_mode` on (every school offline) requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`); switching it off does not.'
       requestBody:
         required: true
         content:
@@ -14191,7 +14936,7 @@ paths:
       tags:
         - Settings
       summary: Google One Tap setup
-      description: "What the platform Google OAuth client (`oauth_google`) must list for One Tap: `javascript_origins` = the marketing origin, then each `google_one_tap_hosts` origin (Authorized JavaScript origins; Google allows no wildcards) and `redirect_uri` (Authorized redirect URI). Each host says which school it belongs to and whether it is that school’s verified primary host (`primary: false` or `school: null` = One Tap won’t show there). `offered_to_learners` = connected, `google_one_tap_schools` on and at least one listed primary host."
+      description: "What the platform Google OAuth client (`oauth_google`) must list for One Tap: `javascript_origins` = each `google_one_tap_hosts` origin (Authorized JavaScript origins; Google allows no wildcards; One Tap is for school sites only, so `marketing_origin` is always null) and `redirect_uri` (Authorized redirect URI). Each host says which school it belongs to and whether it is that school’s verified primary host (`primary: false` or `school: null` = One Tap won’t show there). `offered_to_learners` = connected, `google_one_tap_schools` on and at least one listed primary host."
       responses:
         "200":
           description: OK
@@ -14220,6 +14965,149 @@ paths:
       security:
         - sanctumSession: []
       x-permission: platform.view
+  /settings/image-delivery:
+    get:
+      operationId: getSettingsImageDelivery
+      tags:
+        - Settings
+      summary: Image delivery (the image CDN)
+      description: "The platform setting `images.delivery` `{ provider, host, enabled, quality }`: `provider` `cloudflare` (default, Image Transformations) or `bunny` (Bunny Optimizer, the backup/scale option). Off, or without a host, every image `srcset` is null. `quality` (60–90, default 80) is the WebP quality of every edge-resized image. `production` is true when the API runs in production (the card warns when delivery is off there); `probe_url` is what Verify requests. `has_bunny_api_key`: a Bunny API key (for cache purges) is stored; the key itself is never returned."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ImageDelivery"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `platform.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: platform.view
+    put:
+      operationId: putSettingsImageDelivery
+      tags:
+        - Settings
+      summary: Change image delivery
+      description: "Any of `provider` (`cloudflare` · `bunny`), `host` (a public host name: no scheme, port, path, IP literal, localhost or local name; null clears it) and `enabled` (needs a host), and the write-only `bunny_api_key` (replaces the stored key used for Bunny cache purges; absent keeps it; never read back). 422 per field. Saving with a host writes the probe (a 1×1 platform master). Needs a password confirmed in the last 15 minutes (423 `password_confirmation_required`). Takes effect on the next request."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImageDeliveryUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ImageDelivery"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `platform.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "423":
+          description: "Confirm the password first: `code` is `password_confirmation_required` (POST /auth/confirm-password, then retry)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: platform.manage
+      x-audit:
+        text: Image delivery {on|off} ({provider}, {host})
+        category: Security
+  /settings/image-delivery/verify:
+    post:
+      operationId: postSettingsImageDeliveryVerify
+      tags:
+        - Settings
+      summary: Verify image delivery
+      description: "Requests the probe through the CDN for the body’s `provider` and `host` (else the saved ones), resized to 16 px wide as WebP. Cloudflare: ok needs 200, `image/webp` and the `cf-resized` header. Bunny: 200, `image/webp` and a decoded width ≤ 16. Public addresses only (checked after DNS), no redirects, 10 s, 1 MB. A failed check is `{ ok: false, reason }`, never an error. Needs a recently confirmed password (423)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImageDeliveryUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ImageDeliveryVerify"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `platform.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "423":
+          description: "Confirm the password first: `code` is `password_confirmation_required` (POST /auth/confirm-password, then retry)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: platform.manage
   /settings/integrations:
     get:
       operationId: getSettingsIntegrations
@@ -14340,6 +15228,96 @@ paths:
       security:
         - sanctumSession: []
       x-permission: platform.view
+  /settings/payments:
+    get:
+      operationId: getSettingsPayments
+      tags:
+        - Settings
+      summary: Which payment modes schools may use
+      description: "The platform default (`payments.school_modes`): `connect` = Coursiva Stripe Connect, `own_keys` = the school’s own Stripe keys. Default `{ connect: true, own_keys: false }`. A school can be overridden: `GET /tenants/{id}/payment-policy`."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PaymentsSettings"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `platform.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: platform.view
+    put:
+      operationId: putSettingsPayments
+      tags:
+        - Settings
+      summary: Change which payment modes schools may use
+      description: "Both modes and a `reason` (10–500 characters, 422 `reason`; booleans 422 `school_modes.connect` / `school_modes.own_keys`). Needs a password confirmed in the last 15 minutes (423 `password_confirmation_required`). Revoking a mode only stops new sales: renewals, refunds, disputes and payouts keep using the account recorded on the order."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentsSettingsUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PaymentsSettings"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `platform.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "423":
+          description: "Confirm the password first: `code` is `password_confirmation_required` (POST /auth/confirm-password, then retry)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: platform.manage
+      x-audit:
+        text: "Updated school payment modes: {changes}. Reason: {reason}"
+        category: Billing
   /settings/sections/{section}/reset:
     post:
       operationId: postSettingsSectionsBySectionReset
@@ -15989,7 +16967,7 @@ paths:
       tags:
         - Tenants
       summary: Provision a tenant
-      description: Creates the workspace on `{slug}.{primary_domain}` in Trial for the platform trial length and emails the owner an invite. With a trial length of 0 the first period is invoiced at once; with no card yet the school is `Past due` and dunning follows.
+      description: "Creates the workspace on `{slug}.{primary_domain}` in Trial for the platform trial length and emails the owner an invite. With a trial length of 0 the first period is invoiced at once; with no card yet the school is `Past due` and dunning follows. Optional `promo_code`: needs `billing.manage` as well (403 with `errors.promo_code` otherwise); pre-checked like the checkout (422 `promo_code`) and applied once the school exists. When a code was sent, `data.promo` is `{ applied: boolean, reason?: string, message?: string }` (`reason` + `message` only when not applied; `reason` is one of `promo_invalid`, `promo_not_started`, `promo_paused`, `promo_expired`, `promo_plan`, `promo_cycle`, `promo_new_schools_only`, `promo_used`, `promo_already_applied`, `promo_batch_used`, or `promo_failed` as the fallback; `message` is the server’s sentence; the owner is emailed); null or absent otherwise."
       requestBody:
         required: true
         content:
@@ -16007,7 +16985,7 @@ paths:
                   - data
                 properties:
                   data:
-                    $ref: "#/components/schemas/Tenant"
+                    $ref: "#/components/schemas/ProvisionedTenant"
                 additionalProperties: false
         "401":
           description: Not signed in or session expired.
@@ -16534,6 +17512,75 @@ paths:
       x-audit:
         text: Reissued SSL certificate for {host}
         category: Security
+  /tenants/{id}/end-trial:
+    post:
+      operationId: postTenantsByIdEndTrial
+      tags:
+        - Tenants
+      summary: End a trial now with no charge (optionally refunding the trial deposit)
+      description: "`refund_trial_deposit` (boolean, default true). Ends a running trial now: the subscription is cancelled and the school closed (`suspension_reason: canceled`); nothing is charged. Ticked, the trial deposit is refunded to the card (credit note `source: console_end`, idempotency `trial-deposit-refund-{tenant}`); untick it for abuse. 409 `not_trialing` unless the tenant is trialing; 409 `billed_by_provider` when a merchant of record (Paddle) bills the trial (end it there). If the provider refund fails the audit says it is pending and it is retried automatically. Laravel `platform.tenants.end-trial`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Tenant id, e.g. `tn_amplify`.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndTrialInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TenantDetail"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `tenants.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Conflict with the current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+      security:
+        - sanctumSession: []
+      x-permission: tenants.manage
+      x-audit:
+        text: Ended {name}'s trial and refunded the trial deposit ($1, CN-…) | Ended {name}'s trial (trial deposit kept) | Ended {name}'s trial (no trial deposit to refund)
+        category: Billing
   /tenants/{id}/export:
     post:
       operationId: postTenantsByIdExport
@@ -16590,7 +17637,7 @@ paths:
       tags:
         - Tenants
       summary: Extend a trial (or reopen a school paused for a missing card)
-      description: "`days` 1–90, default 14 (422 `days`). 422 `trial` unless the tenant is on a trial or paused for a missing card (`suspension_reason: payment_method_required`); a paused school gets a new trial of `days` from now and reopens. Also moved at Paddle / Lemon Squeezy for a school billed there (502/503 `provider_error`: nothing changed)."
+      description: "`days` 1–90, default 14 (422 `days`). 422 `trial` unless the tenant is on a trial or paused for a missing card (`suspension_reason: payment_method_required`); a paused school gets a new trial of `days` from now and reopens. Also moved at Paddle for a school billed there (502/503 `provider_error`: nothing changed)."
       parameters:
         - name: id
           in: path
@@ -17095,6 +18142,122 @@ paths:
       x-audit:
         text: Granted {module} for {name} · Revoked {module} for {name} · Reset {module} to the plan default for {name} (+ " (still off for every school — Availability)" while platform_off); only when the stored override changes
         category: Tenants
+  /tenants/{id}/payment-policy:
+    get:
+      operationId: getTenantsByIdPaymentPolicy
+      tags:
+        - Tenants
+      summary: How a school may take payments
+      description: "The school’s override of each payment mode (`connect`, `own_keys`: `inherit` · `allow` · `deny`), what that means now (`effective`, `sources`: `default` = the platform default of Settings → Payments, `override`), the mode the school charges on (`active_mode`: `connect` · `own_keys` · null), its own Stripe account (`own_keys_account`, masked, never the keys; null when none) and what blocks it switching mode (`switch_blockers`). A revoked mode never stops renewals, refunds or disputes on money already taken."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Tenant id, e.g. `tn_amplify`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TenantPaymentPolicy"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `tenants.view`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: tenants.view
+    put:
+      operationId: putTenantsByIdPaymentPolicy
+      tags:
+        - Tenants
+      summary: Change how a school may take payments
+      description: "Body `{ connect, own_keys, reason }`: both overrides and why (10–500 characters, 422 `connect` / `own_keys` / `reason`). Needs a password confirmed in the last 15 minutes (423). The school’s owner is emailed and the change is audited. Returns the new policy."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Tenant id, e.g. `tn_amplify`.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantPaymentPolicyInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TenantPaymentPolicy"
+                additionalProperties: false
+        "401":
+          description: Not signed in or session expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Missing permission `billing.manage`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+        "423":
+          description: "Confirm the password first: `code` is `password_confirmation_required` (POST /auth/confirm-password, then retry)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security:
+        - sanctumSession: []
+      x-permission: billing.manage
+      x-audit:
+        text: "Changed how {name} takes payments: {changes}. Reason: {reason}"
+        category: Billing
   /tenants/{id}/purge:
     post:
       operationId: postTenantsByIdPurge
@@ -17489,7 +18652,7 @@ paths:
       tags:
         - Tenants
       summary: End the trial now or shorten it
-      description: "`ends_at` `now` (or omitted) ends the trial at once and queues the school’s renewal right away: a saved card is invoiced and charged within about a minute; a school without one is paused, exactly as at a trial’s natural end. An RFC 3339 date-time in the future and before the current trial end shortens it (422 `ends_at` otherwise); the billing run converts the school then. A Paddle / Lemon Squeezy school moves there first (Lemon Squeezy can’t end a trial now: 422 `ends_at`; 502/503 `provider_error`: nothing changed). 422 `trial` unless the tenant is trialing. The owners are emailed. Requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`)."
+      description: "`ends_at` `now` (or omitted) ends the trial at once and queues the school’s renewal right away: a saved card is invoiced and charged within about a minute; a school without one is paused, exactly as at a trial’s natural end. An RFC 3339 date-time in the future and before the current trial end shortens it (422 `ends_at` otherwise); the billing run converts the school then. A Paddle school moves there first (502/503 `provider_error`: nothing changed). 422 `trial` unless the tenant is trialing. The owners are emailed. Requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`)."
       parameters:
         - name: id
           in: path
@@ -21351,7 +22514,6 @@ components:
       enum:
         - stripe
         - paddle
-        - lemon_squeezy
     BlockedIp:
       type: object
       properties:
@@ -21416,6 +22578,10 @@ components:
           type:
             - string
             - "null"
+        avatar_image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
         links:
           type: array
           items:
@@ -21672,6 +22838,11 @@ components:
             - string
             - "null"
           description: Absolute URL of the uploaded cover, null without one.
+        cover_image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
+          description: The cover's descriptor (README → Image descriptors).
         featured:
           type: boolean
         live_url:
@@ -21701,6 +22872,10 @@ components:
             - string
             - "null"
           description: The social image override; when null the cover is the social image.
+        og_image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
         canonical_url:
           type: string
           description: "'' or an https URL."
@@ -21912,6 +23087,11 @@ components:
             - string
             - "null"
           description: Absolute URL of the uploaded cover, null without one.
+        cover_image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
+          description: The cover's descriptor (README → Image descriptors).
         featured:
           type: boolean
         live_url:
@@ -22157,6 +23337,11 @@ components:
             - string
             - "null"
           description: Public URL, or null when not uploaded.
+        image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
+          description: The master's descriptor (README → Image descriptors); null for none or a legacy file.
         updated_at:
           type:
             - string
@@ -22193,6 +23378,19 @@ components:
           type:
             - string
             - "null"
+        logo_image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
+          description: Image descriptors of the three (docs/api/README.md → Image descriptors); null for none or a legacy file.
+        logo_dark_image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
+        favicon_image:
+          anyOf:
+            - $ref: "#/components/schemas/ImageDescriptor"
+            - type: "null"
       required:
         - name
         - logo_url
@@ -23627,6 +24825,14 @@ components:
         - sent_to
       additionalProperties: false
       description: "`POST /settings/email/test` → 202."
+    EndTrialInput:
+      type: object
+      properties:
+        refund_trial_deposit:
+          type: boolean
+          description: "Refund the trial deposit (default true). Untick only for abuse: the deposit is then kept."
+      additionalProperties: false
+      description: "`POST /tenants/{id}/end-trial` body."
     EntitlementCell:
       type: object
       properties:
@@ -24385,12 +25591,12 @@ components:
           type:
             - string
             - "null"
-          description: The marketing site's origin (always eligible), or null when not configured.
+          description: "Always null: One Tap is for school sites only (the marketing site has no sign-in). Kept so older clients don't break."
         javascript_origins:
           type: array
           items:
             type: string
-          description: The marketing origin, then each listed host's origin — the Google client's Authorized JavaScript origins.
+          description: Each listed school host's origin — the Google client's Authorized JavaScript origins.
         redirect_uri:
           type: string
           description: The Google client's Authorized redirect URI.
@@ -24616,6 +25822,110 @@ components:
         - driver
       additionalProperties: false
       description: "One school's health score: the tenant drawer's score with its first falling signal as `driver`."
+    ImageDelivery:
+      type: object
+      properties:
+        provider:
+          $ref: "#/components/schemas/ImageDeliveryProvider"
+        host:
+          type:
+            - string
+            - "null"
+          description: The public host name serving the public assets bucket (no scheme, port or path); null when unset.
+        enabled:
+          type: boolean
+        quality:
+          type: number
+          description: WebP quality of every edge-resized image, 60–90 (default 80).
+        production:
+          type: boolean
+          description: "The API runs in production: delivery off there means full-size masters everywhere (the card warns)."
+        probe_url:
+          type:
+            - string
+            - "null"
+          description: The probe URL Verify requests (null without a host).
+        has_bunny_api_key:
+          type: boolean
+          description: A Bunny API key (for cache purges) is stored. The key itself is write-only and never returned.
+      required:
+        - provider
+        - host
+        - enabled
+        - quality
+        - production
+        - probe_url
+        - has_bunny_api_key
+      additionalProperties: false
+      description: "`GET /settings/image-delivery` (Video & storage → Storage → Image delivery)."
+    ImageDeliveryProvider:
+      type: string
+      enum:
+        - cloudflare
+        - bunny
+      description: "The image CDN that resizes stored masters for srcsets: Cloudflare Image Transformations (default) or Bunny Optimizer."
+    ImageDeliveryUpdate:
+      type: object
+      properties:
+        provider:
+          $ref: "#/components/schemas/ImageDeliveryProvider"
+        host:
+          type:
+            - string
+            - "null"
+        enabled:
+          type: boolean
+        quality:
+          type: number
+          description: 60–90; applies on the next page load.
+        bunny_api_key:
+          type: string
+          description: "Write-only: replaces the stored Bunny API key used for cache purges (absent → kept). Never read back."
+      additionalProperties: false
+      description: "`PUT /settings/image-delivery` (platform.manage + a recent password)."
+    ImageDeliveryVerify:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        resized:
+          type: boolean
+        reason:
+          type:
+            - string
+            - "null"
+        url:
+          type: string
+      required:
+        - ok
+        - resized
+        - reason
+        - url
+      additionalProperties: false
+      description: "`POST /settings/image-delivery/verify`: the probe requested through the CDN."
+    ImageDescriptor:
+      type: object
+      properties:
+        src:
+          type: string
+        width:
+          type: number
+        height:
+          type: number
+        srcset:
+          type:
+            - string
+            - "null"
+        placeholder:
+          type: string
+      required:
+        - src
+        - width
+        - height
+        - srcset
+        - placeholder
+      additionalProperties: false
+      description: "An uploaded image's descriptor (image pipeline; docs/api/README.md → Image descriptors): the master (`src`, its pixel size), the edge widths (`srcset`, WebP; null while edge delivery is off, for an animated GIF or when no width fits) and a 16 px WebP data-URI `placeholder`. Sent beside every `*_url` as `*_image` (null for none or a legacy file)."
     Impersonation:
       type: object
       properties:
@@ -24918,7 +26228,7 @@ components:
       enum:
         - paddle
         - lemon_squeezy
-      description: Merchants of record that bill schools themselves (the console's `billing_provider` setting picks one for new checkouts).
+      description: "Merchants of record that bill schools themselves (the console's `billing_provider` setting picks one for new checkouts). `lemon_squeezy` is retired: it only appears on old invoices."
     InvoiceStatus:
       type: string
       enum:
@@ -25942,6 +27252,13 @@ components:
         - all
         - components
         - checks
+    MarketingBrand:
+      type: string
+      enum:
+        - auto
+        - logo
+        - name
+        - logo_name
     Matcher:
       type: object
       properties:
@@ -28999,6 +30316,57 @@ components:
         - updated
       additionalProperties: false
       description: "`{ updated: true }` from change-password."
+    PaymentMode:
+      type: string
+      enum:
+        - connect
+        - own_keys
+      description: The two ways a school can take learner payments (Stripe Connect on Coursiva's platform, or the school's own keys).
+    PaymentPolicy:
+      type: string
+      enum:
+        - inherit
+        - allow
+        - deny
+    PaymentsSettings:
+      type: object
+      properties:
+        school_modes:
+          type: object
+          properties:
+            connect:
+              type: boolean
+            own_keys:
+              type: boolean
+          required:
+            - connect
+            - own_keys
+          additionalProperties: false
+      required:
+        - school_modes
+      additionalProperties: false
+      description: "`GET /settings/payments`: which ways schools may take learner payments, by default (a school can be overridden)."
+    PaymentsSettingsUpdate:
+      type: object
+      properties:
+        school_modes:
+          type: object
+          properties:
+            connect:
+              type: boolean
+            own_keys:
+              type: boolean
+          required:
+            - connect
+            - own_keys
+          additionalProperties: false
+        reason:
+          type: string
+      required:
+        - reason
+        - school_modes
+      additionalProperties: false
+      description: "`PUT /settings/payments`: both modes and why (10–500 characters, audited)."
     PayoutBatch:
       type: object
       properties:
@@ -29433,6 +30801,9 @@ components:
         document_accent_color:
           type: string
           description: Accent colour of the platform's invoice and credit note PDFs (#RRGGBB); the logo is the Logo brand asset.
+        marketing_brand:
+          $ref: "#/components/schemas/MarketingBrand"
+          description: "The marketing site's brand (`GET /marketing/branding` → `brand`): `auto` (default) the logo when uploaded, else the platform name · `logo` the logo alone · `name` the platform name alone · `logo_name` both. No logo = the name."
         brand_assets:
           type: array
           items:
@@ -29473,10 +30844,10 @@ components:
           description: "Free-trial length of new schools, 0–90 days (section `signup`). The single source: the same value as `GET /billing/pricing` → `trialDays`. 0 = no free trial, schools pay the first period at sign-up."
         trial_requires_card:
           type: boolean
-          description: Sign-up needs a verified card before the trial starts (a refunded card check). Off restores card-less trials, which pause at the trial's end until a card is added. Section `signup`.
+          description: Checkout needs a card before the trial starts (the trial deposit is charged to it). Off restores card-less trials, which pause at the trial's end until a card is added. Section `signup`.
         card_check_amount:
           type: number
-          description: The card check's amount in minor units of `billingCurrency`, 50–500 (Stripe's minimum is 50 = $0.50 in USD); always refunded. Shown as `amount / 100` in that currency.
+          description: "The trial deposit (\"Trial deposit\" in the UI; key unchanged) in minor units of `billingCurrency`: 0 (no deposit: the card is checked, not charged) or 50–10000, default 100 (Stripe's minimum is 50 = $0.50 in USD; Paddle adds tax on top). New sign-ups only. Charged at checkout, credited to the first payment after tax, refunded when the trial is cancelled / the school is closed in its trial / staff end the trial with a refund. Shown as `amount / 100` in that currency."
         billing_currency:
           type: string
           description: Read-only ISO 4217 code Coursiva bills schools in (`USD` today; backend config). Ignored by `PATCH`.
@@ -29572,6 +30943,7 @@ components:
         - default_data_region
         - footer_text
         - document_accent_color
+        - marketing_brand
         - brand_assets
         - legal_company_name
         - legal_address
@@ -29657,6 +31029,9 @@ components:
         document_accent_color:
           type: string
           description: Accent colour of the platform's invoice and credit note PDFs (#RRGGBB); the logo is the Logo brand asset.
+        marketing_brand:
+          $ref: "#/components/schemas/MarketingBrand"
+          description: "The marketing site's brand (`GET /marketing/branding` → `brand`): `auto` (default) the logo when uploaded, else the platform name · `logo` the logo alone · `name` the platform name alone · `logo_name` both. No logo = the name."
         legal_company_name:
           type: string
         legal_address:
@@ -29693,10 +31068,10 @@ components:
           description: "Free-trial length of new schools, 0–90 days (section `signup`). The single source: the same value as `GET /billing/pricing` → `trialDays`. 0 = no free trial, schools pay the first period at sign-up."
         trial_requires_card:
           type: boolean
-          description: Sign-up needs a verified card before the trial starts (a refunded card check). Off restores card-less trials, which pause at the trial's end until a card is added. Section `signup`.
+          description: Checkout needs a card before the trial starts (the trial deposit is charged to it). Off restores card-less trials, which pause at the trial's end until a card is added. Section `signup`.
         card_check_amount:
           type: number
-          description: The card check's amount in minor units of `billingCurrency`, 50–500 (Stripe's minimum is 50 = $0.50 in USD); always refunded. Shown as `amount / 100` in that currency.
+          description: "The trial deposit (\"Trial deposit\" in the UI; key unchanged) in minor units of `billingCurrency`: 0 (no deposit: the card is checked, not charged) or 50–10000, default 100 (Stripe's minimum is 50 = $0.50 in USD; Paddle adds tax on top). New sign-ups only. Charged at checkout, credited to the first payment after tax, refunded when the trial is cancelled / the school is closed in its trial / staff end the trial with a refund. Shown as `amount / 100` in that currency."
         default_plan:
           $ref: "#/components/schemas/Plan"
         billing_provider:
@@ -30037,6 +31412,109 @@ components:
         - pricing
         - migrated_tenants
       additionalProperties: false
+    PromoBatch:
+      type: object
+      properties:
+        id:
+          type: string
+        prefix:
+          type:
+            - string
+            - "null"
+        count:
+          type: number
+        used:
+          type: number
+          description: Codes redeemed so far.
+        summary:
+          type: string
+        note:
+          type:
+            - string
+            - "null"
+        status:
+          $ref: "#/components/schemas/PromoBatchStatus"
+        expires_at:
+          type:
+            - string
+            - "null"
+        discount_given:
+          type: number
+        created_at:
+          type: string
+      required:
+        - id
+        - prefix
+        - count
+        - used
+        - summary
+        - note
+        - status
+        - expires_at
+        - discount_given
+        - created_at
+      additionalProperties: false
+      description: "A batch of single-use codes sharing their terms. Its codes: GET /billing/promos?batch={id}."
+    PromoBatchInput:
+      type: object
+      properties:
+        percent_off:
+          type:
+            - number
+            - "null"
+          description: 1–100; send `amountOff` instead for a fixed amount.
+        amount_off:
+          type:
+            - number
+            - "null"
+          description: US dollars, 1–1,000,000.
+        duration:
+          $ref: "#/components/schemas/PromoDuration"
+        starts_at:
+          type:
+            - string
+            - "null"
+        expires_at:
+          type:
+            - string
+            - "null"
+        plans:
+          anyOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/Plan"
+            - type: "null"
+        cycle:
+          anyOf:
+            - $ref: "#/components/schemas/PromoCycle"
+            - type: "null"
+        new_schools_only:
+          type: boolean
+        note:
+          type:
+            - string
+            - "null"
+          description: At most 500 characters.
+        prefix:
+          type:
+            - string
+            - "null"
+          description: Up to 12 letters or digits; upper-cased.
+        count:
+          type: number
+          description: 1–500.
+      required:
+        - count
+        - duration
+      additionalProperties: false
+      description: "POST /billing/promo-batches: `count` codes = prefix + 8 random characters without 0/O/1/I/L, each redeemable once."
+    PromoBatchStatus:
+      type: string
+      enum:
+        - active
+        - paused
+        - expired
+        - archived
     PromoCode:
       type: object
       properties:
@@ -30044,28 +31522,114 @@ components:
           type: string
         code:
           type: string
+          description: Upper-case, 3–20 letters or digits.
+        discount_type:
+          $ref: "#/components/schemas/PromoDiscountType"
         percent_off:
-          type: number
+          type:
+            - number
+            - "null"
+        amount_off:
+          type:
+            - number
+            - "null"
         duration:
           $ref: "#/components/schemas/PromoDuration"
-        audience:
+        summary:
           type: string
+          description: 'The terms in words, from the server: "20% off for 3 months", "$20 off / month for 3 months", "$50 off once".'
+        starts_at:
+          type:
+            - string
+            - "null"
+        expires_at:
+          type:
+            - string
+            - "null"
+        max_redemptions:
+          type:
+            - number
+            - "null"
+          description: Null = unlimited.
         redemptions:
           type: number
+        plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/Plan"
+          description: Plan restriction; empty = every plan.
+        cycle:
+          anyOf:
+            - $ref: "#/components/schemas/PromoCycle"
+            - type: "null"
+        new_schools_only:
+          type: boolean
+          description: Only schools that never paid a subscription invoice above $0.
+        note:
+          type:
+            - string
+            - "null"
+          description: Internal note (staff only).
+        status:
+          $ref: "#/components/schemas/PromoStatus"
+        batch_id:
+          type:
+            - string
+            - "null"
+          description: The batch it belongs to (batch codes are single-use).
+        discount_given:
+          type: number
+          description: Dollars its redemptions have discounted so far.
+        active_discounts:
+          type: number
+          description: Schools whose subscription still runs this code's discount.
+        terms_locked:
+          type: boolean
         created_at:
           type: string
+        updated_at:
+          type:
+            - string
+            - "null"
       required:
         - id
         - code
+        - discount_type
         - percent_off
+        - amount_off
         - duration
-        - audience
+        - summary
+        - starts_at
+        - expires_at
+        - max_redemptions
         - redemptions
+        - plans
+        - cycle
+        - new_schools_only
+        - note
+        - status
+        - batch_id
+        - discount_given
+        - active_discounts
+        - terms_locked
         - created_at
+        - updated_at
       additionalProperties: false
+      description: "A platform promo code. Exactly one of `percentOff` / `amountOff` (US dollars, per billed month; once for `Once`) is set. `termsLocked`: redeemed at least once, so the discount terms (type, value, duration, plans, cycle, new schools only) can no longer change — duplicate the code instead."
+    PromoCycle:
+      type: string
+      enum:
+        - monthly
+        - annual
+    PromoDiscountType:
+      type: string
+      enum:
+        - percent
+        - amount
     PromoDuration:
       type: string
       enum:
+        - Once
         - 1 month
         - 2 months
         - 3 months
@@ -30074,17 +31638,156 @@ components:
     PromoInput:
       type: object
       properties:
-        code:
-          type: string
         percent_off:
-          type: number
+          type:
+            - number
+            - "null"
+          description: 1–100; send `amountOff` instead for a fixed amount.
+        amount_off:
+          type:
+            - number
+            - "null"
+          description: US dollars, 1–1,000,000.
         duration:
           $ref: "#/components/schemas/PromoDuration"
+        starts_at:
+          type:
+            - string
+            - "null"
+        expires_at:
+          type:
+            - string
+            - "null"
+        max_redemptions:
+          type:
+            - number
+            - "null"
+          description: At least 1; never below the redemptions so far.
+        plans:
+          anyOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/Plan"
+            - type: "null"
+        cycle:
+          anyOf:
+            - $ref: "#/components/schemas/PromoCycle"
+            - type: "null"
+        new_schools_only:
+          type: boolean
+        note:
+          type:
+            - string
+            - "null"
+          description: At most 500 characters.
+        code:
+          type: string
+          description: 3–20 letters or digits; trimmed and upper-cased. Unique among codes not archived.
       required:
         - code
-        - percent_off
         - duration
       additionalProperties: false
+      description: POST /billing/promos
+    PromoPatch:
+      type: object
+      properties:
+        percent_off:
+          type:
+            - number
+            - "null"
+          description: 1–100; send `amountOff` instead for a fixed amount.
+        amount_off:
+          type:
+            - number
+            - "null"
+          description: US dollars, 1–1,000,000.
+        duration:
+          $ref: "#/components/schemas/PromoDuration"
+        starts_at:
+          type:
+            - string
+            - "null"
+        expires_at:
+          type:
+            - string
+            - "null"
+        max_redemptions:
+          type:
+            - number
+            - "null"
+          description: At least 1; never below the redemptions so far.
+        plans:
+          anyOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/Plan"
+            - type: "null"
+        cycle:
+          anyOf:
+            - $ref: "#/components/schemas/PromoCycle"
+            - type: "null"
+        new_schools_only:
+          type: boolean
+        note:
+          type:
+            - string
+            - "null"
+          description: At most 500 characters.
+      additionalProperties: false
+      description: "PATCH /billing/promos/{id}: only the keys sent change. Terms after the first redemption → 422 `terms_locked`."
+    PromoRedemption:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+        tenant_name:
+          type: string
+        redeemed_at:
+          type: string
+        plan:
+          anyOf:
+            - $ref: "#/components/schemas/Plan"
+            - type: "null"
+          description: Plan and cycle at redemption.
+        cycle:
+          anyOf:
+            - $ref: "#/components/schemas/PromoCycle"
+            - type: "null"
+        source:
+          $ref: "#/components/schemas/PromoSource"
+        discount_given:
+          type: number
+          description: Dollars discounted so far.
+        active:
+          type: boolean
+          description: The school's subscription still runs this discount.
+      required:
+        - tenant_id
+        - tenant_name
+        - redeemed_at
+        - plan
+        - cycle
+        - source
+        - discount_given
+        - active
+      additionalProperties: false
+      description: "GET /billing/promos/{id}/redemptions: one school's redemption."
+    PromoSource:
+      type: string
+      enum:
+        - dashboard
+        - signup
+        - console
+        - api
+      description: Where a school redeemed the code.
+    PromoStatus:
+      type: string
+      enum:
+        - active
+        - scheduled
+        - paused
+        - expired
+        - archived
     ProofFacts:
       type: object
       properties:
@@ -30330,6 +32033,80 @@ components:
         - count
         - sources
       additionalProperties: false
+    ProvisionedTenant:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        domain:
+          type: string
+        owner_name:
+          type: string
+        owner_email:
+          type: string
+        plan:
+          $ref: "#/components/schemas/Plan"
+        status:
+          $ref: "#/components/schemas/TenantStatus"
+        students:
+          type: number
+        mrr:
+          type: number
+          description: Monthly recurring revenue in USD (0 while on trial or suspended).
+        health:
+          $ref: "#/components/schemas/TenantHealth"
+        health_reason:
+          type:
+            - string
+            - "null"
+        utilization:
+          type: number
+          description: Student-limit utilisation, 0–100.
+        stage:
+          type: string
+          description: Human lifecycle stage, e.g. "Trial", "Dunning · retry 2 of 4", "Dormant".
+        created_at:
+          type: string
+        last_active_at:
+          type: string
+        trial_ends_at:
+          type:
+            - string
+            - "null"
+        suspension_reason:
+          anyOf:
+            - $ref: "#/components/schemas/SuspensionReason"
+            - type: "null"
+          description: "Set only while `status` is `Suspended`, else null: `billing` (final failed payment), `canceled` (subscription ended), `payment_method_required` (**paused**: the trial ended without a card; `extend-trial` reopens it), `maintenance`, or a staff reason (any other string, e.g. `staff`). The first three are billing holds."
+        watched:
+          type: boolean
+          description: Whether the signed-in staff member watches this tenant.
+        promo:
+          $ref: "#/components/schemas/ProvisionPromoOutcome"
+          description: Outcome of the sent `promo_code`; absent when none was sent.
+      additionalProperties: false
+      required:
+        - created_at
+        - domain
+        - health
+        - health_reason
+        - id
+        - last_active_at
+        - mrr
+        - name
+        - owner_email
+        - owner_name
+        - plan
+        - stage
+        - status
+        - students
+        - suspension_reason
+        - trial_ends_at
+        - utilization
+        - watched
+      description: "`POST /tenants` 201 `data`: the new tenant plus, when a promo code was sent, its outcome."
     ProvisionInput:
       type: object
       properties:
@@ -30343,6 +32120,21 @@ components:
         - ip
         - server_token
       additionalProperties: false
+    ProvisionPromoOutcome:
+      type: object
+      properties:
+        applied:
+          type: boolean
+        reason:
+          type: string
+          description: "Why it wasn't applied, only when `applied` is false: `promo_invalid` · `promo_not_started` · `promo_paused` · `promo_expired` · `promo_plan` · `promo_cycle` · `promo_new_schools_only` · `promo_used` · `promo_already_applied` · `promo_batch_used` · `promo_failed` (anything else). The owner is emailed."
+        message:
+          type: string
+          description: The server's sentence for it (e.g. “This promo code is paused.”), only when `applied` is false.
+      required:
+        - applied
+      additionalProperties: false
+      description: Outcome of the promo code sent to `POST /tenants` (absent when none was sent).
     ProvisionTenantInput:
       type: object
       properties:
@@ -30355,6 +32147,9 @@ components:
         timezone:
           type: string
           description: IANA time zone for the school (`site.timezone`); omitted → the console's default timezone.
+        promo_code:
+          type: string
+          description: "Optional promo code (needs `billing.manage` as well: 403 on `promo_code` otherwise). Checked before the school is created (422 `promo_code` when it can't apply); applied once it exists — see `ProvisionedTenant.promo`."
       required:
         - name
         - owner_email
@@ -32432,6 +34227,115 @@ components:
         - label
         - value
       additionalProperties: false
+    StorageBandwidth:
+      type: object
+      properties:
+        measured:
+          type: boolean
+        total_gb:
+          type:
+            - number
+            - "null"
+          description: Whole GB this month (Cloudflare daily snapshot); null when not measured.
+        period:
+          type: string
+          description: "`YYYY-MM`."
+        schools_measured:
+          type: number
+        reason:
+          type:
+            - string
+            - "null"
+          description: Why it is not measured; null when measured.
+      required:
+        - measured
+        - total_gb
+        - period
+        - schools_measured
+        - reason
+      additionalProperties: false
+    StorageCategory:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        bytes:
+          type: number
+      required:
+        - key
+        - label
+        - bytes
+      additionalProperties: false
+    StorageFootprintRow:
+      type: object
+      properties:
+        tenant_id:
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        storage_bytes:
+          type: number
+        breakdown:
+          anyOf:
+            - type: array
+              items:
+                type: object
+                properties:
+                  key:
+                    type: string
+                  bytes:
+                    type: number
+                required:
+                  - key
+                  - bytes
+                additionalProperties: false
+            - type: "null"
+          description: Bytes per category, in `StorageSettings.breakdown` order (null on the "All other tenants" row or before the first breakdown).
+        measured_at:
+          type:
+            - string
+            - "null"
+        bandwidth_gb:
+          type:
+            - number
+            - "null"
+          description: Whole GB this month; null when not measured.
+        storage_tb:
+          type: number
+          description: "Deprecated: decimal TB, kept for old clients. Use `storageBytes` / `bandwidthGb`."
+        bandwidth_tb:
+          type:
+            - number
+            - "null"
+        tenants:
+          type: number
+          description: 'Only on the "All other tenants" row: how many schools it aggregates.'
+      required:
+        - tenant_id
+        - name
+        - storage_bytes
+        - breakdown
+        - measured_at
+        - bandwidth_gb
+        - storage_tb
+        - bandwidth_tb
+      additionalProperties: false
+    StorageMeasureResult:
+      type: object
+      properties:
+        queued:
+          type: number
+        schools:
+          type: number
+      required:
+        - queued
+        - schools
+      additionalProperties: false
+      description: "`POST /media/storage/measure` → how many schools were queued now (others already had a measure pending)."
     StorageSettings:
       type: object
       properties:
@@ -32465,28 +34369,55 @@ components:
           $ref: "#/components/schemas/RenditionLadder"
         direct_uploads:
           type: boolean
+        stored_bytes:
+          type: number
+          description: "Exact bytes in our buckets: every school's measured files + the platform's own."
+        tenants_bytes:
+          type: number
+          description: Sum of the schools' last measures (`tenant_storage`), and how many schools have one.
+        tenants_measured:
+          type: number
+        breakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/StorageCategory"
+          description: The schools' bytes per category (`images`, `video_audio`, `documents`, `uploads`, `scorm`, `other`).
+        platform:
+          type: object
+          properties:
+            bytes:
+              type: number
+            breakdown:
+              type: array
+              items:
+                $ref: "#/components/schemas/StorageCategory"
+          required:
+            - bytes
+            - breakdown
+          additionalProperties: false
+          description: The platform's own files (image masters, legacy images, backups), not billed to a school.
+        measured_at:
+          anyOf:
+            - type: object
+              properties:
+                oldest:
+                  type: string
+                newest:
+                  type: string
+              required:
+                - oldest
+                - newest
+              additionalProperties: false
+            - type: "null"
+          description: Oldest and newest school measure; null before the first measure.
+        bandwidth:
+          $ref: "#/components/schemas/StorageBandwidth"
+          description: "Edge bandwidth this month; `measured: false` (and nulls) when nothing records it — never a fake 0."
         footprint:
           type: array
           items:
-            type: object
-            properties:
-              tenant_id:
-                type:
-                  - string
-                  - "null"
-              name:
-                type: string
-              storage_tb:
-                type: number
-              bandwidth_tb:
-                type: number
-            required:
-              - tenant_id
-              - name
-              - storage_tb
-              - bandwidth_tb
-            additionalProperties: false
-          description: Top tenants by media footprint. `tenantId` null for the "all others" row.
+            $ref: "#/components/schemas/StorageFootprintRow"
+          description: Top tenants by stored bytes, then the "All other tenants" row (`tenantId` null).
       required:
         - stats
         - backends
@@ -32494,6 +34425,13 @@ components:
         - archive_after_days
         - rendition_ladder
         - direct_uploads
+        - stored_bytes
+        - tenants_bytes
+        - tenants_measured
+        - breakdown
+        - platform
+        - measured_at
+        - bandwidth
         - footprint
       additionalProperties: false
     StorageUpdate:
@@ -32793,7 +34731,7 @@ components:
           type:
             - string
             - "null"
-          description: "`paddle` or `lemon_squeezy` when a merchant of record collects tax itself (the toggles don't apply), else null."
+          description: "`paddle` when a merchant of record collects tax itself (the toggles don't apply), else null."
       required:
         - stripe_tax
         - tax_inclusive
@@ -33059,6 +34997,23 @@ components:
             - "null"
         storage_used_gb:
           type: number
+        images:
+          anyOf:
+            - type: object
+              properties:
+                converted:
+                  type: number
+                total:
+                  type: number
+                bytes:
+                  type: number
+              required:
+                - converted
+                - total
+                - bytes
+              additionalProperties: false
+            - type: "null"
+          description: "The image pipeline's progress: images that are pipeline masters out of every stored image, and the masters' bytes. Written by the daily image GC and the legacy backfill; null until either has run for the school."
         seats_used:
           type: number
         health_score:
@@ -33194,6 +35149,11 @@ components:
             - string
             - "null"
           description: When the abuse queue's "Freeze checkout" blocked new card payments; null when not frozen. Lifted with `DELETE /governance/tenants/{id}/checkout-freeze` (governance.manage).
+        trial_deposit:
+          anyOf:
+            - $ref: "#/components/schemas/TrialDeposit"
+            - type: "null"
+          description: The $1 trial deposit taken at checkout (same shape as the dashboard billing `trial_deposit`); null when the school paid none (console-created, card-less trial, or a school from before the deposit). **Not yet sent by either backend's console tenant resource** — the console shows nothing while it is absent.
       required:
         - checkout_frozen_at
         - created_at
@@ -33204,6 +35164,7 @@ components:
         - health_reason
         - health_score
         - id
+        - images
         - invoices
         - last_active_at
         - limits
@@ -33644,6 +35605,132 @@ components:
         - platform_off
         - availability_key
       additionalProperties: false
+    TenantPaymentPolicy:
+      type: object
+      properties:
+        connect:
+          $ref: "#/components/schemas/PaymentPolicy"
+        own_keys:
+          $ref: "#/components/schemas/PaymentPolicy"
+        reason:
+          type:
+            - string
+            - "null"
+          description: Why the override was last changed; null while it never was.
+        updated_at:
+          type:
+            - string
+            - "null"
+        updated_by:
+          type:
+            - string
+            - "null"
+          description: Platform user id of whoever last changed it.
+        effective:
+          type: object
+          properties:
+            connect:
+              type: boolean
+            own_keys:
+              type: boolean
+          required:
+            - connect
+            - own_keys
+          additionalProperties: false
+          description: "What the school may use now: the override, else the platform default (Settings → Payments)."
+        sources:
+          type: object
+          properties:
+            connect:
+              type: string
+              enum:
+                - default
+                - override
+            own_keys:
+              type: string
+              enum:
+                - default
+                - override
+          required:
+            - connect
+            - own_keys
+          additionalProperties: false
+          description: Where each effective value comes from.
+        active_mode:
+          anyOf:
+            - $ref: "#/components/schemas/PaymentMode"
+            - type: "null"
+          description: The mode the school charges on now; null when it takes no payments. Revoking a mode never ends the active one's renewals.
+        own_keys_account:
+          anyOf:
+            - type: object
+              properties:
+                account_id_masked:
+                  type: string
+                key_last4:
+                  type: string
+                status:
+                  type: string
+                  enum:
+                    - pending_publishable
+                    - active
+                    - retired
+                connected_at:
+                  type: string
+              required:
+                - account_id_masked
+                - key_last4
+                - status
+                - connected_at
+              additionalProperties: false
+            - type: "null"
+          description: "The school's own Stripe account (masked: `acct_…AbCd`); never the keys. Null when none is connected."
+        switch_blockers:
+          type: object
+          properties:
+            payment_plans:
+              type: number
+            memberships:
+              type: number
+            disputes:
+              type: number
+            pending_payments:
+              type: number
+          required:
+            - payment_plans
+            - memberships
+            - disputes
+            - pending_payments
+          additionalProperties: false
+          description: What blocks the school switching its active mode (counts on the current account).
+      required:
+        - connect
+        - own_keys
+        - reason
+        - updated_at
+        - updated_by
+        - effective
+        - sources
+        - active_mode
+        - own_keys_account
+        - switch_blockers
+      additionalProperties: false
+      description: "`GET /tenants/{id}/payment-policy`. The wire's `own_keys` key means the override of the own-keys mode; the connected account is `own_keys_account` (one key can't be both an enum and an object once snake_case becomes camelCase)."
+    TenantPaymentPolicyInput:
+      type: object
+      properties:
+        connect:
+          $ref: "#/components/schemas/PaymentPolicy"
+        own_keys:
+          $ref: "#/components/schemas/PaymentPolicy"
+        reason:
+          type: string
+      required:
+        - connect
+        - own_keys
+        - reason
+      additionalProperties: false
+      description: "`PUT /tenants/{id}/payment-policy` body (billing.manage + a recent password). `reason` is 10–500 characters."
     TenantResidency:
       type: object
       properties:
@@ -34123,6 +36210,44 @@ components:
         - started_at
         - duration_ms
       additionalProperties: false
+    TrialDeposit:
+      type: object
+      properties:
+        amount:
+          type: number
+          description: Minor units of `currency` (100 = $1.00). Once a refund exists, what it gives back.
+        refundable:
+          type: number
+          description: "Minor units: what ending the trial now would refund — the unused remainder (with its tax share) of a held deposit, 0 once credited or a refund was requested. Absent from older APIs: read as `amount` while held."
+        currency:
+          type: string
+          description: ISO 4217, the price book currency (`USD`).
+        status:
+          type: string
+          enum:
+            - held
+            - credited
+            - refund_pending
+            - refunded
+            - refund_failed
+          description: "`held` until the first payment; `credited` once applied to it (after tax); on a trial cancel / close / staff end: `refund_pending` (opened, the provider hasn't confirmed; retried automatically), `refunded` (confirmed) or `refund_failed` (the provider refused it: staff refund it by hand)."
+        refunded_at:
+          type:
+            - string
+            - "null"
+          description: When the provider confirmed the refund; set only for `refunded`.
+        refund_requested_at:
+          type:
+            - string
+            - "null"
+          description: When a refund was requested (trial cancel, school deleted, console end, unpaid end); null unless one was.
+      required:
+        - amount
+        - currency
+        - status
+        - refunded_at
+      additionalProperties: false
+      description: "`TenantDetail.trialDeposit`."
     TrialEndInput:
       type: object
       properties:

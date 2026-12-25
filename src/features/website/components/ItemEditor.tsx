@@ -171,7 +171,7 @@ export function ItemEditor({ kind, item, onClose }: ItemEditorProps) {
   );
 
   return (
-    <Modal onClose={onClose} label={title} width={560}>
+    <Modal onClose={onClose} label={title} width={560} dirty={form.formState.isDirty}>
       <UnsavedChangesGuard when={form.formState.isDirty} />
       <h2 className="modal-title">{title}</h2>
       <form onSubmit={(e) => void onSubmit(e)} noValidate aria-label={title} style={{ display: 'grid', gap: 12, marginTop: 12 }}>

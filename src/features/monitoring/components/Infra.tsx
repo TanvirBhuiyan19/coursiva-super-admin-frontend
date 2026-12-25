@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Badge, Card, Dot, Kpi, Skeleton } from '@/components/ui';
+import { Badge, Card, Dot, Kpi, LoadingRegion, SkKpis } from '@/components/ui';
 import { formatValue } from '../format';
 import { useT } from '../i18n';
 import type { MonitoringPanel } from '../types';
@@ -143,7 +143,9 @@ function ExporterBlock({
         )}
       </div>
       {pending ? (
-        <Skeleton h={80} />
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       ) : !panel || panel.status !== 'ok' ? (
         panel?.status === 'empty' ? (
           <Card>

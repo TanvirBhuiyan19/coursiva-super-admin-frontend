@@ -8,7 +8,7 @@ import {
   Field,
   FormError,
   Input,
-  SkeletonRows,
+  SkTableRows,
   Spinner,
   useDragReorder,
 } from '@/components/ui';
@@ -192,7 +192,7 @@ function Categories({ manage }: { manage: boolean }) {
         </form>
       )}
       {list.isPending ? (
-        <SkeletonRows rows={4} />
+        <SkTableRows template="minmax(0,1fr) 80px" rows={4} rowStyle={{ padding: '10px 0' }} cells={['60%', 60]} />
       ) : list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
@@ -270,7 +270,7 @@ function Tags({ manage }: { manage: boolean }) {
   return (
     <Card title={t('taxonomy.tags')} sub={t('taxonomy.tagsSub')} id="blog-tags">
       {list.isPending ? (
-        <SkeletonRows rows={4} />
+        <SkTableRows template="minmax(0,1fr) 80px" rows={4} rowStyle={{ padding: '10px 0' }} cells={['60%', 60]} />
       ) : list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (

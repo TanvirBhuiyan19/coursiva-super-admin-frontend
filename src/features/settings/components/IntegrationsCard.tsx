@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Bar, Card, QueryState, SkeletonRows } from '@/components/ui';
+import { Bar, Card, QueryState, SkTableRows } from '@/components/ui';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
@@ -30,7 +30,18 @@ export function IntegrationsCard() {
           {t('integrations.availabilityLink')}
         </Link>
       </p>
-      <QueryState query={q} compact skeleton={<SkeletonRows rows={6} />}>
+      <QueryState
+        query={q}
+        compact
+        skeleton={
+          <SkTableRows
+            template="22px 170px 110px 110px minmax(0,1fr)"
+            rows={6}
+            rowStyle={{ gap: 12 }}
+            cells={[{ w: 22, h: 22, r: 6 }, 120, { w: '100%', h: 8, r: 4 }, 90, '60%']}
+          />
+        }
+      >
         {(d) => (
           <>
             <h3 className="eyebrow" style={{ marginTop: 16, marginBottom: 4 }}>

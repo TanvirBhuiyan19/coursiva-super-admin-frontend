@@ -81,10 +81,11 @@ export const spec = defineSpec({
       path: '/tenants',
       summary: 'Provision a tenant',
       description:
-        'Creates the workspace on `{slug}.{primary_domain}` in Trial for the platform trial length and emails the owner an invite. With a trial length of 0 the first period is invoiced at once; with no card yet the school is `Past due` and dunning follows.',
+        'Creates the workspace on `{slug}.{primary_domain}` in Trial for the platform trial length and emails the owner an invite. With a trial length of 0 the first period is invoiced at once; with no card yet the school is `Past due` and dunning follows. ' +
+        'Optional `promo_code`: needs `billing.manage` as well (403 with `errors.promo_code` otherwise); pre-checked like the checkout (422 `promo_code`) and applied once the school exists. When a code was sent, `data.promo` is `{ applied: boolean, reason?: string, message?: string }` (`reason` + `message` only when not applied; `reason` is one of `promo_invalid`, `promo_not_started`, `promo_paused`, `promo_expired`, `promo_plan`, `promo_cycle`, `promo_new_schools_only`, `promo_used`, `promo_already_applied`, `promo_batch_used`, or `promo_failed` as the fallback; `message` is the server’s sentence; the owner is emailed); null or absent otherwise.',
       auth: 'tenants.manage',
       body: ref('ProvisionTenantInput'),
-      response: resource(ref('Tenant'), 201),
+      response: resource(ref('ProvisionedTenant'), 201),
       audit: { text: 'Provisioned tenant "{name}" on {plan}', category: 'Tenants' },
       example: { body: { name: 'Harbor Music School', owner_email: 'ana@harbor.com', plan: 'growth', timezone: 'Europe/London' } },
     },
@@ -290,10 +291,26 @@ export const spec = defineSpec({
       { text: "Extended {name}'s trial by {days} days", category: 'Billing' },
       {
         description:
-          '`days` 1–90, default 14 (422 `days`). 422 `trial` unless the tenant is on a trial or paused for a missing card (`suspension_reason: payment_method_required`); a paused school gets a new trial of `days` from now and reopens. Also moved at Paddle / Lemon Squeezy for a school billed there (502/503 `provider_error`: nothing changed).',
+          '`days` 1–90, default 14 (422 `days`). 422 `trial` unless the tenant is on a trial or paused for a missing card (`suspension_reason: payment_method_required`); a paused school gets a new trial of `days` from now and reopens. Also moved at Paddle for a school billed there (502/503 `provider_error`: nothing changed).',
         body: ref('ExtendTrialInput'),
         errors: [422],
         example: { params: { id: 'tn_ledger' }, body: { days: 30 } },
+      },
+    ),
+    action(
+      'end-trial',
+      'End a trial now with no charge (optionally refunding the trial deposit)',
+      'tenants.manage',
+      {
+        text: "Ended {name}'s trial and refunded the trial deposit ($1, CN-…) | Ended {name}'s trial (trial deposit kept) | Ended {name}'s trial (no trial deposit to refund)",
+        category: 'Billing',
+      },
+      {
+        description:
+          '`refund_trial_deposit` (boolean, default true). Ends a running trial now: the subscription is cancelled and the school closed (`suspension_reason: canceled`); nothing is charged. Ticked, the trial deposit is refunded to the card (credit note `source: console_end`, idempotency `trial-deposit-refund-{tenant}`); untick it for abuse. 409 `not_trialing` unless the tenant is trialing; 409 `billed_by_provider` when a merchant of record (Paddle) bills the trial (end it there). If the provider refund fails the audit says it is pending and it is retried automatically. Laravel `platform.tenants.end-trial`.',
+        body: ref('EndTrialInput'),
+        errors: [409, 422],
+        example: { params: { id: 'tn_ledger' }, body: { refund_trial_deposit: true } },
       },
     ),
     action(
@@ -303,7 +320,7 @@ export const spec = defineSpec({
       { text: "Ended {name}'s trial early (converts now) | Shortened {name}'s trial to {date}", category: 'Billing' },
       {
         description:
-          '`ends_at` `now` (or omitted) ends the trial at once and queues the school’s renewal right away: a saved card is invoiced and charged within about a minute; a school without one is paused, exactly as at a trial’s natural end. An RFC 3339 date-time in the future and before the current trial end shortens it (422 `ends_at` otherwise); the billing run converts the school then. A Paddle / Lemon Squeezy school moves there first (Lemon Squeezy can’t end a trial now: 422 `ends_at`; 502/503 `provider_error`: nothing changed). 422 `trial` unless the tenant is trialing. The owners are emailed. Requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`).',
+          '`ends_at` `now` (or omitted) ends the trial at once and queues the school’s renewal right away: a saved card is invoiced and charged within about a minute; a school without one is paused, exactly as at a trial’s natural end. An RFC 3339 date-time in the future and before the current trial end shortens it (422 `ends_at` otherwise); the billing run converts the school then. A Paddle school moves there first (502/503 `provider_error`: nothing changed). 422 `trial` unless the tenant is trialing. The owners are emailed. Requires a password confirmed in the last 15 minutes (423 `password_confirmation_required`).',
         body: ref('TrialEndInput'),
         errors: [422, 423],
         example: { params: { id: 'tn_ledger' }, body: { ends_at: 'now' } },
@@ -395,6 +412,35 @@ export const spec = defineSpec({
       response: noContent(),
       errors: [404, 409, 422, 423],
       audit: { text: 'Removed custom domain {host} for the school. Reason: {reason}', category: 'Security' },
+    },
+    {
+      method: 'GET',
+      path: '/tenants/{id}/payment-policy',
+      summary: 'How a school may take payments',
+      description:
+        'The school’s override of each payment mode (`connect`, `own_keys`: `inherit` · `allow` · `deny`), what that means now (`effective`, `sources`: `default` = the platform default of Settings → Payments, `override`), the mode the school charges on (`active_mode`: `connect` · `own_keys` · null), its own Stripe account (`own_keys_account`, masked, never the keys; null when none) and what blocks it switching mode (`switch_blockers`). A revoked mode never stops renewals, refunds or disputes on money already taken.',
+      auth: 'tenants.view',
+      path_params: id,
+      response: resource(ref('TenantPaymentPolicy')),
+      errors: [404],
+      example,
+    },
+    {
+      method: 'PUT',
+      path: '/tenants/{id}/payment-policy',
+      summary: 'Change how a school may take payments',
+      description:
+        'Body `{ connect, own_keys, reason }`: both overrides and why (10–500 characters, 422 `connect` / `own_keys` / `reason`). Needs a password confirmed in the last 15 minutes (423). The school’s owner is emailed and the change is audited. Returns the new policy.',
+      auth: 'billing.manage',
+      path_params: id,
+      body: ref('TenantPaymentPolicyInput'),
+      response: resource(ref('TenantPaymentPolicy')),
+      errors: [404, 423],
+      audit: { text: 'Changed how {name} takes payments: {changes}. Reason: {reason}', category: 'Billing' },
+      example: {
+        params: { id: 'tn_amplify' },
+        body: { connect: 'inherit', own_keys: 'allow', reason: 'Pilot own Stripe keys for this school' },
+      },
     },
     {
       method: 'DELETE',

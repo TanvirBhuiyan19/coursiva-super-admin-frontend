@@ -9,12 +9,15 @@ import {
   Field,
   Input,
   KpiRow,
+  LoadingRegion,
   Pagination,
   QueryState,
   Screen,
   Select,
   Skeleton,
-  SkeletonRows,
+  SkKpis,
+  SkTableRows,
+  SkText,
   Spinner,
   enterRowRef,
 } from '@/components/ui';
@@ -252,7 +255,13 @@ function AcceptanceCard({ docs, doc, onDoc }: { docs: PolicyDocument[]; doc: Pol
       {!doc ? (
         <Empty>{t('policies.acceptance.noLive')}</Empty>
       ) : (
-        <QueryState query={q} skeleton={<SkeletonRows rows={6} h={26} />} compact>
+        <QueryState
+          query={q}
+          skeleton={
+            <SkTableRows template="minmax(0,1fr) 90px" rows={5} rowStyle={{ padding: '11px 0' }} cells={['two', { w: 80, h: 22, r: 11 }]} />
+          }
+          compact
+        >
           {(page) => (
             <>
               <p className="t-sm muted" style={{ margin: '0 0 4px' }}>
@@ -349,14 +358,9 @@ export default function PoliciesPage() {
           ]}
         />
       ) : (
-        <div className="grid-kpi">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="50%" />
-              <Skeleton h={24} w="40%" style={{ marginTop: 10 }} />
-            </div>
-          ))}
-        </div>
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       )}
 
       <SectionedPage
@@ -376,7 +380,12 @@ export default function PoliciesPage() {
             </p>
             {can('governance.manage') && <DraftForm />}
             {q.isPending ? (
-              <SkeletonRows rows={5} h={30} />
+              <SkTableRows
+                template="minmax(0,1fr) 90px 80px"
+                rows={4}
+                rowStyle={{ padding: '11px 0' }}
+                cells={['two', { w: 80, h: 22, r: 11 }, { w: 70, h: 30, r: 7 }]}
+              />
             ) : docs.length === 0 ? (
               <Empty>{t('policies.noDocuments')}</Empty>
             ) : (
@@ -392,7 +401,12 @@ export default function PoliciesPage() {
         <SectionPanel active={section === 'acceptance'}>
           {q.isPending ? (
             <div className="card">
-              <SkeletonRows rows={6} h={26} />
+              <SkTableRows
+                template="minmax(0,1fr) 90px"
+                rows={5}
+                rowStyle={{ padding: '11px 0' }}
+                cells={['two', { w: 80, h: 22, r: 11 }]}
+              />
             </div>
           ) : (
             <AcceptanceCard docs={liveDocs} doc={selected} onDoc={(doc) => setF({ doc })} />
@@ -403,7 +417,27 @@ export default function PoliciesPage() {
         </SectionPanel>
 
         <SectionPanel active={section === 'legal'}>
-          <Suspense fallback={<SkeletonRows rows={8} h={26} />}>
+          <Suspense
+            fallback={
+              <LoadingRegion>
+                <Skeleton h={44} r={8} />
+                <div style={{ margin: '12px 0' }}>
+                  <SkText lines={2} />
+                </div>
+                <div className="card table-scroll">
+                  <Skeleton h={16} w="30%" style={{ marginBottom: 12 }} />
+                  <SkTableRows
+                    bare
+                    template="minmax(200px, 1.6fr) minmax(120px, 0.9fr) minmax(150px, 1fr) minmax(110px, 0.8fr) 180px"
+                    min={780}
+                    head
+                    rows={4}
+                    cells={['two', 70, { w: 70, h: 22, r: 11 }, 50, { w: 120, h: 30, r: 7 }]}
+                  />
+                </div>
+              </LoadingRegion>
+            }
+          >
             <LegalSection />
           </Suspense>
         </SectionPanel>

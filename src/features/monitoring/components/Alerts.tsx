@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Badge, Card, ChipGroup, ConfirmButton, Dot, Empty, ErrorState, SkeletonRows } from '@/components/ui';
+import { Badge, Card, ChipGroup, ConfirmButton, Dot, Empty, ErrorState } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import type { Tone } from '@/lib/domain';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { toast } from '@/store/ui';
 import { useAlerts, useExpireSilence, useRules, useSilences } from '../api';
 import { formatClock, formatValue, matcherText, since } from '../format';
+import { SkDataTable, SkItems } from './Sk';
 import { useT } from '../i18n';
 import type { Matcher, MonitoringAlert } from '../types';
 import { matchersFor } from '../lib';
@@ -95,7 +96,7 @@ function AlertList({ onSilence }: { onSilence: (a: MonitoringAlert) => void }) {
   const can = useCan();
   const { auto } = useMonitoringView();
   const q = useAlerts(auto);
-  if (q.isPending) return <SkeletonRows rows={4} h={30} />;
+  if (q.isPending) return <SkItems rows={4} />;
   if (q.error) return <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   if (d.status === 'unavailable' || d.status === 'error')
@@ -153,7 +154,12 @@ function Rules() {
       }
     >
       {q.isPending ? (
-        <SkeletonRows rows={5} h={22} />
+        <SkDataTable
+          widths={['minmax(180px, 2fr)', 'minmax(100px, 1fr)', '100px', '90px', '70px', '80px']}
+          min={640}
+          rows={5}
+          cells={['two', '70%', { w: 70, h: 22, r: 11 }, { w: 60, h: 22, r: 11 }, 40, 50]}
+        />
       ) : q.error ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.status !== 'ok' ? (
@@ -227,7 +233,7 @@ function Silences({ onNew }: { onNew: () => void }) {
       }
     >
       {q.isPending ? (
-        <SkeletonRows rows={3} h={24} />
+        <SkItems rows={3} />
       ) : q.error ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.status !== 'ok' ? (

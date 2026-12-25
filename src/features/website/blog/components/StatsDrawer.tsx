@@ -1,4 +1,4 @@
-import { Bar, Drawer, Empty, ErrorState, Kpi, Seg, Skeleton, SkeletonRows } from '@/components/ui';
+import { Bar, Drawer, Empty, ErrorState, Kpi, LoadingRegion, Seg, Skeleton, SkChart, SkKpis } from '@/components/ui';
 import { formatDay, num } from '@/lib/format';
 import { usePost, usePostStats } from '../api';
 import { useT } from '../i18n';
@@ -126,7 +126,12 @@ export function StatsDrawer({
         ) : stats.error ? (
           <ErrorState compact error={stats.error} onRetry={() => void stats.refetch()} />
         ) : !stats.data ? (
-          <SkeletonRows rows={6} h={24} />
+          <LoadingRegion>
+            <div className="stack" style={{ gap: 16 }}>
+              <SkKpis count={3} />
+              <SkChart h={180} />
+            </div>
+          </LoadingRegion>
         ) : (
           <div className="stack" style={{ gap: 16 }} aria-busy={stats.isFetching || undefined}>
             <div className="grid-kpi">

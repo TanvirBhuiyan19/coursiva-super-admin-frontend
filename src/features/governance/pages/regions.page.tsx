@@ -12,7 +12,9 @@ import {
   Screen,
   Select,
   Skeleton,
-  SkeletonRows,
+  SkKpis,
+  SkTableRows,
+  LoadingRegion,
   TRow,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
@@ -109,25 +111,35 @@ function ResidencyTable({ regions }: { regions: RegionInfo[] }) {
       {q.error ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />
       ) : (
-        <div role="table" aria-label={t('regions.table')} aria-busy={q.isFetching}>
-          <TRow cols={COLS} min={640} head style={{ fontSize: 10.5, fontWeight: 700 }}>
-            <div role="columnheader">{t('regions.tenant')}</div>
-            <div role="columnheader">{t('regions.plan')}</div>
-            <div role="columnheader">{t('regions.learnersCol')}</div>
-            <div role="columnheader">{t('regions.dataRegion')}</div>
-          </TRow>
-          {q.isPending ? (
-            <SkeletonRows rows={8} h={22} />
-          ) : q.data.data.length === 0 ? (
-            <Empty>{f.regionQ || region ? t('regions.noMatch') : t('regions.empty')}</Empty>
-          ) : (
-            <div style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
-              {q.data.data.map((tn) => (
-                <ResidencyRow key={tn.tenantId} tenant={tn} regions={regions} />
-              ))}
-            </div>
+        <>
+          {q.isPending && (
+            <SkTableRows
+              template={COLS}
+              min={640}
+              head
+              rows={8}
+              rowStyle={{ padding: '10px 0' }}
+              cells={['60%', 60, 50, { w: 140, h: 30, r: 7 }]}
+            />
           )}
-        </div>
+          <div role="table" aria-label={t('regions.table')} aria-busy={q.isFetching} hidden={q.isPending}>
+            <TRow cols={COLS} min={640} head style={{ fontSize: 10.5, fontWeight: 700 }}>
+              <div role="columnheader">{t('regions.tenant')}</div>
+              <div role="columnheader">{t('regions.plan')}</div>
+              <div role="columnheader">{t('regions.learnersCol')}</div>
+              <div role="columnheader">{t('regions.dataRegion')}</div>
+            </TRow>
+            {q.isPending ? null : q.data.data.length === 0 ? (
+              <Empty>{f.regionQ || region ? t('regions.noMatch') : t('regions.empty')}</Empty>
+            ) : (
+              <div style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
+                {q.data.data.map((tn) => (
+                  <ResidencyRow key={tn.tenantId} tenant={tn} regions={regions} />
+                ))}
+              </div>
+            )}
+          </div>
+        </>
       )}
       {q.data && q.data.meta.lastPage > 1 && (
         <Pagination meta={q.data.meta} onPage={(p) => setF({ regionPage: String(p) })} noun={t('regions.noun')} />
@@ -135,6 +147,8 @@ function ResidencyTable({ regions }: { regions: RegionInfo[] }) {
     </div>
   );
 }
+
+const REGION_GRID = { gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 };
 
 export default function RegionsPage() {
   const t = useT();
@@ -167,45 +181,48 @@ export default function RegionsPage() {
           ]}
         />
       ) : (
-        <div className="grid-kpi">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="50%" />
-              <Skeleton h={24} w="40%" style={{ marginTop: 10 }} />
-            </div>
-          ))}
-        </div>
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       )}
 
-      <ul className="grid-kpi plain-list" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
-        {d
-          ? d.regions.map((r) => (
-              <li key={r.region} className="card" style={{ padding: '16px 18px' }}>
-                <div className="hstack">
-                  <Dot color={toneDot(REGION_TONE[r.region])} size={10} />
-                  <h2 style={{ fontWeight: 700, fontSize: 13.5, flex: 1, margin: 0 }}>{r.label}</h2>
-                </div>
-                <div className="display" style={{ fontSize: 20, fontWeight: 800, marginTop: 6 }}>
-                  <CountUp value={t('regions.tenants', { count: r.tenants })} />
-                </div>
-                <Bar
-                  tone={REGION_TONE[r.region]}
-                  value={Math.round((r.tenants / Math.max(1, total)) * 100)}
-                  style={{ marginTop: 8 }}
-                  label={t('regions.barLabel', { region: r.label, tenants: t('regions.tenants', { count: r.tenants }), total })}
-                />
-                <div className="t-xs faint" style={{ marginTop: 8 }}>
-                  {t('regions.learners', { framework: r.framework, count: r.learners })}
-                </div>
-              </li>
-            ))
-          : Array.from({ length: 3 }, (_, i) => (
-              <li key={i} className="card">
-                <Skeleton h={14} w="50%" />
-                <Skeleton h={22} w="35%" style={{ marginTop: 10 }} />
-              </li>
+      {d ? (
+        <ul className="grid-kpi plain-list" style={REGION_GRID}>
+          {d.regions.map((r) => (
+            <li key={r.region} className="card" style={{ padding: '16px 18px' }}>
+              <div className="hstack">
+                <Dot color={toneDot(REGION_TONE[r.region])} size={10} />
+                <h2 style={{ fontWeight: 700, fontSize: 13.5, flex: 1, margin: 0 }}>{r.label}</h2>
+              </div>
+              <div className="display" style={{ fontSize: 20, fontWeight: 800, marginTop: 6 }}>
+                <CountUp value={t('regions.tenants', { count: r.tenants })} />
+              </div>
+              <Bar
+                tone={REGION_TONE[r.region]}
+                value={Math.round((r.tenants / Math.max(1, total)) * 100)}
+                style={{ marginTop: 8 }}
+                label={t('regions.barLabel', { region: r.label, tenants: t('regions.tenants', { count: r.tenants }), total })}
+              />
+              <div className="t-xs faint" style={{ marginTop: 8 }}>
+                {t('regions.learners', { framework: r.framework, count: r.learners })}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <LoadingRegion>
+          <div className="grid-kpi" style={REGION_GRID}>
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="card" style={{ padding: '16px 18px' }}>
+                <Skeleton h={18} w="50%" />
+                <Skeleton h={23} w="35%" style={{ marginTop: 6 }} />
+                <Skeleton h={6} r={3} style={{ marginTop: 8 }} />
+                <Skeleton h={13} w="70%" style={{ marginTop: 8 }} />
+              </div>
             ))}
-      </ul>
+          </div>
+        </LoadingRegion>
+      )}
 
       {d && <ResidencyTable regions={d.regions} />}
 

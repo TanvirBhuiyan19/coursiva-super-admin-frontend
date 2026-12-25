@@ -1,28 +1,25 @@
-import { useEffect } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { Modal } from './Overlay';
+import { useLeaveWarning } from './useLeaveWarning';
 
 /**
  * Guards a form with unsaved edits: asks before in-app navigation (React Router blocker)
  * and before closing or reloading the tab (beforeunload).
  */
 export function UnsavedChangesGuard({ when, allow }: { when: boolean; allow?: (pathname: string) => boolean }) {
+  useLeaveWarning(when);
+  // React Router consults only the newest blocker, so a clean guard must not hold one: otherwise a later-mounted
+  // clean guard (another card, a dialog) would shadow this one and its changes could be lost without asking.
+  return when ? <RouteBlock allow={allow} /> : null;
+}
+
+function RouteBlock({ allow }: { allow?: (pathname: string) => boolean }) {
   const tc = useCommonT();
   // `allow`: moves the page makes itself (a new record getting its address, a deleted one going back to its list).
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      when && currentLocation.pathname !== nextLocation.pathname && !(allow?.(nextLocation.pathname) ?? false),
+    ({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && !(allow?.(nextLocation.pathname) ?? false),
   );
-
-  useEffect(() => {
-    if (!when) return undefined;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [when]);
 
   if (blocker.state !== 'blocked') return null;
   return (

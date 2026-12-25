@@ -14,12 +14,12 @@ import {
   Modal,
   Pagination,
   Select,
-  SkeletonRows,
   Spinner,
   Textarea,
   Seg,
   Toggle,
 } from '@/components/ui';
+import { Disclosure } from '@/components/ui/Disclosure';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import type { Tone } from '@/lib/domain';
 import { timeAgo } from '@/lib/format';
@@ -38,6 +38,7 @@ import {
   useTestChannel,
 } from '../api';
 import { formatClock } from '../format';
+import { SkItems } from './Sk';
 import { useT } from '../i18n';
 import { WHATSAPP_TEMPLATE } from '../keys';
 import { localZone, zoneOptions } from '../lib';
@@ -271,6 +272,7 @@ function ChannelModal({ channel, onClose }: { channel: MonitoringChannel | null;
     accessToken: t('settings.channels.accessTokenHint'),
   };
 
+  const [touched, setTouched] = useState(false);
   const submit = () => {
     const input: MonitoringChannelInput = { name, enabled, maxPerHour: maxPerHour.trim() === '' ? 0 : Number(maxPerHour) };
     // A custom subset set elsewhere (the API) is kept as it is unless a preset is picked here.
@@ -310,11 +312,13 @@ function ChannelModal({ channel, onClose }: { channel: MonitoringChannel | null;
       onClose={onClose}
       label={channel ? t('settings.channels.titleEdit', { name: channel.name }) : t('settings.channels.titleNew')}
       width={600}
+      dirty={touched}
     >
       <form
         className="stack"
         style={{ gap: 12 }}
         noValidate
+        onChange={() => setTouched(true)}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -480,15 +484,14 @@ function ChannelModal({ channel, onClose }: { channel: MonitoringChannel | null;
               {(p) => <Textarea {...p} rows={3} value={recipients} onChange={(e) => setRecipients(e.target.value)} />}
             </Field>
             <ParameterList value={parameters} onChange={setParameters} error={err.parameters?.[0] ?? firstIndexed(err, 'parameters')} />
-            <details>
-              <summary className="t-sm">{t('settings.channels.templateTitle')}</summary>
-              <p className="muted t-xs" style={{ margin: '6px 0' }}>
+            <Disclosure icon="message" heading={false} title={t('settings.channels.templateTitle')}>
+              <p className="muted t-xs" style={{ margin: '0 0 6px' }}>
                 {t('settings.channels.templateHint')}
               </p>
               <pre className="t-xs" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
                 {WHATSAPP_TEMPLATE}
               </pre>
-            </details>
+            </Disclosure>
           </>
         )}
         {kind === 'email' && (
@@ -746,7 +749,7 @@ export function Channels({ canManage }: { canManage: boolean }) {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
-        <SkeletonRows rows={3} />
+        <SkItems rows={3} />
       ) : q.data.length === 0 ? (
         <Empty>{t('settings.channels.none')}</Empty>
       ) : (
@@ -789,6 +792,8 @@ function RuleModal({
   const [timezone, setTimezone] = useState(rule?.timezone ?? localZone());
   const [enabled, setEnabled] = useState(rule?.enabled ?? true);
   const err = errorsOf(save.error);
+  const snapshot = JSON.stringify([name, severities, channelIds, matchers, sendResolved, repeat, quietStart, quietEnd, timezone, enabled]);
+  const [initialSnapshot] = useState(snapshot);
   const tzOptions = zoneOptions(timezone);
   const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const setM = (i: number, patch: Partial<RuleMatcher>) => setMatchers((ms) => ms.map((m, j) => (j === i ? { ...m, ...patch } : m)));
@@ -820,7 +825,7 @@ function RuleModal({
 
   const title = rule ? t('settings.rules.titleEdit', { name: rule.name }) : t('settings.rules.titleNew');
   return (
-    <Modal onClose={onClose} label={title} width={620}>
+    <Modal onClose={onClose} label={title} width={620} dirty={snapshot !== initialSnapshot}>
       <form
         className="stack"
         style={{ gap: 12 }}
@@ -1058,7 +1063,7 @@ export function NotificationRules({ canManage }: { canManage: boolean }) {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
-        <SkeletonRows rows={2} />
+        <SkItems rows={2} />
       ) : q.data.length === 0 ? (
         <Empty>{t('settings.rules.none')}</Empty>
       ) : (
@@ -1230,7 +1235,7 @@ export function AlertHistory({
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
-        <SkeletonRows rows={4} />
+        <SkItems rows={4} />
       ) : q.data.data.length === 0 ? (
         <Empty>{filtered ? t('settings.history.noneFiltered') : t('settings.history.none')}</Empty>
       ) : (

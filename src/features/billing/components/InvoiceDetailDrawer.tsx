@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Badge, Drawer, ErrorState, SkeletonRows } from '@/components/ui';
+import { Badge, Drawer, ErrorState, LoadingRegion, Skeleton } from '@/components/ui';
 import { errorMessage } from '@/lib/api/errors';
 import { formatDate, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -35,7 +35,22 @@ export function InvoiceDetailDrawer({
   return (
     <Drawer onClose={onClose} width={480} label={q.data ? t('drawer.label', { number: q.data.number }) : t('drawer.fallbackLabel')}>
       {q.isPending ? (
-        <SkeletonRows rows={10} h={20} />
+        <LoadingRegion>
+          <Skeleton h={17} w="45%" />
+          <Skeleton h={13} w="30%" style={{ marginTop: 8 }} />
+          <div className="hstack" style={{ gap: 6, marginTop: 10 }}>
+            <Skeleton h={22} w={64} r={11} />
+            <Skeleton h={22} w={56} r={11} />
+          </div>
+          <div className="stack" style={{ gap: 12, marginTop: 20 }}>
+            {Array.from({ length: 9 }, (_, i) => (
+              <div key={i} className="hstack" style={{ justifyContent: 'space-between' }}>
+                <Skeleton h={13} w={90} />
+                <Skeleton h={13} w={110} />
+              </div>
+            ))}
+          </div>
+        </LoadingRegion>
       ) : q.error ? (
         <>
           <div className="hstack" style={{ justifyContent: 'flex-end' }}>

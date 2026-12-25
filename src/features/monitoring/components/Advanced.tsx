@@ -2,11 +2,12 @@
 // sampling, console limits and notification safety. A partial PUT of what changed; needs a recent password (423) and is
 // audited server-side.
 import { useState, type ReactNode } from 'react';
-import { Badge, Card, Chip, ErrorState, SkeletonRows, Spinner, Toggle, UnsavedChangesGuard } from '@/components/ui';
+import { Badge, Card, Chip, ErrorState, Spinner, Toggle, UnsavedChangesGuard } from '@/components/ui';
 import { ApiError } from '@/lib/api/errors';
 import { num } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useChannels, useRuntime, useSaveRuntime } from '../api';
+import { SkFields } from './Sk';
 import { useT } from '../i18n';
 import {
   RUNTIME_COMPONENTS,
@@ -280,7 +281,7 @@ export function Advanced({ canManage }: { canManage: boolean }) {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !d ? (
-        <SkeletonRows rows={6} />
+        <SkFields fields={6} />
       ) : (
         <AdvancedForm key={key} runtime={d} channels={ch.data ?? []} canManage={canManage} />
       )}

@@ -13,7 +13,10 @@ import {
   Screen,
   Select,
   Skeleton,
-  SkeletonRows,
+  SkKpis,
+  SkTableRows,
+  SkText,
+  LoadingRegion,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDateTime, sevTone, timeAgo } from '@/lib/format';
@@ -128,7 +131,11 @@ function StrikeRecord({ limit }: { limit: number }) {
       <p className="t-sm muted" style={{ margin: '0 0 4px' }}>
         {t('moderation.strikes.intro', { limit })}
       </p>
-      <QueryState query={q} skeleton={<SkeletonRows rows={3} h={30} />} compact>
+      <QueryState
+        query={q}
+        skeleton={<SkTableRows template="minmax(0,1fr)" rows={3} rowStyle={{ padding: '11px 0' }} cells={['two']} />}
+        compact
+      >
         {(page) =>
           page.data.length ? (
             <>
@@ -240,14 +247,9 @@ export default function ModerationPage() {
           ]}
         />
       ) : (
-        <div className="grid-kpi">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="50%" />
-              <Skeleton h={24} w="40%" style={{ marginTop: 10 }} />
-            </div>
-          ))}
-        </div>
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       )}
 
       <div className="toolbar">
@@ -316,9 +318,18 @@ export default function ModerationPage() {
           {list.error ? (
             <ErrorState error={list.error} onRetry={() => void list.refetch()} />
           ) : list.isPending ? (
-            <div className="card">
-              <SkeletonRows rows={5} h={24} />
-            </div>
+            <LoadingRegion>
+              <div className="stack" style={{ gap: 12 }}>
+                {Array.from({ length: 3 }, (_, i) => (
+                  <div key={i} className="card">
+                    <Skeleton h={16} w="45%" />
+                    <div style={{ marginTop: 12 }}>
+                      <SkText lines={2} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </LoadingRegion>
           ) : list.data.data.length === 0 ? (
             <div className="card">
               {filtered ? (

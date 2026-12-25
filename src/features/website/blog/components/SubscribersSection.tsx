@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, ChipGroup, ConfirmButton, Empty, ErrorState, Pagination, SkeletonRows, Spinner, TRow } from '@/components/ui';
+import { Badge, Card, ChipGroup, ConfirmButton, Empty, ErrorState, Pagination, SkTableRows, Spinner, TRow } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -107,7 +107,14 @@ export default function SubscribersSection() {
         </div>
       </div>
       {list.isPending ? (
-        <SkeletonRows rows={6} h={22} />
+        <SkTableRows
+          template={COLS}
+          min={MIN}
+          head
+          rows={6}
+          rowStyle={{ gap: 12, padding: '10px 0' }}
+          cells={['70%', { w: 80, h: 22, r: 11 }, '60%', 90, 60]}
+        />
       ) : list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.data.length === 0 ? (

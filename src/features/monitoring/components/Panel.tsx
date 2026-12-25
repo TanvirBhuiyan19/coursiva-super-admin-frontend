@@ -2,7 +2,8 @@
 // with its loading, "not connected", error and "no data" states.
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, Empty, ErrorState, Skeleton } from '@/components/ui';
+import { Card, Empty, ErrorState } from '@/components/ui';
+import { SkPlot } from './Sk';
 import { useT } from '../i18n';
 import { CONNECTIONS_HREF, panelOf, type PanelsQuery } from '../lib';
 import type { MonitoringPanel, SourceState } from '../types';
@@ -35,7 +36,7 @@ export function PanelBody({
   children: (p: MonitoringPanel) => ReactNode;
 }) {
   const t = useT();
-  if (q.isPending) return <Skeleton h={h} />;
+  if (q.isPending) return <SkPlot h={h} />;
   if (q.error) return <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />;
   const p = panelOf(q, id);
   if (!p || p.status !== 'ok') return <SourceNotice status={p?.status ?? 'empty'} source="Prometheus" message={p?.message ?? null} />;

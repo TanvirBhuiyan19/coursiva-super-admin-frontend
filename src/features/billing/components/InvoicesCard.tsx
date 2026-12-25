@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Pagination, enterRowRef, SkTableRows } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { cx } from '@/lib/cx';
 import { formatDate, moneyExact } from '@/lib/format';
@@ -93,94 +93,105 @@ export function InvoicesCard({ focusId, page, onPage, tenantId, onClearTenant, s
       {list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : (
-        <div role="table" aria-label={t('invoices.title')} aria-busy={list.isFetching}>
-          <div role="row" className="trow trow--head" style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 10, padding: '9px 0' }}>
-            <div role="columnheader">{t('columns.tenant')}</div>
-            <div role="columnheader">{t('columns.plan')}</div>
-            <div role="columnheader">{t('columns.amount')}</div>
-            <div role="columnheader">{t('columns.date')}</div>
-            <div role="columnheader">{t('columns.status')}</div>
-            <div role="columnheader" className="sr-only">
-              {tcr('row.actions')}
+        <>
+          {list.isPending && (
+            <SkTableRows
+              template={COLS}
+              min={MIN}
+              head
+              rows={6}
+              cells={['two', 52, 48, 64, { w: 60, h: 22, r: 6 }, { w: 72, h: 33, r: 8 }]}
+              rowStyle={{ gap: 10, padding: '11px 0' }}
+            />
+          )}
+          <div role="table" hidden={list.isPending} aria-label={t('invoices.title')} aria-busy={list.isFetching}>
+            <div role="row" className="trow trow--head" style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 10, padding: '9px 0' }}>
+              <div role="columnheader">{t('columns.tenant')}</div>
+              <div role="columnheader">{t('columns.plan')}</div>
+              <div role="columnheader">{t('columns.amount')}</div>
+              <div role="columnheader">{t('columns.date')}</div>
+              <div role="columnheader">{t('columns.status')}</div>
+              <div role="columnheader" className="sr-only">
+                {tcr('row.actions')}
+              </div>
             </div>
-          </div>
-          {list.isPending && <SkeletonRows rows={6} h={20} />}
-          {rows.map((v) => {
-            const focused = v.id === focusId;
-            const pending = settle.isPending && settle.variables.id === v.id;
-            return (
-              <div
-                key={v.id}
-                id={`invoice-${v.id}`}
-                ref={(el) => {
-                  if (focused) focusRef.current = el;
-                  enterRowRef(el);
-                }}
-                tabIndex={focused ? -1 : undefined}
-                role="row"
-                aria-current={focused ? 'true' : undefined}
-                className={cx('trow', focused && 'is-selected')}
-                style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 10, padding: '11px 0' }}
-              >
-                <div role="cell" className="min0">
-                  <div className="ellipsis" style={{ fontWeight: 600 }}>
-                    {v.tenantName}
+            {rows.map((v) => {
+              const focused = v.id === focusId;
+              const pending = settle.isPending && settle.variables.id === v.id;
+              return (
+                <div
+                  key={v.id}
+                  id={`invoice-${v.id}`}
+                  ref={(el) => {
+                    if (focused) focusRef.current = el;
+                    enterRowRef(el);
+                  }}
+                  tabIndex={focused ? -1 : undefined}
+                  role="row"
+                  aria-current={focused ? 'true' : undefined}
+                  className={cx('trow', focused && 'is-selected')}
+                  style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 10, padding: '11px 0' }}
+                >
+                  <div role="cell" className="min0">
+                    <div className="ellipsis" style={{ fontWeight: 600 }}>
+                      {v.tenantName}
+                    </div>
+                    <div className="mono faint ellipsis" style={{ fontSize: 10.5 }}>
+                      {v.number}
+                    </div>
+                    {v.provider && <ProviderTag provider={v.provider} />}
                   </div>
-                  <div className="mono faint ellipsis" style={{ fontSize: 10.5 }}>
-                    {v.number}
+                  <div role="cell" className="muted">
+                    {tc(`enums.plan.${v.plan}`)}
                   </div>
-                  {v.provider && <ProviderTag provider={v.provider} />}
-                </div>
-                <div role="cell" className="muted">
-                  {tc(`enums.plan.${v.plan}`)}
-                </div>
-                <div role="cell" style={{ fontWeight: 700 }}>
-                  {moneyExact(v.amount)}
-                </div>
-                <div role="cell" className="muted nowrap">
-                  {formatDate(v.issuedAt)}
-                </div>
-                <div role="cell">
-                  {/* A merchant of record retries its own invoices: nothing to retry from here. */}
-                  {v.status === 'Past due' && canManage && !v.provider ? (
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--danger-solid"
-                      disabled={pending}
-                      onClick={() => retry(v)}
-                      aria-label={t('invoices.retryChargeFor', { tenant: v.tenantName })}
-                    >
-                      {pending ? t('invoices.retrying') : t('invoices.retryCharge')}
-                    </button>
-                  ) : (
-                    <Badge tone={INVOICE_STATUS_TONE[v.status]}>{t(`invoiceStatus.${v.status}`)}</Badge>
-                  )}
-                </div>
-                <div role="cell" className="hstack wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="btn btn--sm"
-                    onClick={() => setDetailId(v.id)}
-                    aria-label={tcr('row.detailsFor', { number: v.number, tenant: v.tenantName })}
-                  >
-                    {tcr('row.details')}
-                  </button>
-                  {canManage && isCreditable(v) && (
+                  <div role="cell" style={{ fontWeight: 700 }}>
+                    {moneyExact(v.amount)}
+                  </div>
+                  <div role="cell" className="muted nowrap">
+                    {formatDate(v.issuedAt)}
+                  </div>
+                  <div role="cell">
+                    {/* A merchant of record retries its own invoices: nothing to retry from here. */}
+                    {v.status === 'Past due' && canManage && !v.provider ? (
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--danger-solid"
+                        disabled={pending}
+                        onClick={() => retry(v)}
+                        aria-label={t('invoices.retryChargeFor', { tenant: v.tenantName })}
+                      >
+                        {pending ? t('invoices.retrying') : t('invoices.retryCharge')}
+                      </button>
+                    ) : (
+                      <Badge tone={INVOICE_STATUS_TONE[v.status]}>{t(`invoiceStatus.${v.status}`)}</Badge>
+                    )}
+                  </div>
+                  <div role="cell" className="hstack wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
                     <button
                       type="button"
                       className="btn btn--sm"
-                      onClick={() => setCreditId(v.id)}
-                      aria-label={tcr('row.creditFor', { number: v.number, tenant: v.tenantName })}
+                      onClick={() => setDetailId(v.id)}
+                      aria-label={tcr('row.detailsFor', { number: v.number, tenant: v.tenantName })}
                     >
-                      {tcr('row.credit')}
+                      {tcr('row.details')}
                     </button>
-                  )}
+                    {canManage && isCreditable(v) && (
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => setCreditId(v.id)}
+                        aria-label={tcr('row.creditFor', { number: v.number, tenant: v.tenantName })}
+                      >
+                        {tcr('row.credit')}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-          {list.isSuccess && rows.length === 0 && <Empty>{tenantId ? t('invoices.emptyTenant') : t('invoices.empty')}</Empty>}
-        </div>
+              );
+            })}
+            {list.isSuccess && rows.length === 0 && <Empty>{tenantId ? t('invoices.emptyTenant') : t('invoices.empty')}</Empty>}
+          </div>
+        </>
       )}
       {list.data && list.data.meta.lastPage > 1 && <Pagination meta={list.data.meta} noun={t('invoices.noun')} onPage={onPage} />}
       {detailId && (

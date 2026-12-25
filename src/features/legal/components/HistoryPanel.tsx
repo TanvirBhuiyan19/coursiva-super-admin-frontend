@@ -1,7 +1,7 @@
 // Version history: every published version (live / scheduled / archived) with its author and change summary; view any
 // version as rendered today, and compare any two (or a version with the text being edited) word by word.
 import { useId, useState } from 'react';
-import { Badge, Card, Drawer, ErrorState, Modal, SkeletonRows, Toggle } from '@/components/ui';
+import { Badge, Card, Drawer, ErrorState, LoadingRegion, Modal, SkText, Toggle } from '@/components/ui';
 import type { Tone } from '@/lib/domain';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { useLegalVersion } from '../api';
@@ -39,7 +39,9 @@ function VersionModal({ scope, docKey, n, onClose }: { scope: LegalScope; docKey
       {q.error ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />
       ) : q.isPending ? (
-        <SkeletonRows rows={8} h={18} />
+        <LoadingRegion>
+          <SkText lines={8} />
+        </LoadingRegion>
       ) : (
         <>
           <p className="t-xs muted" style={{ margin: '0 0 12px' }}>
@@ -99,7 +101,9 @@ function CompareDrawer({
       {error ? (
         <ErrorState error={error} compact />
       ) : !left || !right ? (
-        <SkeletonRows rows={8} h={18} />
+        <LoadingRegion>
+          <SkText lines={8} />
+        </LoadingRegion>
       ) : (
         <DiffView from={left} to={right} showSame={showSame} />
       )}

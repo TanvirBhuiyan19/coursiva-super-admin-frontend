@@ -3,6 +3,7 @@
 // add and update, never delete. platform.manage; the import needs a recent password (423) and both are audited.
 import { useId, useState } from 'react';
 import { Badge, Card, Spinner } from '@/components/ui';
+import { useLeaveWarning } from '@/components/ui/useLeaveWarning';
 import { ApiError } from '@/lib/api/errors';
 import { toast } from '@/store/ui';
 import { exportMonitoringSettings, useImportSettings } from '../api';
@@ -111,6 +112,7 @@ export function Transfer({ canManage }: { canManage: boolean }) {
   const t = useT();
   const inputId = useId();
   const imp = useImportSettings();
+  useLeaveWarning(imp.isPending);
   const [exporting, setExporting] = useState(false);
   const [file, setFile] = useState<{ name: string; body: unknown } | null>(null);
   const [preview, setPreview] = useState<MonitoringImportResult | null>(null);

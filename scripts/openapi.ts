@@ -337,7 +337,7 @@ const doc = {
       url: 'https://console.example.com/api/v1/platform',
       description: 'Production (same origin as the console; host is deployment-specific)',
     },
-    { url: 'http://localhost:8000/api/v1/platform', description: 'Local Laravel' },
+    { url: 'http://localhost:8001/api/v1/platform', description: 'Local Laravel' },
   ],
   tags,
   paths: Object.fromEntries(Object.entries(paths).sort(([a], [b]) => a.localeCompare(b))),

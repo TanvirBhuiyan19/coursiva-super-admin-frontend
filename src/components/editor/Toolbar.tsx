@@ -28,6 +28,7 @@ import {
 } from 'lexical';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { useLeaveWarning } from '@/components/ui/useLeaveWarning';
 import { cx } from '@/lib/cx';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { normalizeHref, normalizeImageSrc, type EditorFeature } from './features';
@@ -511,6 +512,7 @@ function ImagePanel({
   const [errors, setErrors] = useState<{ url?: string; alt?: string }>({});
   const [uploading, setUploading] = useState(false);
   const [uploaded, setUploaded] = useState(false);
+  useLeaveWarning(uploading);
   const upload = (f: File | undefined) => {
     if (!f || !onUpload) return;
     setUploading(true);

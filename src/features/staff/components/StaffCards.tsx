@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, Empty, QueryState, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, Card, Empty, QueryState, SkTableRows, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -76,7 +76,11 @@ export function StaffActivityCard() {
         ) : undefined
       }
     >
-      <QueryState query={q} compact skeleton={<SkeletonRows rows={5} />}>
+      <QueryState
+        query={q}
+        compact
+        skeleton={<SkTableRows template="minmax(0,1fr) 60px" rows={5} rowStyle={{ gap: 10, padding: '9px 0' }} cells={['two', 50]} />}
+      >
         {(rows) =>
           rows.length === 0 ? (
             <Empty>{t('activity.empty')}</Empty>

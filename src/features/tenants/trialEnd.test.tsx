@@ -92,7 +92,7 @@ describe('change trial end', () => {
   it('shows the server’s 422 inline', async () => {
     signInAs('Owner');
     trialing({ cardVerified: true });
-    const msg = 'Lemon Squeezy can’t end a trial immediately. Shorten it to tomorrow or later instead.';
+    const msg = 'The trial can’t end before the current end date. Pick a later day.';
     server.use(
       http.post(route('/tenants/:id/trial-end'), () =>
         HttpResponse.json(

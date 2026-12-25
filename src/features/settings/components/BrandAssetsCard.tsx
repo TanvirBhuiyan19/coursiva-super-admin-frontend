@@ -1,5 +1,7 @@
+import { ResponsiveImage } from '@/components/ui/ResponsiveImage';
 import { useRef, useState } from 'react';
 import { Card, ConfirmButton, Spinner } from '@/components/ui';
+import { useLeaveWarning } from '@/components/ui/useLeaveWarning';
 import { SettingRow } from '@/components/ui/Sectioned';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { timeAgo } from '@/lib/format';
@@ -29,6 +31,7 @@ export function BrandAssetsCard({ assets, manage }: { assets: BrandAsset[]; mana
 function AssetRow({ asset, manage }: { asset: BrandAsset; manage: boolean }) {
   const t = useT();
   const upload = useUploadBrandAsset();
+  useLeaveWarning(upload.isPending);
   const remove = useRemoveBrandAsset();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | undefined>();
@@ -67,7 +70,13 @@ function AssetRow({ asset, manage }: { asset: BrandAsset; manage: boolean }) {
             style={{ justifyContent: 'center', width: '100%', minHeight: 64, background: dark ? 'var(--sb)' : 'var(--pg2)' }}
           >
             {asset.url ? (
-              <img src={asset.url} alt={t('assets.preview', { name })} style={{ maxHeight: 48, maxWidth: '100%', objectFit: 'contain' }} />
+              <ResponsiveImage
+                image={asset.image}
+                url={asset.url}
+                alt={t('assets.preview', { name })}
+                sizes="280px"
+                style={{ maxHeight: 48, maxWidth: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }}
+              />
             ) : (
               <span className="t-xs" style={{ color: dark ? 'var(--sbTx)' : 'var(--tx3)' }}>
                 {t('assets.none')}

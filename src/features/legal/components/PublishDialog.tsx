@@ -53,7 +53,7 @@ export function PublishDialog({ title, nextNumber, reaccept, pending, onPublish,
 
   const label = t('publish.title', { n: nextNumber });
   return (
-    <Modal onClose={onClose} label={label} width={560}>
+    <Modal onClose={onClose} label={label} width={560} dirty={summary.trim() !== '' || material || when !== 'now' || at !== ''}>
       <form onSubmit={submit} noValidate aria-label={label}>
         <h2 className="modal-title">{label}</h2>
         <p className="t-sm muted" style={{ margin: '4px 0 14px' }}>

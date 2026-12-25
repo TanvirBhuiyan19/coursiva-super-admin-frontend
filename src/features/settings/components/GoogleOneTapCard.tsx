@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, QueryState, SkeletonRows } from '@/components/ui';
+import { Badge, Card, QueryState, LoadingRegion, SkText } from '@/components/ui';
+import { Disclosure } from '@/components/ui/Disclosure';
 import { pathOf } from '@/app/screens';
 import { toast } from '@/store/ui';
 import { useGoogleOneTapSetup } from '../api';
@@ -51,8 +52,9 @@ function HostStatus({ h }: { h: GoogleOneTapHost }) {
 }
 
 /**
- * What the platform Google OAuth client must list for One Tap: the Authorized JavaScript origins (coursiva.com, then
- * each listed school host — Google allows no wildcards) and the redirect URI, with each listed host's status.
+ * What the platform Google OAuth client must list for One Tap: the Authorized JavaScript origins (each listed school
+ * host — Google allows no wildcards; One Tap is for school sites only, the marketing site has no sign-in) and the
+ * redirect URI, with each listed host's status.
  */
 export function GoogleOneTapCard() {
   const t = useT();
@@ -62,7 +64,15 @@ export function GoogleOneTapCard() {
       <p className="t-sm muted" style={{ marginTop: 0, lineHeight: 1.55 }}>
         {t('oneTap.intro')}
       </p>
-      <QueryState query={q} compact skeleton={<SkeletonRows rows={4} />}>
+      <QueryState
+        query={q}
+        compact
+        skeleton={
+          <LoadingRegion>
+            <SkText lines={4} />
+          </LoadingRegion>
+        }
+      >
         {(d) => (
           <div className="stack" style={{ gap: 14 }}>
             {!d.connected ? (
@@ -76,10 +86,8 @@ export function GoogleOneTapCard() {
                 </p>
               )
             )}
-            <div>
-              <h3 className="eyebrow" style={{ margin: '0 0 4px' }}>
-                {t('oneTap.steps')}
-              </h3>
+            {/* The how-to is closed by default (setup guidance opens with the arrow); the values to copy stay open. */}
+            <Disclosure icon="steps" heading={3} title={t('oneTap.steps')}>
               <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, lineHeight: 1.55 }}>
                 <li>
                   {t('oneTap.step1')}{' '}
@@ -90,7 +98,7 @@ export function GoogleOneTapCard() {
                 <li>{t('oneTap.step2')}</li>
                 <li>{t('oneTap.step3')}</li>
               </ol>
-            </div>
+            </Disclosure>
             <div>
               <div className="hstack" style={{ gap: 8, marginBottom: 4 }}>
                 <h3 className="eyebrow" style={{ margin: 0, flex: 1 }}>
@@ -111,11 +119,6 @@ export function GoogleOneTapCard() {
                     <code className="mono min0" style={{ flex: 1, fontSize: 11.5, overflowWrap: 'anywhere', lineHeight: 1.4 }}>
                       {origin}
                     </code>
-                    {origin === d.marketingOrigin && (
-                      <span className="faint" style={{ fontSize: 10.5 }}>
-                        {t('oneTap.marketing')}
-                      </span>
-                    )}
                     <CopyButton text={origin} label={t('oneTap.copyOrigin', { origin })} />
                   </li>
                 ))}

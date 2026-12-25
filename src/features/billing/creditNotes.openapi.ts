@@ -11,7 +11,7 @@ export const creditNoteEndpoints: EndpointDef[] = [
     description:
       '`creditable_minor` is the exact maximum (integer cents) a credit or refund may be. `credit_notes` are oldest first, pending and ' +
       'failed ones included. `credit_options.{credit|refund}`: `{ available, reason }` — `reason` is empty when available, otherwise a ' +
-      'sentence to show (a merchant-of-record school: refund it in Paddle / Lemon Squeezy; not paid or nothing left: neither).',
+      'sentence to show (a merchant-of-record school: refund it in Paddle; not paid or nothing left: neither).',
     auth: 'billing.view',
     path_params: invoiceId,
     response: resource(ref('InvoiceDetail')),

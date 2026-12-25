@@ -46,9 +46,36 @@ export const moneyFine = (n: number) =>
       : { style: 'currency', currency: CURRENCY, maximumFractionDigits: 0 },
   ).format(n);
 
+/**
+ * An amount in minor units, in its own currency, with its usual decimals: 100 USD → $1.00 · 250 EUR → €2.50 ·
+ * 500 JPY → ¥500. For figures the API sends in minor units (e.g. the trial deposit).
+ */
+export const moneyMinor = (minor: number, currency: string = CURRENCY) => {
+  const f = numberFormat({ style: 'currency', currency });
+  return f.format(minor / 10 ** (f.resolvedOptions().maximumFractionDigits ?? 2));
+};
+
 /** $53.9K · $1.2M */
 export const moneyCompact = (n: number) =>
   numberFormat({ style: 'currency', currency: CURRENCY, notation: 'compact', maximumFractionDigits: 1 }).format(n);
+
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
+/**
+ * A byte count in decimal units (storage is billed per GB = 10^9 bytes, as S3/R2 bill it): 0 B · 999 B · 1.5 KB ·
+ * 12.3 GB · 1.2 TB. One decimal under 100, whole numbers above; the number follows the locale. A value that would
+ * round to 1,000 of a unit rolls up (999,960 B → "1 MB", never "1,000 KB"). Null → "—".
+ */
+export function bytes(n: number | null | undefined) {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+  let v = Math.max(0, n);
+  let i = 0;
+  while (i < BYTE_UNITS.length - 1 && Math.round(v) >= 1000) {
+    v /= 1000;
+    i++;
+  }
+  const digits = i === 0 || v >= 100 ? 0 : 1;
+  return t(`bytes.${BYTE_UNITS[i]!}`, { n: numberFormat({ maximumFractionDigits: digits }).format(v) });
+}
 
 export const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0) + '%';
 

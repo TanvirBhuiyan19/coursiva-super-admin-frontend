@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, ChipGroup, Empty, ErrorState, Pagination, SkeletonRows, TRow } from '@/components/ui';
+import { Badge, Card, ChipGroup, Empty, ErrorState, Pagination, SkTableRows, TRow } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -101,7 +101,14 @@ export default function ArticlesView() {
       </div>
       <Card className="table-scroll">
         {q.isPending ? (
-          <SkeletonRows rows={8} h={22} />
+          <SkTableRows
+            template={COLS}
+            min={760}
+            head
+            rows={8}
+            rowStyle={{ gap: 12, padding: '11px 0' }}
+            cells={['two', '70%', '60%', '60%', { w: 70, h: 22, r: 11 }]}
+          />
         ) : q.error ? (
           <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
         ) : q.data.data.length === 0 ? (

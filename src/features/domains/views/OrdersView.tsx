@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ChipGroup, Empty, ErrorState, Pagination, SkeletonRows, TRow } from '@/components/ui';
+import { ChipGroup, Empty, ErrorState, Pagination, TRow, SkTableRows } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useUrlState } from '@/lib/useUrlState';
@@ -65,7 +65,10 @@ export default function OrdersView() {
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <div className="card table-scroll" aria-busy={list.isFetching}>
-          <div role="table" aria-label={t('orders.tableLabel')} aria-rowcount={list.data?.meta.total}>
+          {list.isPending && (
+            <SkTableRows template={COLS} min={MIN} head cells={['70%', '70%', 56, { w: 70, h: 22 }, 48, 48, 48, 64, 64]} />
+          )}
+          <div role="table" hidden={list.isPending} aria-label={t('orders.tableLabel')} aria-rowcount={list.data?.meta.total}>
             <TRow cols={COLS} min={MIN} head>
               <div role="columnheader">{t('orders.domain')}</div>
               <div role="columnheader">{t('orders.tenant')}</div>
@@ -77,7 +80,6 @@ export default function OrdersView() {
               <div role="columnheader">{t('orders.invoice')}</div>
               <div role="columnheader">{t('orders.created')}</div>
             </TRow>
-            {list.isPending && <SkeletonRows rows={8} h={22} />}
             {rows.map((o) => (
               <TRow key={o.id} id={`order-${o.id}`} cols={COLS} min={MIN}>
                 <div role="cell" className="min0">

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Badge, Card, Empty, ErrorState, Input, SkeletonRows } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Input } from '@/components/ui';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useRoutes } from '../api';
 import { formatValue } from '../format';
+import { SkDataTable } from './Sk';
 import { useT } from '../i18n';
 import type { RouteRow } from '../types';
 import { useMonitoringView } from '../view';
@@ -47,7 +48,14 @@ function RoutesTable({ onPick, selected }: { onPick: (r: RouteRow) => void; sele
   const q = useRoutes(range, auto);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'rps', desc: true });
   const [filter, setFilter] = useState('');
-  if (q.isPending) return <SkeletonRows rows={6} h={22} />;
+  if (q.isPending)
+    return (
+      <SkDataTable
+        widths={['minmax(220px, 3fr)', '90px', '80px', '80px', '80px', '80px', '80px']}
+        min={760}
+        cells={['70%', { w: 64, h: 22, r: 11 }, 50, 50, 50, 50, 50]}
+      />
+    );
   if (q.error) return <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />;
   if (q.data.status === 'empty') return <Empty>{t('api.noRoutes')}</Empty>;
   if (q.data.status !== 'ok') return <SourceNotice status={q.data.status} source="Prometheus" message={q.data.message} />;

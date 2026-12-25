@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, Empty, ErrorState, Field, Input, Select, SkeletonRows, Spinner } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Field, Input, Select, SkTableRows, Spinner } from '@/components/ui';
 import type { Tone } from '@/lib/domain';
 import { fetchLogs, useLogs } from '../api';
 import { formatClock } from '../format';
@@ -212,7 +212,7 @@ export function Logs({
       </form>
       <div style={{ marginTop: 14 }}>
         {q.isPending ? (
-          <SkeletonRows rows={8} h={18} />
+          <SkTableRows template="minmax(0,1fr)" rows={8} rowStyle={{ padding: '6px 0' }} cells={[{ w: '90%', h: 20 }]} />
         ) : q.error ? (
           <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
         ) : q.data.status === 'empty' ? (

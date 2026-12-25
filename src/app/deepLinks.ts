@@ -36,6 +36,7 @@ export const SECTION_IDS = {
     'security',
     'billing',
     'tax',
+    'payments',
     'notifications',
     'sounds',
     'integrations',
@@ -85,7 +86,11 @@ export const DEEP_LINK_PAGES: readonly DeepLinkPage[] = [
     params: ['invoice', 'page', 'tenant', 'dunningPage', 'overagesPage'],
     cards: { '': ['revenue-invoices', 'revenue-payouts', 'revenue-dunning', 'revenue-overages'] },
   }),
-  P('/plans', { sections: SECTION_IDS.plans, cards: { pricing: ['plans-addons'] } }),
+  P('/plans', {
+    sections: SECTION_IDS.plans,
+    params: ['view', 'status', 'q', 'page', 'drawer', 'id'],
+    cards: { pricing: ['plans-addons'] },
+  }),
   P('/extensions', { sections: SECTION_IDS.ext, cards: { catalogue: ['ext-catalogue'] } }),
   P('/partners', {
     sections: SECTION_IDS.partners,
@@ -196,7 +201,7 @@ export const DEEP_LINK_PAGES: readonly DeepLinkPage[] = [
   P('/platform/media', {
     sections: SECTION_IDS.media,
     params: ['usageQ', 'usagePage'],
-    cards: { live: ['media-live-rooms'], drm: ['conn-*'], storage: ['conn-*'] },
+    cards: { live: ['media-live-rooms'], drm: ['conn-*'], storage: ['conn-*', 'setting-image-delivery'] },
   }),
   P('/platform/deliverability', {
     sections: SECTION_IDS.deliver,

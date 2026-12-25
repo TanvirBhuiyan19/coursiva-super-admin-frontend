@@ -110,6 +110,13 @@ describe('tenant drawer', () => {
     expect(audit.all().some((a) => a.action === 'Granted Ads & channels for Amplify Coaching')).toBe(true);
   });
 
+  it('shows the image pipeline progress (converted / total, masters in MB)', async () => {
+    signInAs('Owner');
+    renderApp('/tenants/tn_amplify');
+    const drawer = await screen.findByRole('dialog', { name: 'Amplify Coaching' });
+    expect(await within(drawer).findByTestId('tenant-images')).toHaveTextContent(/^Images: [\d,]+ \/ [\d,]+ converted · \d+ MB$/);
+  });
+
   it('opens from the directory and deep-links by id', async () => {
     signInAs('Owner');
     const { user, router } = renderApp('/tenants');

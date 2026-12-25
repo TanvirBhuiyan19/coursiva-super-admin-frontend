@@ -9,8 +9,8 @@ import { t, useT } from '../i18n';
 import type { Extension, ExtensionStatus } from '../types';
 import { CommitNumberInput } from '@/components/ui';
 
-const COLS = 'minmax(0,2.2fr) minmax(0,0.9fr) minmax(0,1.5fr) minmax(0,0.9fr) minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,1fr)';
-const MIN = 920;
+export const COLS = 'minmax(0,2.2fr) minmax(0,0.9fr) minmax(0,1.5fr) minmax(0,0.9fr) minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,1fr)';
+export const MIN = 920;
 const COLUMNS = ['extension', 'category', 'freeForPlan', 'price', 'installs', 'attachMrr', 'status'] as const;
 const STATUS_TONE: Record<ExtensionStatus, Tone> = { Live: 'good', Beta: 'warn', Hidden: 'flat' };
 

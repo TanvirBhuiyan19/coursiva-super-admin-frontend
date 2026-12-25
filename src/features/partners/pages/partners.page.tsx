@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CountUp, ErrorState, Screen, Skeleton } from '@/components/ui';
+import { CountUp, ErrorState, LoadingRegion, Screen, SkKpis } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { num } from '@/lib/format';
 import { useSection } from '@/lib/useSection';
@@ -35,24 +35,21 @@ export default function PartnersPage() {
     <Screen max={1120} label={t('title')}>
       {summary.error ? (
         <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
-      ) : (
+      ) : kpis ? (
         <div className="grid-kpi" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))' }}>
-          {kpis
-            ? kpis.map(([label, value]) => (
-                <div key={label} className="card card--tight">
-                  <div className="kpi-label">{label}</div>
-                  <div className="kpi-value kpi-value--sm">
-                    <CountUp value={value} />
-                  </div>
-                </div>
-              ))
-            : Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className="card card--tight">
-                  <Skeleton h={12} w="50%" />
-                  <Skeleton h={22} w="60%" style={{ marginTop: 8 }} />
-                </div>
-              ))}
+          {kpis.map(([label, value]) => (
+            <div key={label} className="card card--tight">
+              <div className="kpi-label">{label}</div>
+              <div className="kpi-value kpi-value--sm">
+                <CountUp value={value} />
+              </div>
+            </div>
+          ))}
         </div>
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={6} sub={false} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))' }} />
+        </LoadingRegion>
       )}
       <SectionedPage
         sections={SECTIONS.map((id) => ({

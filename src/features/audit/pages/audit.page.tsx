@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, ChipGroup, Empty, ErrorState, Pagination, Screen, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, ChipGroup, Empty, ErrorState, Pagination, Screen, SkTableRows, enterRowRef } from '@/components/ui';
 import { api } from '@/lib/api/client';
 import { AUDIT_CATEGORIES, type AuditCategory, type Tone } from '@/lib/domain';
 import { formatDateTime, timeAgo } from '@/lib/format';
@@ -86,7 +86,7 @@ export default function AuditPage() {
       ) : (
         <section className="card" aria-label={t('entries')} aria-busy={log.isFetching}>
           {log.isPending ? (
-            <SkeletonRows rows={10} h={22} />
+            <SkTableRows template="72px minmax(0,1fr) 110px" rows={10} rowStyle={{ gap: 12, padding: '11px 0' }} cells={[56, '75%', 80]} />
           ) : log.data.data.length === 0 ? (
             <Empty>{t('empty')}</Empty>
           ) : (

@@ -1,6 +1,8 @@
 // API resources for /website/proof (docs/api/website.md). These types are the contract the Laravel
 // WebsiteProofController / MarketingProofItemResource must match.
 
+import type { ImageDescriptor } from '@/lib/api/types';
+
 export const PROOF_KINDS = ['testimonial', 'badge', 'result'] as const;
 export type ProofKind = (typeof PROOF_KINDS)[number];
 
@@ -173,6 +175,8 @@ export interface BlogPostSummary {
   updatedAt: string;
   /** Absolute URL of the uploaded cover, null without one. */
   coverUrl: string | null;
+  /** The cover's descriptor (README → Image descriptors). */
+  coverImage?: ImageDescriptor | null;
   featured: boolean;
   /** The post on the marketing site while it reads as Published, else null. */
   liveUrl: string | null;
@@ -190,6 +194,7 @@ export interface BlogPost extends BlogPostSummary {
   coverAlt: string;
   /** The social image override; when null the cover is the social image. */
   ogImageUrl: string | null;
+  ogImage?: ImageDescriptor | null;
   /** '' or an https URL. */
   canonicalUrl: string;
   noindex: boolean;
@@ -375,6 +380,7 @@ export interface BlogAuthor {
   title: string;
   bio: string;
   avatarUrl: string | null;
+  avatarImage?: ImageDescriptor | null;
   /** At most 5. */
   links: BlogAuthorLink[];
   /** The linked platform staff member, if any. */

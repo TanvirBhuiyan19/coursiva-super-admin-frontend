@@ -8,6 +8,7 @@ import { t as translate } from '../i18n';
 import {
   BILLING_PROVIDERS,
   DATA_REGIONS,
+  MARKETING_BRANDS,
   PAPER_SIZES,
   IDLE_LOCK_MINUTES,
   SESSION_HOURS,
@@ -36,6 +37,7 @@ export const SECTION_ICONS: Record<ScreenSection, string> = {
   security: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
   billing: 'M2 7h20v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 7l2-4h16l2 4M2 11h20',
   tax: 'M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22zM9 7h6M9 11h6M9 15h4',
+  payments: 'M2 5h20v14H2zM2 10h20M6 15h4',
   notifications: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
   sounds: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
   integrations: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6',
@@ -59,7 +61,7 @@ export const MONEY_FIELDS = ['cardCheckAmount'] as const satisfies readonly Sett
 const isMoneyKey = (k: SettingKey) => (MONEY_FIELDS as readonly string[]).includes(k);
 /** Card check bounds in minor units (Stripe's minimum charge is 50 = $0.50). */
 export const CARD_CHECK_MIN = 50;
-export const CARD_CHECK_MAX = 500;
+export const CARD_CHECK_MAX = 10000;
 
 /** Form values: the settings as edited (line lists as text). */
 export type FormValues = Omit<PlatformSettings, ReadOnlySetting | LineKey> & Record<LineKey, string>;
@@ -88,6 +90,8 @@ export interface FieldSpec {
   /** number: bounds. */
   min?: number;
   max?: number;
+  /** money: 0 is also allowed, below `min` (the trial deposit: $0 = the card is checked, not charged). */
+  allowZero?: boolean;
   /** select / seg options; labels resolve at render time (current locale). */
   options?: () => readonly (readonly [string | number, string])[];
   placeholder?: string;
@@ -108,7 +112,7 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'defaultPlan', kind: 'seg', options: () => PLANS.map((p) => [p, tc(`enums.plan.${p}`)] as const) },
     { key: 'trialDays', kind: 'number', min: 0, max: 90 },
     { key: 'trialRequiresCard', kind: 'toggle' },
-    { key: 'cardCheckAmount', kind: 'money', min: CARD_CHECK_MIN, max: CARD_CHECK_MAX },
+    { key: 'cardCheckAmount', kind: 'money', min: CARD_CHECK_MIN, max: CARD_CHECK_MAX, allowZero: true },
     { key: 'reservedSubdomains', kind: 'lines' },
     { key: 'minSubdomainLength', kind: 'number', min: 3, max: 20 },
   ],
@@ -117,6 +121,7 @@ export const SECTION_FIELDS: Record<SettingsSection, readonly FieldSpec[]> = {
     { key: 'defaultDataRegion', kind: 'seg', options: () => DATA_REGIONS.map((r) => [r, r] as const) },
     { key: 'footerText', kind: 'textarea' },
     { key: 'documentAccentColor', kind: 'color' },
+    { key: 'marketingBrand', kind: 'seg', options: () => MARKETING_BRANDS.map((b) => [b, translate(`options.brand.${b}`)] as const) },
   ],
   legal: [
     { key: 'legalCompanyName', kind: 'text' },
@@ -249,13 +254,16 @@ const schema = z.object({
   cardCheckAmount: z
     .number(msg('validation.cardCheckRange'))
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, msg('validation.cents'))
-    .refine((v) => Math.round(v * 100) >= CARD_CHECK_MIN && Math.round(v * 100) <= CARD_CHECK_MAX, msg('validation.cardCheckRange')),
+    // $0 = no deposit (the card is checked, not charged); otherwise Stripe's minimum charge up to $100.
+    .refine((v) => Math.round(v * 100) >= 0 && Math.round(v * 100) <= CARD_CHECK_MAX, msg('validation.cardCheckRange'))
+    .refine((v) => Math.round(v * 100) === 0 || Math.round(v * 100) >= CARD_CHECK_MIN, msg('validation.cardCheckTooSmall')),
   reservedSubdomains: lines(200, (v) => isSubdomainLabel(v.toLowerCase()), 'validation.subdomain'),
   minSubdomainLength: int(3, 20, 'validation.subdomainLength'),
   defaultBrandColor: z.string().trim().refine(isHexColor, msg('validation.color')),
   defaultDataRegion: z.enum(DATA_REGIONS),
   footerText: maxLen(300),
   documentAccentColor: z.string().trim().refine(isHexColor, msg('validation.color')),
+  marketingBrand: z.enum(MARKETING_BRANDS),
   legalCompanyName: maxLen(160),
   legalAddress: maxLen(300),
   legalTaxId: z

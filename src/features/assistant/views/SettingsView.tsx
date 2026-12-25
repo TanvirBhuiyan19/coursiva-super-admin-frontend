@@ -2,7 +2,19 @@ import { useEffect, useState } from 'react';
 import { Controller } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
-import { Badge, Card, ErrorState, Field, FormError, Input, SkeletonRows, Spinner, ToggleRow, UnsavedChangesGuard } from '@/components/ui';
+import {
+  Badge,
+  Card,
+  ErrorState,
+  Field,
+  FormError,
+  Input,
+  LoadingRegion,
+  SkForm,
+  Spinner,
+  ToggleRow,
+  UnsavedChangesGuard,
+} from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
 import { applyServerErrors, useZodForm } from '@/lib/useForm';
@@ -183,7 +195,12 @@ function SettingsForm({ settings }: { settings: AssistantSettings }) {
 
 export default function SettingsView() {
   const q = useAssistantSettings();
-  if (q.isPending) return <SkeletonRows rows={8} h={24} />;
+  if (q.isPending)
+    return (
+      <LoadingRegion>
+        <SkForm groups={2} fields={3} />
+      </LoadingRegion>
+    );
   if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>

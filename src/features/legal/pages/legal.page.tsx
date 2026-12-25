@@ -13,7 +13,7 @@ import {
   FormError,
   Input,
   Screen,
-  SkeletonRows,
+  PageSkeleton,
   Spinner,
   UnsavedChangesGuard,
   useDragReorder,
@@ -420,9 +420,7 @@ function DocumentRoute() {
   if (!d || !vars.data || (upcomingN != null && !upcoming.data))
     return (
       <Screen>
-        <div className="card">
-          <SkeletonRows rows={10} h={24} />
-        </div>
+        <PageSkeleton kind="detail" />
       </Screen>
     );
   const source = d.draft ?? upcoming.data ?? d.liveVersion;

@@ -291,11 +291,10 @@ function Control({
         />
       );
     case 'money': {
-      const range = t('options.moneyRange', {
-        min: formatMinor(spec.min ?? 0, currency),
-        max: formatMinor(spec.max ?? 0, currency),
-        currency,
-      });
+      const bounds = { min: formatMinor(spec.min ?? 0, currency), max: formatMinor(spec.max ?? 0, currency), currency };
+      const range = spec.allowZero
+        ? t('options.moneyRangeOrZero', { ...bounds, zero: formatMinor(0, currency) })
+        : t('options.moneyRange', bounds);
       return (
         <div className="hstack wrap" style={{ gap: 6 }}>
           <span className="muted" aria-hidden="true">
@@ -307,7 +306,7 @@ function Control({
             type="number"
             inputMode="decimal"
             step={0.01}
-            min={spec.min === undefined ? undefined : spec.min / 100}
+            min={spec.allowZero ? 0 : spec.min === undefined ? undefined : spec.min / 100}
             max={spec.max === undefined ? undefined : spec.max / 100}
             style={{ width: 100 }}
           />
@@ -383,7 +382,7 @@ function Control({
 }
 
 /**
- * Stripe, Paddle or Lemon Squeezy. Merchants of record must be connected first: the picker names the ones that aren't
+ * Stripe or Paddle. The merchant of record must be connected first: the picker names it when it isn't
  * (the server refuses them with a 422 shown on the field). Changing it also needs billing.manage (403 otherwise).
  */
 function BillingProviderPicker({

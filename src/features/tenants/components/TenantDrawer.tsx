@@ -7,10 +7,11 @@ import {
   Empty,
   ErrorState,
   Input,
+  LoadingRegion,
   Pagination,
   Seg,
   Select,
-  SkeletonRows,
+  Skeleton,
   Spinner,
   enterRowRef,
 } from '@/components/ui';
@@ -22,9 +23,10 @@ import { ApiError, errorMessage } from '@/lib/api/errors';
 import { avatarColor, formatDay, formatMonth, initials, money, num } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { toast } from '@/store/ui';
-import { useExtendTrial, useTenant, useTenantActivity, useUpdateTenant, useWatchTenant } from '../api';
+import { useExtendTrial, useTenant, useTenantActivity, useTenantPaymentPolicy, useUpdateTenant, useWatchTenant } from '../api';
+import { useTenantDomains } from '../domainsApi';
 import { useT } from '../i18n';
-import { canExtendTrial, EXTEND_TRIAL, isPausedForCard } from '../status';
+import { canChangeTrialEnd, canExtendTrial, depositAmount, EXTEND_TRIAL, isPausedForCard } from '../status';
 import type { TenantDetail } from '../types';
 import {
   AccessSection,
@@ -40,20 +42,103 @@ import {
   UsageSection,
 } from './TenantDrawerSections';
 import { DomainSection } from './TenantDomainsSection';
+import { TenantPaymentsSection } from './TenantPaymentsSection';
 import { TenantStatusBadge } from './TenantStatusBadge';
+import { EndTrialAction } from './EndTrialDialog';
 import { TrialEndAction } from './TrialEndDialog';
 
 const INVOICE_TONE = { Paid: 'good', 'Past due': 'bad', Waived: 'flat', Void: 'flat', Open: 'info' } as const;
+/** The deposit line's message per state (`refunded` adds its date; `refund_failed` is its own alert-style line). */
+const DEPOSIT_TEXT: Partial<Record<string, 'drawer.deposit.held' | 'drawer.deposit.credited'>> = {
+  held: 'drawer.deposit.held',
+  credited: 'drawer.deposit.credited',
+};
+
+/** The tenant-detail deposit line; nothing for a status this console doesn't know (no raw key, no crash). */
+function DepositLine({ deposit }: { deposit: NonNullable<TenantDetail['trialDeposit']> }) {
+  const t = useT();
+  const amount = depositAmount(deposit);
+  if (deposit.status === 'refund_failed')
+    // The provider refused the refund: staff refund it by hand (the words carry the state, not only the colour).
+    return (
+      <p className="callout callout--bad t-sm" style={{ margin: '6px 0 0' }} data-testid="tenant-deposit">
+        {t('drawer.deposit.refundFailed', { amount })}
+      </p>
+    );
+  let text: string | null = null;
+  if (deposit.status === 'refunded')
+    text = t('drawer.deposit.refunded', { amount, date: deposit.refundedAt ? formatDay(deposit.refundedAt) : '—' });
+  else if (deposit.status === 'refund_pending')
+    text = deposit.refundRequestedAt
+      ? t('drawer.deposit.refundPendingSince', { amount, date: formatDay(deposit.refundRequestedAt) })
+      : t('drawer.deposit.refundPending', { amount });
+  else {
+    const key = DEPOSIT_TEXT[deposit.status];
+    if (key) text = t(key, { amount });
+  }
+  if (!text) return null;
+  return (
+    <p className="t-sm muted" style={{ margin: '6px 0 0' }} data-testid="tenant-deposit">
+      {text}
+    </p>
+  );
+}
+
+/** The drawer's first screenful: identity, badges, health card, three stat tiles, then section title + control pairs. */
+function TenantDrawerSkeleton() {
+  return (
+    <LoadingRegion>
+      <div className="hstack" style={{ gap: 13 }}>
+        <Skeleton h={46} w={46} r={11} style={{ flexShrink: 0 }} />
+        <div className="stack" style={{ gap: 8, flex: 1, minWidth: 0 }}>
+          <Skeleton h={17} w="55%" />
+          <Skeleton h={13} w="40%" />
+        </div>
+      </div>
+      <div className="hstack" style={{ marginTop: 14, gap: 8 }}>
+        <Skeleton h={22} w={72} r={11} />
+        <Skeleton h={22} w={110} r={11} />
+        <Skeleton h={22} w={92} r={11} />
+      </div>
+      <Skeleton h={88} r={10} style={{ marginTop: 16 }} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginTop: 16 }}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="card card--inset">
+            <Skeleton h={11} w="50%" />
+            <Skeleton h={16} w="70%" style={{ marginTop: 6 }} />
+          </div>
+        ))}
+      </div>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="stack" style={{ gap: 10, marginTop: 22 }}>
+          <Skeleton h={14} w={110} />
+          <Skeleton h={36} r={8} />
+        </div>
+      ))}
+    </LoadingRegion>
+  );
+}
 
 export function TenantDrawer({ onClose }: { onClose: () => void }) {
   const t = useT();
   const tc = useCommonT();
   const { tenantId } = useParams();
   const q = useTenant(tenantId);
+  // The Domains section has its own query: start it with the detail and keep the skeleton until both answer, so the
+  // section never grows under the reader and pushes Usage and the rest down (a failed domains call still lets the
+  // drawer through; the section shows its own error).
+  const domains = useTenantDomains(tenantId ?? '');
+  // Same for the Payments section (its own query too).
+  const payments = useTenantPaymentPolicy(tenantId ?? '');
+  const loading =
+    q.isPending ||
+    (q.isSuccess && domains.isPending && domains.fetchStatus !== 'idle') ||
+    // (a failed policy refetches on mount and goes back to `pending`: only its first load keeps the skeleton)
+    (q.isSuccess && payments.isPending && payments.errorUpdateCount === 0 && payments.fetchStatus !== 'idle');
   return (
-    <Drawer onClose={onClose} label={q.data?.name ?? t('drawer.fallbackLabel')}>
-      {q.isPending ? (
-        <SkeletonRows rows={10} h={20} />
+    <Drawer onClose={onClose} label={(!loading && q.data?.name) || t('drawer.fallbackLabel')}>
+      {loading ? (
+        <TenantDrawerSkeleton />
       ) : q.error ? (
         <>
           <div className="hstack" style={{ justifyContent: 'flex-end' }}>
@@ -136,6 +221,15 @@ function TenantDrawerBody({ t: tn, onClose }: { t: TenantDetail; onClose: () => 
           </div>
         ))}
       </div>
+      {tn.images && (
+        <p className="faint" style={{ fontSize: 12, marginTop: 8 }} data-testid="tenant-images">
+          {t('drawer.images', {
+            converted: num(tn.images.converted),
+            total: num(tn.images.total),
+            size: num(Math.round(tn.images.bytes / 1_000_000)),
+          })}
+        </p>
+      )}
 
       <Section title={t('drawer.plan')}>
         <Select
@@ -161,13 +255,19 @@ function TenantDrawerBody({ t: tn, onClose }: { t: TenantDetail; onClose: () => 
             )}
           </div>
         )}
+        {tn.trialDeposit && <DepositLine deposit={tn.trialDeposit} />}
         {isPausedForCard(tn) && (
           <div className="callout callout--warn t-sm" role="status" style={{ marginTop: 8 }}>
             {t('drawer.pausedForCard')}
           </div>
         )}
         {canExtendTrial(tn) && <TrialExtend t={tn} />}
-        <TrialEndAction t={tn} />
+        {manage && canChangeTrialEnd(tn) && (
+          <div className="hstack wrap" style={{ gap: 8, marginTop: 8 }}>
+            <TrialEndAction t={tn} />
+            <EndTrialAction t={tn} />
+          </div>
+        )}
       </Section>
 
       <Section title={t('drawer.residency')}>
@@ -198,6 +298,7 @@ function TenantDrawerBody({ t: tn, onClose }: { t: TenantDetail; onClose: () => 
       </Section>
 
       <DomainSection t={tn} />
+      <TenantPaymentsSection t={tn} />
       <UsageSection t={tn} />
       <LimitsSection t={tn} />
       <Can permission="billing.view">
@@ -244,7 +345,14 @@ function ActivitySection({ tenantId }: { tenantId: string }) {
   return (
     <Section title={t('drawer.activity')}>
       {q.isPending ? (
-        <SkeletonRows rows={4} h={18} />
+        <LoadingRegion>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="hstack" style={{ gap: 10, padding: '7px 0' }}>
+              <Skeleton h={12} w={64} style={{ flexShrink: 0 }} />
+              <Skeleton h={13} w={`${80 - i * 12}%`} />
+            </div>
+          ))}
+        </LoadingRegion>
       ) : q.isError ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.data.length === 0 ? (

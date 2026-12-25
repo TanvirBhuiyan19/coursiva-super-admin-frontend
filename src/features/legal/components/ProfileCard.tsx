@@ -3,7 +3,7 @@
 // here, linked to the field in Settings).
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, ErrorState, Field, FormError, Input, SkeletonRows, Spinner, UnsavedChangesGuard } from '@/components/ui';
+import { Badge, Card, ErrorState, Field, FormError, Input, LoadingRegion, Skeleton, Spinner, UnsavedChangesGuard } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { toCamel } from '@/lib/api/case';
 import { ApiError, errorMessage } from '@/lib/api/errors';
@@ -160,7 +160,16 @@ export function ProfileCard() {
       {q.error ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />
       ) : q.isPending ? (
-        <SkeletonRows rows={6} h={30} />
+        <LoadingRegion>
+          <div className="stack" style={{ gap: 16 }}>
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="stack" style={{ gap: 6 }}>
+                <Skeleton h={12} w={90} />
+                <Skeleton h={36} r={8} />
+              </div>
+            ))}
+          </div>
+        </LoadingRegion>
       ) : (
         <ProfileForm profile={q.data} />
       )}

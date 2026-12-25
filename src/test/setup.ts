@@ -3,6 +3,7 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { resetDb } from '@/mocks/db';
 import { server } from '@/mocks/server';
+import { useUi } from '@/store/ui';
 
 // Async queries (findBy*, waitFor) get 4 s: the default 1 s is flaky when many test files run in parallel.
 configure({ asyncUtilTimeout: 4000 });
@@ -56,5 +57,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   localStorage.clear();
+  // Toasts live in a global store for a few seconds; one test's toast must not satisfy the next test's lookup.
+  useUi.setState({ toasts: [] });
 });
 afterAll(() => server.close());

@@ -21,6 +21,7 @@ export function SilenceModal({ initial, onClose, cancelLabel }: { initial: Match
   const [matchers, setMatchers] = useState<Matcher[]>(initial);
   const [duration, setDuration] = useState<Duration>('120');
   const [comment, setComment] = useState('');
+  const [initialMatchers] = useState(() => JSON.stringify(initial));
   const fieldErrors = create.error instanceof ApiError ? create.error.fieldErrors : {};
   const err = (k: string) => fieldErrors[k]?.[0];
   const general = create.error instanceof ApiError && !create.error.isValidation ? create.error.message : undefined;
@@ -43,7 +44,12 @@ export function SilenceModal({ initial, onClose, cancelLabel }: { initial: Match
     );
 
   return (
-    <Modal onClose={onClose} label={t('silenceForm.title')} width={560}>
+    <Modal
+      onClose={onClose}
+      label={t('silenceForm.title')}
+      width={560}
+      dirty={comment.trim() !== '' || duration !== '120' || JSON.stringify(matchers) !== initialMatchers}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();

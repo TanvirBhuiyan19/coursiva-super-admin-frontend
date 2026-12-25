@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Badge } from '@/components/ui';
+import { Disclosure, type DisclosureStatus } from '@/components/ui/Disclosure';
 import type { Tone } from '@/lib/domain';
-import { timeAgo } from '@/lib/format';
+import { timeAgo, toneFg } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useT } from '../i18n';
 import type { ConnectionWebhook } from '../types';
 
-const HEADING = { margin: '0 0 6px', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' } as const;
+const SUBHEAD = { margin: '0 0 2px', fontSize: 10.5, fontWeight: 400 } as const;
 
 /** Copies text, says "Copied" on the button for a moment and announces it to screen readers. */
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -26,7 +26,13 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   };
   return (
     <>
-      <button type="button" className="link" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }} aria-label={label} onClick={copy}>
+      <button
+        type="button"
+        className="link"
+        style={{ fontSize: 10.5, whiteSpace: 'nowrap', minHeight: 24, minWidth: 24, padding: '0 2px' }}
+        aria-label={label}
+        onClick={copy}
+      >
         {copied ? t('webhook.copied') : t('webhook.copy')}
       </button>
       <span role="status" className="sr-only">
@@ -53,6 +59,18 @@ function statusOf(w: ConnectionWebhook, t: ReturnType<typeof useT>): { tone: Ton
   }
 }
 
+const RANK: Record<Tone, number> = { bad: 4, warn: 3, info: 2, flat: 1, accent: 1, good: 0 };
+
+/** The closed row's one status line: each distinct status once, in the worst webhook's tone; one healthy webhook adds its last delivery. */
+function summaryOf(webhooks: ConnectionWebhook[], deliveries: boolean, t: ReturnType<typeof useT>): DisclosureStatus {
+  const all = webhooks.map((w) => statusOf(w, t));
+  const tone = all.reduce<Tone>((worst, s) => (RANK[s.tone] > RANK[worst] ? s.tone : worst), 'good');
+  const texts = all.map((s) => s.text).filter((x, i, xs) => xs.indexOf(x) === i);
+  const only = webhooks.length === 1 ? webhooks[0] : undefined;
+  if (only?.lastDeliveryAt && deliveries && tone === 'good') texts.push(t('webhook.lastDelivery', { ago: timeAgo(only.lastDeliveryAt) }));
+  return { tone, text: texts.join(' · ') };
+}
+
 interface OneProps {
   w: ConnectionWebhook;
   name: string;
@@ -69,9 +87,13 @@ function OneWebhook({ w, name, titled, fieldKeys, deliveries }: OneProps) {
     <div className="stack" style={{ gap: 7, minWidth: 0 }} aria-label={titled ? w.label : undefined} role={titled ? 'group' : undefined}>
       {titled && <div style={{ fontWeight: 700, fontSize: 11.5 }}>{w.label}</div>}
       <div className="hstack" style={{ gap: 6, flexWrap: 'wrap' }}>
-        <Badge tone={status.tone} xs pill>
-          {status.text}
-        </Badge>
+        {/* One webhook: its badge is on the disclosure row. Several: each says its own here. */}
+        {titled && (
+          <span className="hstack" style={{ gap: 6, fontSize: 11, fontWeight: 600, color: toneFg(status.tone) }}>
+            <span className={`dot dot-${status.tone}`} aria-hidden="true" />
+            {status.text}
+          </span>
+        )}
         {w.lastDeliveryAt ? (
           <span className="faint" style={{ fontSize: 10.5 }}>
             {t('webhook.lastDelivery', { ago: timeAgo(w.lastDeliveryAt) })}
@@ -143,17 +165,21 @@ function OneWebhook({ w, name, titled, fieldKeys, deliveries }: OneProps) {
             t(fieldKeys.includes(w.secretField) ? 'webhook.secretInto' : 'webhook.secretWhere', { field: w.secretFieldLabel })}
         <span className="faint"> {w.authNote}</span>
       </div>
-      <details>
-        <summary style={{ fontSize: 11, cursor: 'pointer' }}>{t('webhook.steps')}</summary>
-        <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 11, lineHeight: 1.5 }}>
-          {w.steps.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ol>
-      </details>
+      {w.steps.length > 0 && (
+        <div>
+          <h5 className="faint" style={SUBHEAD}>
+            {t('webhook.steps')}
+          </h5>
+          <ol style={{ margin: 0, paddingLeft: 18, fontSize: 11, lineHeight: 1.5 }}>
+            {w.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </div>
+      )}
       <a
         className="link"
-        style={{ fontSize: 11 }}
+        style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', minHeight: 24, alignSelf: 'flex-start' }}
         href={w.setupUrl}
         target="_blank"
         rel="noopener noreferrer"
@@ -169,6 +195,8 @@ function OneWebhook({ w, name, titled, fieldKeys, deliveries }: OneProps) {
  * The webhooks a connection receives, with everything needed to create them at the provider: the URL and events to
  * copy, the scope and API version, where the signing secret goes, and whether it is set. Shown whether or not the
  * connection is connected; several webhooks (Stripe's platform and Connect endpoints) are listed separately.
+ * Closed by default behind a disclosure; its row keeps the status badges (e.g. "No secret: webhook deliveries are
+ * refused") visible, so a problem is seen without opening it.
  */
 export function WebhookSetup({
   webhooks,
@@ -185,22 +213,18 @@ export function WebhookSetup({
   const t = useT();
   if (webhooks.length === 0) return null;
   const titled = webhooks.length > 1;
+  const summary = summaryOf(webhooks, deliveries, t);
   return (
-    <div
-      role="group"
-      aria-label={t('webhook.region', { name })}
-      style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--bd2)' }}
-    >
-      <h4 className="faint" style={HEADING}>
-        {t('webhook.heading', { count: webhooks.length })}
-      </h4>
-      <div className="stack" style={{ gap: 12 }}>
-        {webhooks.map((w, i) => (
-          <div key={w.id} style={i > 0 ? { paddingTop: 10, borderTop: '1px dashed var(--bd2)' } : undefined}>
-            <OneWebhook w={w} name={name} titled={titled} fieldKeys={fieldKeys} deliveries={deliveries} />
-          </div>
-        ))}
-      </div>
+    <div role="group" aria-label={t('webhook.region', { name })}>
+      <Disclosure heading={4} icon="webhook" title={t('webhook.heading', { count: webhooks.length })} status={summary}>
+        <div className="stack" style={{ gap: 12 }}>
+          {webhooks.map((w, i) => (
+            <div key={w.id} style={i > 0 ? { paddingTop: 10, borderTop: '1px dashed var(--bd2)' } : undefined}>
+              <OneWebhook w={w} name={name} titled={titled} fieldKeys={fieldKeys} deliveries={deliveries} />
+            </div>
+          ))}
+        </div>
+      </Disclosure>
     </div>
   );
 }

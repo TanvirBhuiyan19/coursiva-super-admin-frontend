@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { Badge, Bar, Card, Dot, ErrorState, Kpi, Skeleton, SkeletonRows } from '@/components/ui';
+import { Badge, Bar, Card, Dot, ErrorState, Kpi } from '@/components/ui';
 import type { Tone } from '@/lib/domain';
 import { useAlerts, useSlos } from '../api';
 import { formatBurn, formatValue } from '../format';
+import { SkAlertCounts, SkSlos } from './Sk';
 import { useT } from '../i18n';
 import type { MonitoringAlerts, Slo } from '../types';
 import { useMonitoringView } from '../view';
@@ -63,7 +64,7 @@ function Slos() {
   return (
     <Card title={t('overview.slos')} id="mon-slos" sub={<span className="t-xs muted">{t('overview.burnHelp')}</span>}>
       {q.isPending ? (
-        <SkeletonRows rows={3} h={40} />
+        <SkSlos />
       ) : q.error ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.status === 'ok' ? (
@@ -107,7 +108,7 @@ function AlertsSummary({ alertsHref }: { alertsHref: string }) {
   return (
     <Card title={t('overview.alertsTitle')} id="mon-alerts-summary" right={<Link to={alertsHref}>{t('overview.viewAlerts')}</Link>}>
       {q.isPending ? (
-        <Skeleton h={60} />
+        <SkAlertCounts />
       ) : q.error ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.status === 'ok' || q.data.status === 'empty' ? (

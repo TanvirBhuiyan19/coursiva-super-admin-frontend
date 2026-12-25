@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Bar, Card, Empty, ErrorState, KpiRow, Seg, Skeleton, SkeletonRows } from '@/components/ui';
+import { Bar, Card, Empty, ErrorState, KpiRow, LoadingRegion, Seg, Skeleton, SkKpis, SkText } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDay, num, toneFg } from '@/lib/format';
 import { useUrlState } from '@/lib/useUrlState';
@@ -19,15 +19,18 @@ const dayLabel = (day: string) => formatDay(`${day}T12:00:00Z`);
 
 function KpiSkeletons({ n }: { n: number }) {
   return (
-    <div className="grid-kpi" aria-hidden="true">
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="card card--tight">
-          <Skeleton h={12} w="50%" />
-          <Skeleton h={24} w="60%" style={{ marginTop: 10 }} />
-          <Skeleton h={11} w="70%" style={{ marginTop: 10 }} />
-        </div>
-      ))}
-    </div>
+    <LoadingRegion>
+      <SkKpis count={n} />
+    </LoadingRegion>
+  );
+}
+
+/** Placeholder lines for a card whose data is still loading (its own loading region, so it fades in with the rest). */
+function CardLines({ lines }: { lines: number }) {
+  return (
+    <LoadingRegion>
+      <SkText lines={lines} />
+    </LoadingRegion>
   );
 }
 
@@ -315,7 +318,7 @@ export default function OverviewView() {
                 {o ? <DailyChart o={o} /> : <Skeleton h={170} style={{ marginTop: 16 }} />}
               </div>
             </Card>
-            <div style={{ flex: '1 1 300px', minWidth: 0 }}>{o ? <BudgetCard o={o} /> : <SkeletonRows rows={3} h={22} />}</div>
+            <div style={{ flex: '1 1 300px', minWidth: 0 }}>{o ? <BudgetCard o={o} /> : <CardLines lines={3} />}</div>
           </div>
           <div className="grid-2">
             <Card title={t('overview.articles.title')}>
@@ -332,7 +335,7 @@ export default function OverviewView() {
                   empty={t('overview.articles.empty')}
                 />
               ) : (
-                <SkeletonRows rows={5} h={22} />
+                <CardLines lines={5} />
               )}
             </Card>
             <Card title={t('overview.screens.title')}>
@@ -349,7 +352,7 @@ export default function OverviewView() {
                   empty={t('overview.screens.empty')}
                 />
               ) : (
-                <SkeletonRows rows={5} h={22} />
+                <CardLines lines={5} />
               )}
             </Card>
           </div>

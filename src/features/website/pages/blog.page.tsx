@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
-import { Card, ErrorState, Kpi, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import { ErrorState, Kpi, LoadingRegion, PageSkeleton, Screen, SkKpis, SkTable } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { SECTION_IDS } from '@/app/deepLinks';
 import { num } from '@/lib/format';
@@ -31,14 +31,9 @@ function BlogKpis() {
   if (s.error) return <ErrorState compact error={s.error} onRetry={() => void s.refetch()} />;
   if (!s.data)
     return (
-      <div className="grid-kpi" aria-hidden="true">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="card card--tight">
-            <Skeleton h={12} w="50%" />
-            <Skeleton h={24} w="60%" style={{ marginTop: 10 }} />
-          </div>
-        ))}
-      </div>
+      <LoadingRegion>
+        <SkKpis count={5} />
+      </LoadingRegion>
     );
   const d = s.data;
   const change = d.viewsChangePct;
@@ -96,9 +91,9 @@ function BlogHome() {
         <SectionPanel active={section === 'posts'}>{section === 'posts' && <PostsSection />}</SectionPanel>
         <Suspense
           fallback={
-            <Card>
-              <SkeletonRows rows={6} />
-            </Card>
+            <LoadingRegion>
+              <SkTable cols={['2fr', '1fr', 120]} rows={5} />
+            </LoadingRegion>
           }
         >
           <SectionPanel active={section === 'taxonomy'}>{section === 'taxonomy' && <TaxonomySection />}</SectionPanel>
@@ -120,7 +115,7 @@ export default function BlogPage() {
       <Route
         path="posts/:id"
         element={
-          <Suspense fallback={<SkeletonRows rows={10} h={22} />}>
+          <Suspense fallback={<PageSkeleton kind="form" />}>
             <PostEditor />
           </Suspense>
         }

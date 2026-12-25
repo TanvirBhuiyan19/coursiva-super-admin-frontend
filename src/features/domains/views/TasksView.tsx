@@ -1,4 +1,4 @@
-import { ChipGroup, Empty, ErrorState, Pagination, SkeletonRows } from '@/components/ui';
+import { ChipGroup, Empty, ErrorState, Pagination, LoadingRegion, SkList } from '@/components/ui';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useUrlState } from '@/lib/useUrlState';
 import { useRegistrarTasks } from '../api';
@@ -61,9 +61,9 @@ export default function TasksView() {
       {list.error ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : list.isPending ? (
-        <div className="card">
-          <SkeletonRows rows={5} h={40} />
-        </div>
+        <LoadingRegion>
+          <SkList rows={5} meta />
+        </LoadingRegion>
       ) : rows.length === 0 ? (
         <div className="card">
           <Empty

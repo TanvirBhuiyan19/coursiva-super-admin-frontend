@@ -11,8 +11,9 @@ import {
   Field,
   FormError,
   Input,
+  LoadingRegion,
   Seg,
-  SkeletonRows,
+  SkForm,
   Spinner,
   Textarea,
   UnsavedChangesGuard,
@@ -402,7 +403,12 @@ export default function ArticleEditor() {
   const { articleId } = useParams();
   const q = useAssistantArticle(articleId);
   if (!articleId) return <EditorForm key="new" article={null} />;
-  if (q.isPending) return <SkeletonRows rows={10} h={24} />;
+  if (q.isPending)
+    return (
+      <LoadingRegion>
+        <SkForm groups={2} fields={3} />
+      </LoadingRegion>
+    );
   if (q.error)
     return q.error instanceof ApiError && q.error.isNotFound ? (
       <Empty

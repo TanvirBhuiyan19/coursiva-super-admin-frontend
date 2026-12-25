@@ -119,7 +119,7 @@ export default function LoginPage() {
     <div className="auth-page">
       <main className="auth-card card" aria-labelledby="auth-title">
         <div className="hstack" style={{ gap: 10, marginBottom: 22 }}>
-          <BrandMark logo={brand.logo} name={brand.name} />
+          <BrandMark logo={brand.logo} logoImage={brand.logoImage} name={brand.name} />
           <div>
             {!brand.logo && <div style={{ fontWeight: 700 }}>{brand.name}</div>}
             <div className="t-xs muted">{t('login.product')}</div>

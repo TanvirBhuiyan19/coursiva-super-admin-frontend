@@ -17,28 +17,28 @@ Permissions: every `GET` needs `platform.view`; every write needs `platform.mana
 
 `{ data: PlatformSettings }` (the `platformSettings` singleton):
 
-| Field                                                | Rule                                                                                                                                                                                          |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `support_email`                                      | email                                                                                                                                                                                         |
-| `primary_domain`                                     | hostname, **must be a verified platform domain** (`coursiva.io`, `coursiva.com`, `coursiva.app`) — new tenants get `{slug}.{primary_domain}`                                                  |
-| `trial_days`                                         | integer 0–90 — free-trial length of new schools (the **single source**: the same value as `GET /billing/pricing` → `trial_days`; 0 = schools pay the first period at sign-up)                 |
-| `trial_requires_card`                                | bool, default `true` — sign-up needs a verified card before the trial starts ($0.50 check, refunded). `false` restores card-less trials (they pause at the trial's end until a card is added) |
-| `card_check_amount`                                  | integer 50–500, default `50` — the card check's amount in minor units of the **platform billing currency** (`billing_currency`; Stripe's minimum is 50 = $0.50 in USD); always refunded       |
-| `billing_currency`                                   | read-only ISO code (`USD` today; backend config `coursiva.billing.currency`) — the currency Coursiva bills schools in. Show `card_check_amount` as `amount / 100` in it. Ignored by `PATCH`   |
-| `default_plan`                                       | `Launch` · `Growth` · `Scale`                                                                                                                                                                 |
-| `dunning_retries`                                    | integer 1–5 — failed-payment retries before suspension                                                                                                                                        |
-| `auto_suspend`                                       | bool                                                                                                                                                                                          |
-| `require_staff_two_factor`                           | bool                                                                                                                                                                                          |
-| `enforce_sso`                                        | bool — **always false for now**: there is no staff identity provider, so `true` is a 422 (`Staff single sign-on isn’t available yet — …`); the console shows the toggle disabled              |
-| `session_hours`                                      | `4` · `8` · `12` · `24`                                                                                                                                                                       |
-| `weekly_digest`, `billing_alerts`, `incident_alerts` | bool                                                                                                                                                                                          |
+| Field                                                | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `support_email`                                      | email                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `primary_domain`                                     | hostname, **must be a verified platform domain** (`coursiva.io`, `coursiva.com`, `coursiva.app`) — new tenants get `{slug}.{primary_domain}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `trial_days`                                         | integer 0–90 — free-trial length of new schools (the **single source**: the same value as `GET /billing/pricing` → `trial_days`; 0 = schools pay the first period at sign-up)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `trial_requires_card`                                | bool, default `true` — sign-up needs a card before the trial starts (the trial deposit below, kept and credited). `false` restores card-less trials (they pause at the trial's end until a card is added)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `card_check_amount`                                  | integer `0` or 50–10000, default `100` (missing = `100`; only a stored `0` turns it off) — UI label **“Trial deposit”** (key unchanged): charged at checkout in minor units of the **platform billing currency** (`billing_currency`; Stripe's minimum is 50 = $0.50 in USD), credited to the first payment, refunded on a trial cancel / school closed in its trial / console end-trial with refund. Stripe: exactly this amount, never taxed. Paddle: this amount + applicable tax (only the amount is credited). `0` = no deposit: the card is checked (Stripe SetupIntent / Paddle card-required trial), nothing charged or refunded. New sign-ups only |
+| `billing_currency`                                   | read-only ISO code (`USD` today; backend config `coursiva.billing.currency`) — the currency Coursiva bills schools in. Show `card_check_amount` as `amount / 100` in it. Ignored by `PATCH`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `default_plan`                                       | `Launch` · `Growth` · `Scale`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `dunning_retries`                                    | integer 1–5 — failed-payment retries before suspension                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `auto_suspend`                                       | bool                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `require_staff_two_factor`                           | bool                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `enforce_sso`                                        | bool — **always false for now**: there is no staff identity provider, so `true` is a 422 (`Staff single sign-on isn’t available yet — …`); the console shows the toggle disabled                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `session_hours`                                      | `4` · `8` · `12` · `24`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `weekly_digest`, `billing_alerts`, `incident_alerts` | bool                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ### `PATCH /settings`
 
 Body: any subset of the fields above (the client sends only changed fields). → `{ data: PlatformSettings }`.
 
 422 per field, e.g. `trial_days: The trial length must be between 0 and 90 days.`,
-`card_check_amount: The card check must be between 50 and 500 (minor units; Stripe's minimum is 50).`,
+`card_check_amount: Use $0 for no deposit, or at least $0.50.` (1–49) or `The trial deposit can be $0, or from $0.50 to $100.00.` (anything else out of range),
 `primary_domain: coursiva.dev isn’t a verified platform domain. Verify its DNS first (…)`. The UI shows them inline.
 
 Audit (Security), listing the fields that actually changed: `Updated platform settings: trial length, SSO enforcement`.
@@ -52,7 +52,7 @@ The screen groups `PlatformSettings` into sections (`SettingsSection`); each has
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `platform`      | `platform_name` (2–60) · `support_email` · `primary_domain` (above) · `help_centre_url` (https URL or `''`) · `default_timezone` (IANA zone, e.g. `Europe/London`)                                                                                                                                                                                                                                                                                                        |
 | `signup`        | `public_signup` (bool) · `default_plan` · `trial_days`, `trial_requires_card`, `card_check_amount` (above) · `reserved_subdomains` (≤ 200 of `a-z0-9-`, 1–40 each; added to the built-in list, which can't be removed) · `min_subdomain_length` (3–20)                                                                                                                                                                                                                    |
-| `branding`      | `default_brand_color` (`#RRGGBB`) · `default_data_region` (`US` · `EU` · `APAC`) · `footer_text` (≤ 300) · `document_accent_color` (`#RRGGBB`, default `#4F46E5`: the accent of invoice and credit note PDFs). Read-only here: `brand_assets` (see below; the Logo is the documents' logo)                                                                                                                                                                                |
+| `branding`      | `default_brand_color` (`#RRGGBB`) · `default_data_region` (`US` · `EU` · `APAC`) · `footer_text` (≤ 300) · `document_accent_color` (`#RRGGBB`, default `#4F46E5`: the accent of invoice and credit note PDFs) · `marketing_brand` (`auto` · `logo` · `name` · `logo_name`, default `auto`: see [Marketing site brand](#marketing-site-brand)). Read-only here: `brand_assets` (see below; the Logo is the documents' logo)                                                |
 | `legal`         | `legal_company_name` (≤ 160) · `legal_address` (≤ 300; one line per line on documents) · `legal_tax_id` (`''` or 2–40 of letters, digits, space, `. - /`) · `legal_tax_id_label` (≤ 20, e.g. `VAT`; `''` prints “Tax ID”) · `legal_website` (https URL or `''`) · `terms_url`, `privacy_url` (https URL or `''`) · `social_links` (≤ 10 https URLs). Platform emails and invoices show them. (Page SEO and analytics belong to the marketing and school sites, not here.) |
 | `email`         | `mail_from_name` (1–80) · `mail_from_address` (email) · `mail_reply_to` (email or `''`) · `email_footer` (≤ 500)                                                                                                                                                                                                                                                                                                                                                          |
 | `security`      | `require_staff_two_factor` · `enforce_sso` · `session_hours` · `idle_lock_minutes` (above) · `console_ip_allowlist` (≤ 50 IPv4/IPv6 addresses or CIDR ranges; **422 when it would lock out the request's own IP**) · `impersonation_requires_reason` (bool) · `impersonation_max_minutes` (15–240) · `google_one_tap_schools` (bool, default `false`) · `google_one_tap_hosts` (≤ 200 host names, see [Google One Tap](#get-settingsgoogle-one-tap))                      |
@@ -64,7 +64,7 @@ The screen groups `PlatformSettings` into sections (`SettingsSection`); each has
 Shipped defaults (as `GET /settings/meta` reports them): `platform_name` app name · `support_email`, `mail_from_address`,
 `mail_from_name`, `default_plan`, `trial_days`, `idle_lock_minutes`, `dunning_retries`, `auto_suspend` from config ·
 `primary_domain` none and `billing_provider` `stripe` (both not resettable → `default: null`) · `default_timezone` `UTC` · `public_signup` `true` ·
-`trial_requires_card` `true` · `card_check_amount` `50` ·
+`trial_requires_card` `true` · `card_check_amount` `100` ·
 `min_subdomain_length` `3` · `default_brand_color` `#4F46E5` · `default_data_region` `US` · `require_staff_two_factor`,
 `enforce_sso`, `google_one_tap_schools` `false` · `session_hours` `12` · `impersonation_requires_reason` `true` · `impersonation_max_minutes` `30` ·
 notifications `true` · sounds as above · `maintenance_mode` `false` · strings `''` · lists `[]`.
@@ -107,22 +107,21 @@ is `backend-golang/docs/ui-sounds.md`; Laravel and Go serve the same one.
 Where schools check out and pay their subscription (dashboard Plan & billing) — for **new** checkouts only; schools
 already subscribed keep theirs until their subscription ends there. Values:
 
-| Value           | Who bills                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------------- |
-| `stripe`        | Coursiva charges cards itself (default; always available)                                                   |
-| `paddle`        | Paddle Billing, merchant of record: collects the payment, handles sales tax/VAT and issues the invoice      |
-| `lemon_squeezy` | Lemon Squeezy, merchant of record — **plans only**: no paid add-ons, bundle, promo codes or overage charges |
+| Value    | Who bills                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------ |
+| `stripe` | Coursiva charges cards itself (default; always available)                                              |
+| `paddle` | Paddle Billing, merchant of record: collects the payment, handles sales tax/VAT and issues the invoice |
 
 - Not resettable: `GET /settings/meta` reports `default: null` and Restore defaults (`POST /settings/sections/{section}/reset` for `billing`)
   leaves it. The shipped value is `stripe`. The screen never counts it as "changed from default".
 - `PATCH /settings` with a changed value (in this order):
-  - 422 `billing_provider`: `Choose Stripe, Paddle or Lemon Squeezy.` for any other value;
+  - 422 `billing_provider`: `Choose Stripe or Paddle.` for any other value;
   - 403 `Changing the billing provider needs the billing.manage permission.` (on top of `platform.manage`);
-  - 422 `billing_provider`: `Connect Paddle in Platform → Connections first.` / `Connect Lemon Squeezy in Platform → Connections first.`
+  - 422 `billing_provider`: `Connect Paddle in Platform → Connections first.`
     while that connection isn't set up (see [platform.md](platform.md#connections)).
 - `effect`: `Where schools check out and pay their subscription (dashboard Plan & billing); schools already subscribed keep theirs`.
   Audit label: `billing provider`.
-- UI: first field of Billing & dunning, a segmented control (Stripe · Paddle · Lemon Squeezy). It names the providers
+- UI: first field of Billing & dunning, a segmented control (Stripe · Paddle). It names the providers
   whose connection isn't set up (from `GET /platform/connections`, linking to Connections) but leaves them selectable —
   the 422 above shows on the field. Without `billing.manage` the control is disabled with an explanation.
 
@@ -140,9 +139,9 @@ asks for `MAINTENANCE` typed back in a dialog that names how many schools go off
 ### `GET /settings/google-one-tap`
 
 `platform.view` → `{ data: GoogleOneTapSetup }`. Google only shows One Tap on origins listed in the OAuth client's
-**Authorized JavaScript origins**, and allows no wildcards — so every school host needs its own entry. coursiva.com (the
-marketing site) is always eligible while the platform Google OAuth app (connection `oauth_google`) is connected; school
-sites only when `google_one_tap_schools` is on and their host is in `google_one_tap_hosts`. Schools can still turn it
+**Authorized JavaScript origins**, and allows no wildcards — so every school host needs its own entry. One Tap is for
+school sites only (the marketing site has no sign-in): a school site offers it while the platform Google OAuth app
+(connection `oauth_google`) is connected, `google_one_tap_schools` is on and its host is in `google_one_tap_hosts`. Schools can still turn it
 off for their own site (dashboard `PATCH /api/v1/tenant/settings/sign-in`).
 
 | Field                 | Meaning                                                                                                                    |
@@ -150,8 +149,8 @@ off for their own site (dashboard `PATCH /api/v1/tenant/settings/sign-in`).
 | `connected`           | the `oauth_google` connection is connected                                                                                 |
 | `schools_enabled`     | `google_one_tap_schools`                                                                                                   |
 | `offered_to_learners` | learners see One Tap on at least one listed school site now (connected, schools enabled, at least one listed primary host) |
-| `marketing_origin`    | the marketing site's origin (`https://coursiva.com`), or `null` when not configured                                        |
-| `javascript_origins`  | `marketing_origin`, then each listed host's origin — exactly what goes into Authorized JavaScript origins                  |
+| `marketing_origin`    | always `null` — One Tap is for school sites only; the key stays for compatibility                                          |
+| `javascript_origins`  | each listed host's origin — exactly what goes into Authorized JavaScript origins                                           |
 | `redirect_uri`        | the client's Authorized redirect URI                                                                                       |
 | `hosts[]`             | `{ host, origin, school: { id, name } \| null, primary }` per listed host                                                  |
 
@@ -253,12 +252,17 @@ SaaS tax on **Coursiva's invoices to schools** (school checkout tax is separate)
 - `stripe_tax`: Stripe Tax calculates tax on renewals and one-off invoices of schools that pay by card through Stripe, from each
   school's billing profile (dashboard → Plan & billing → Billing profile), after the invoice is issued and before it is charged. A school
   without an address is charged without tax (`tax_status: no_address`) and sees a banner; a renewal is never blocked. When paid, a Stripe
-  Tax transaction is recorded; a refund reverses the refunded part.
+  Tax transaction is recorded; a refund reverses the refunded part. The console labels this switch **Charge tax on school
+  purchases**: when off, schools pay no tax on any Coursiva purchase — the checkout quote and first period at marketing checkout
+  (`tax_mode: "off"`, no tax row), renewals, add-ons, one-off invoices and domain charges all carry `tax: 0, tax_status: "off"`, and
+  the billing profile no longer asks for an address. The card-first trial deposit on Stripe is never taxed either way. While
+  a merchant of record (Paddle) bills schools (`handled_by` set) the switch is disabled: Paddle always collects tax itself, and
+  its trial deposit is the console amount + applicable tax.
 - `tax_inclusive`: price-book prices include tax (the tax is carved out instead of added).
 - `regions` are the platform Stripe account's **tax registrations** (`GET /v1/tax/registrations`, cached 10 minutes): `region` = ISO
   country, `kind` = Stripe's registration type, `rate` always null (Stripe computes it per invoice). `registrations_available` is false
   when Stripe isn't connected or unreachable.
-- `handled_by`: `paddle` or `lemon_squeezy` when a merchant of record bills schools and collects tax itself; the toggles are shown
+- `handled_by`: `paddle` when a merchant of record bills schools and collects tax itself; the toggles are shown
   disabled ("handled by {provider}") and `regions` is empty.
 
 ### `POST /settings/tax/regions`
@@ -281,6 +285,70 @@ Audit (Billing): `Updated tax & invoicing: Stripe Tax off, invoice numbering →
 (`expires_at=now`), so new invoices there carry no tax. 404 unknown id.
 Audit (Billing): `Ended the {country} tax registration on Stripe Tax: new invoices there carry no tax`.
 
+## Payments (school payment modes)
+
+How schools may take learner payments: **Coursiva Stripe Connect** (`connect`: Coursiva's platform key, the `Stripe-Account`
+header, the application fee) or the school's **own Stripe keys** (`own_keys`: the school's key, no header, no fee). This is the
+platform default; each school can be overridden in the tenant drawer ([tenants.md](tenants.md) → Payments policy). Stored as the
+platform setting `payments.school_modes`. The console shows it as Settings → Payments (`?section=payments`).
+
+### `GET /settings/payments`
+
+Permission `platform.view`. `{ data: { school_modes: { connect: bool, own_keys: bool } } }`. Default `{ connect: true, own_keys: false }`
+(today's behaviour). The keys are fixed words, never data values.
+
+### `PUT /settings/payments`
+
+Permission `platform.manage` (the console's settings permission; the backend names it `settings.manage` internally) **and a password
+confirmed in the last 15 minutes** (423 `password_confirmation_required` → the console's password prompt, then one retry).
+Body `{ school_modes: { connect, own_keys }, reason }` → `{ data: { school_modes } }`. 422: `school_modes.connect`,
+`school_modes.own_keys` (booleans), `reason` (10–500 characters). Audit (Billing, action `payments.school_modes_updated`):
+`Updated school payment modes: {changes}. Reason: {reason}`.
+
+Turning a mode off **never stops money already in motion**: renewals, instalments, dunning retries, refunds, disputes, payouts and
+the billing portal keep using the account recorded on the order. It only blocks new checkouts, upsells and new plan or membership
+sign-ups with `payments_unavailable` ("This school isn't taking payments right now.").
+
+## Image delivery (Storage)
+
+Every image is stored once, as a WebP master (PNG for logos) in the public assets bucket. An image CDN in front of the bucket
+resizes it per screen for `srcset`s — always `format=webp`, never AVIF or `format=auto`. **Cloudflare** Image Transformations
+is the default (`https://{host}/cdn-cgi/image/width={W},quality={Q},format=webp,fit=scale-down/{key}`); **Bunny** Optimizer
+is the backup/scale option, switchable at any time (`https://{host}/{key}?width={W}&quality={Q}&format=webp`; turn on WebP and
+the Dynamic Image API on the pull zone). Stored as the platform setting `images.delivery` `{ provider, host, enabled, quality }`; `{Q}` is `quality` (60–90, default 80); off
+(or no host) means every `srcset` is null and pages load the master. The console shows it on Video & storage → Storage
+(`/platform/media?section=storage`, below the storage connection), card `#setting-image-delivery`, with a warning while it is off in production.
+
+### `GET /settings/image-delivery`
+
+Permission `platform.view`. `{ data: { provider: 'cloudflare' | 'bunny', host: string | null, enabled: bool, quality: number, production: bool,
+probe_url: string | null, has_bunny_api_key: bool } }`. Default `{ provider: 'cloudflare', host: null, enabled: false, quality: 80 }`.
+`production`: the API runs in production. `probe_url`: what Verify requests. `has_bunny_api_key`: a Bunny API key is stored
+(the key itself is never returned).
+
+The card shows a **Bunny API key** password field while Bunny is chosen. With a key stored it shows "Key saved" and a
+**Replace key** action instead of the field (the key is never displayed or prefilled); an empty field keeps the stored key.
+
+### `PUT /settings/image-delivery`
+
+Permission `platform.manage` **and a password confirmed in the last 15 minutes** (423 `password_confirmation_required`). Any of
+`provider`, `host`, `enabled`, `quality`, `bunny_api_key` → the resource. `quality`: an integer 60–90 (422 “Choose a quality from 60 to 90.”); the card offers 60–90 in steps of 5, 80 recommended. `bunny_api_key` is write-only: the Bunny account API key used to
+purge Bunny's cache when an image is replaced or deleted; it replaces the stored one (sealed at rest), absent keeps it, and it
+is never read back (only `has_bunny_api_key`). 422 `bunny_api_key` when it is empty or malformed. 422: `provider` (“Choose Cloudflare or Bunny.”), `host` (a public host name: no
+scheme, port, path, IP literal, `localhost` or `.local`/`.internal`/`.lan`/`.home.arpa` name — “Enter the public host name
+images are served from, like images.example.com.”; a bucket's own address `*.r2.cloudflarestorage.com`, `*.r2.dev` or `*.amazonaws.com` — “That is the bucket's own address, and it can't resize images. Connect a custom domain to the bucket (like images.example.com) and enter that.”; `enabled: true` without one — “Enter the host before turning image delivery
+on.”). Saving with a host writes the probe (a 1×1 platform master `platform/img/{id}.webp`; 503 `storage_unavailable` without a
+bucket in production). Takes effect on the next request. Audit (Security, `platform.image_delivery_updated`):
+`Image delivery {on|off} ({Cloudflare|Bunny}, {host|no host})`.
+
+### `POST /settings/image-delivery/verify`
+
+Permission `platform.manage` and a recent password (423). Body `{ provider?, host? }` (the draft; absent → the saved values;
+validated as above). Requests the probe at width 16, WebP: Cloudflare is ok with 200, `image/webp` and a `cf-resized` header
+without `err=`; Bunny with 200, `image/webp` and a decoded width ≤ 16. Public addresses only (checked after DNS), no redirects,
+10 s timeout, 1 MB cap. → `{ data: { ok, resized, reason: string | null, url } }` — a failed check is `ok: false` with a short
+`reason`, never an error. Nothing is saved.
+
 ### `default_timezone` — where it is read
 
 The time zone a **new** school starts with (`site.timezone`, set by the tenant seeder only when absent; existing schools are never
@@ -292,3 +360,24 @@ else this setting. Readers of `site.timezone` include SMS quiet hours, analytics
 One of `5, 10, 15, 30, 60` (default `15`); `422 errors.idle_lock_minutes` = `Choose an idle lock of 5, 10, 15, 30 or 60 minutes.`
 Reported to every staff user in `GET /auth/me` → `idle_lock_minutes`. Distinct from `session_hours` (absolute
 session lifetime).
+
+## Image masters
+
+Brand asset uploads are platform masters (`platform/img/{id}.{ext}`): `logo`, `logo_dark` and `favicon` are **logo masters** (PNG), `og_image` a **share master** (JPEG 1200 × 630). Each `brand_assets[]` row adds `image`; `url` has no `?v=` for a master. (README → Image descriptors)
+
+## Marketing site brand
+
+`marketing_brand` (Branding section; 422 `Choose Auto, Logo, Name or Logo and name.` for anything else) chooses what the
+marketing site's header, mobile menu, footer and checkout header show, with the same four options and rule as a school's
+header Brand option (tenant dashboard → Site builder → Header → Brand):
+
+| Value       | Label              | Shows                                                      |
+| ----------- | ------------------ | ---------------------------------------------------------- |
+| `auto`      | Auto (recommended) | The Logo brand asset when uploaded, else the platform name |
+| `logo`      | Logo               | The logo alone (the name when no logo is uploaded)         |
+| `name`      | Name               | The platform name alone (with its initial tile)            |
+| `logo_name` | Logo and name      | The logo and the platform name side by side                |
+
+The name is `platform_name`. Both reach the site in `GET /marketing/branding` as `brand` and `name`
+(marketing-site `docs/api/branding.md`); a change to either revalidates the marketing tag `m:branding`, and so does a
+Branding section reset that moves `marketing_brand`.

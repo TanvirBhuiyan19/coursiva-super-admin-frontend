@@ -13,7 +13,7 @@ export const { t, useT } = defineMessages('billingCredit', {
     credit: 'Account credit',
     refund: 'Refund to card',
     refundPaddle: 'Refunded by Paddle',
-    refundLemon: 'Refunded by Lemon Squeezy',
+    refundLemon: 'Refunded by Lemon Squeezy (retired)',
   },
   noteStatus: { issued: 'Issued', pending: 'Refund pending', failed: 'Failed' },
   drawer: {

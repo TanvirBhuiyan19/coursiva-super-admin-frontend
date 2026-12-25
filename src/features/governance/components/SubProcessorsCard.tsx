@@ -1,4 +1,4 @@
-import { Badge, Card, Empty, QueryState, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, Card, Empty, QueryState, SkTableRows, enterRowRef } from '@/components/ui';
 import { useSubProcessors } from '../api';
 import { useT } from '../i18n';
 
@@ -11,7 +11,11 @@ export function SubProcessorsCard() {
       <p className="t-sm muted" style={{ margin: '0 0 12px' }}>
         {t('subProcessors.intro')}
       </p>
-      <QueryState query={q} skeleton={<SkeletonRows rows={6} h={20} />} compact>
+      <QueryState
+        query={q}
+        skeleton={<SkTableRows template="minmax(0,1fr)" rows={5} rowStyle={{ padding: '10px 0' }} cells={['80%']} />}
+        compact
+      >
         {(rows) =>
           rows.length ? (
             <ul className="stack plain-list">

@@ -10,9 +10,10 @@ import {
   Dot,
   ErrorState,
   Kpi,
+  LoadingRegion,
   Screen,
+  SkKpis,
   Skeleton,
-  SkeletonRows,
   enterRowRef,
 } from '@/components/ui';
 import { useChangeFlash, useFreshRows } from '@/components/ui/freshRows';
@@ -34,6 +35,38 @@ import { t as tPlain, useT } from '../i18n';
 import { OVERVIEW_RANGES, type Overview, type OverviewRange } from '../types';
 
 const FEED_TONE: Record<string, Tone> = { Billing: 'good', Security: 'bad', Tenants: 'accent', Auth: 'bad' };
+/** Loading rows for a card body: an optional lead shape, a title line (+ meta line) and an optional trailing pill. */
+function SkCardRows({
+  rows,
+  lead,
+  trail,
+  meta = true,
+  pad = 8,
+}: {
+  rows: number;
+  lead?: { w: number; h?: number; r?: number };
+  trail?: number;
+  meta?: boolean;
+  pad?: number;
+}) {
+  return (
+    <LoadingRegion>
+      <div className="stack">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="hstack" style={{ gap: 12, padding: `${pad}px 0` }}>
+            {lead && <Skeleton h={lead.h ?? lead.w} w={lead.w} r={lead.r ?? lead.w / 2} style={{ flexShrink: 0 }} />}
+            <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
+              <Skeleton h={14} w={`${72 - ((i * 11) % 28)}%`} />
+              {meta && <Skeleton h={11} w="40%" />}
+            </div>
+            {trail && <Skeleton h={20} w={trail} r={10} style={{ flexShrink: 0 }} />}
+          </div>
+        ))}
+      </div>
+    </LoadingRegion>
+  );
+}
+
 const signed = (n: number, unit = '') => `${n >= 0 ? '+' : '−'}${num(Math.abs(n))}${unit}`;
 
 function queueItems(q: Overview['queue']) {
@@ -213,43 +246,43 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      <div className="grid-kpi">
-        {o ? (
-          <>
-            <Kpi
-              label={t('kpis.mrr')}
-              changeScope={scope}
-              value={money(o.mrr.value)}
-              delta={o.mrr.deltaPct === null ? undefined : signed(o.mrr.deltaPct, '%')}
-            />
-            <Kpi label={t('kpis.activeTenants')} changeScope={scope} value={num(o.tenants.value)} delta={signed(o.tenants.delta)} />
-            <Kpi label={t('kpis.totalStudents')} changeScope={scope} value={num(o.students.value)} delta={signed(o.students.delta)} />
-            <Kpi
-              label={t('kpis.revenueChurn')}
-              changeScope={scope}
-              value={`${o.revenueChurn.valuePct}%`}
-              delta={t('kpis.pt', { value: signed(o.revenueChurn.deltaPts) })}
-            />
-          </>
-        ) : (
-          Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card">
-              <Skeleton h={12} w="45%" />
-              <Skeleton h={28} w="60%" style={{ marginTop: 10 }} />
-              <Skeleton h={12} w="70%" style={{ marginTop: 10 }} />
-            </div>
-          ))
-        )}
-      </div>
+      {o ? (
+        <div className="grid-kpi">
+          <Kpi
+            label={t('kpis.mrr')}
+            changeScope={scope}
+            value={money(o.mrr.value)}
+            delta={o.mrr.deltaPct === null ? undefined : signed(o.mrr.deltaPct, '%')}
+          />
+          <Kpi label={t('kpis.activeTenants')} changeScope={scope} value={num(o.tenants.value)} delta={signed(o.tenants.delta)} />
+          <Kpi label={t('kpis.totalStudents')} changeScope={scope} value={num(o.students.value)} delta={signed(o.students.delta)} />
+          <Kpi
+            label={t('kpis.revenueChurn')}
+            changeScope={scope}
+            value={`${o.revenueChurn.valuePct}%`}
+            delta={t('kpis.pt', { value: signed(o.revenueChurn.deltaPts) })}
+          />
+        </div>
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
+      )}
 
       <div className="grid-2">
         <Card title={t('mrrChart.title')} right={<span className="card-sub">{t('mrrChart.sub')}</span>}>
-          {o ? <MrrChart series={o.mrrSeries} /> : <Skeleton h={180} style={{ marginTop: 20 }} />}
+          {o ? (
+            <MrrChart series={o.mrrSeries} />
+          ) : (
+            <LoadingRegion>
+              <Skeleton h={160} r={8} style={{ marginTop: 20 }} />
+            </LoadingRegion>
+          )}
         </Card>
         {can('tenants.view') && (
           <Card title={t('recentSignups')}>
             {signups.isPending ? (
-              <SkeletonRows rows={5} h={26} />
+              <SkCardRows rows={5} lead={{ w: 30, r: 8 }} trail={56} />
             ) : (
               <ul className="stack plain-list">
                 {signups.data?.data.map((tn) => (
@@ -302,7 +335,19 @@ export default function OverviewPage() {
               </div>
             ))
           ) : (
-            <SkeletonRows rows={3} h={20} />
+            <LoadingRegion>
+              <div className="stack" style={{ gap: 12 }}>
+                {Array.from({ length: 3 }, (_, i) => (
+                  <div key={i}>
+                    <div className="hstack" style={{ justifyContent: 'space-between', marginBottom: 5 }}>
+                      <Skeleton h={14} w={70} />
+                      <Skeleton h={14} w={110} />
+                    </div>
+                    <Skeleton h={10} r={5} />
+                  </div>
+                ))}
+              </div>
+            </LoadingRegion>
           )}
         </div>
       </Card>
@@ -361,7 +406,7 @@ export default function OverviewPage() {
               </div>
             </>
           ) : (
-            <SkeletonRows rows={5} h={26} />
+            <SkCardRows rows={5} lead={{ w: 26, h: 20, r: 10 }} />
           )}
         </Card>
         {can('audit.view') && (
@@ -374,7 +419,7 @@ export default function OverviewPage() {
             }
           >
             {feed.isPending ? (
-              <SkeletonRows rows={6} h={24} />
+              <SkCardRows rows={6} lead={{ w: 8, r: 4 }} pad={10} />
             ) : (
               <ul className="stack plain-list">
                 {feed.data?.data.map((a) => (
@@ -426,7 +471,7 @@ export default function OverviewPage() {
             <div className="empty">{t('watchlist.empty')}</div>
           )
         ) : (
-          <SkeletonRows rows={3} h={22} />
+          <SkCardRows rows={3} lead={{ w: 64, h: 20, r: 10 }} meta={false} />
         )}
       </Card>
     </Screen>

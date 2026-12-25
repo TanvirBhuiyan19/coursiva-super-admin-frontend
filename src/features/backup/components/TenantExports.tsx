@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, Empty, ErrorState, Pagination, Select, SkeletonRows, Spinner, Toggle, enterRowRef } from '@/components/ui';
+import {
+  Card,
+  Empty,
+  ErrorState,
+  Pagination,
+  Select,
+  LoadingRegion,
+  Skeleton,
+  SkTableRows,
+  Spinner,
+  Toggle,
+  enterRowRef,
+} from '@/components/ui';
 import { SearchPicker } from '@/components/ui/SearchPicker';
 import { useCan } from '@/features/auth/useCan';
 import { useTenantSearch } from '@/features/tenants/api';
@@ -122,7 +134,7 @@ function RecentExports() {
         {t('exports.recent')}
       </h3>
       {q.isPending ? (
-        <SkeletonRows rows={3} />
+        <SkTableRows template="minmax(0,1fr) 90px" rows={3} rowStyle={{ padding: '10px 0' }} cells={['two', { w: 80, h: 22, r: 8 }]} />
       ) : q.isError ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.data.length === 0 ? (
@@ -180,7 +192,12 @@ function LinkedExport({ id }: { id: string }) {
   const t = useT();
   const can = useCan();
   const q = useTenantExport(id);
-  if (q.isPending) return <SkeletonRows rows={1} />;
+  if (q.isPending)
+    return (
+      <LoadingRegion>
+        <Skeleton h={38} r={8} style={{ marginTop: 10 }} />
+      </LoadingRegion>
+    );
   const job = q.data;
   return (
     <div className="callout" role="status" style={{ display: 'block', marginTop: 10 }}>

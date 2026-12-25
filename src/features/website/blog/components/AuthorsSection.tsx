@@ -1,3 +1,4 @@
+import { ResponsiveImage } from '@/components/ui/ResponsiveImage';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,7 +11,7 @@ import {
   FormError,
   Input,
   Modal,
-  SkeletonRows,
+  SkTableRows,
   Spinner,
   Textarea,
 } from '@/components/ui';
@@ -54,6 +55,7 @@ function AuthorDialog({ author, onClose }: { author: BlogAuthor | null; onClose:
     links: author?.links.map((l) => ({ ...l })) ?? ([] as BlogAuthorLink[]),
     platformUserId: author?.platformUserId ?? '',
   });
+  const [initialValues] = useState(() => JSON.stringify(v));
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const linkedName = staffList.data?.data.find((s) => s.id === v.platformUserId)?.name;
@@ -97,7 +99,7 @@ function AuthorDialog({ author, onClose }: { author: BlogAuthor | null; onClose:
   const label = author ? t('authors.dialogEdit', { name: author.name }) : t('authors.dialogNew');
 
   return (
-    <Modal onClose={onClose} label={label} width={620}>
+    <Modal onClose={onClose} label={label} width={620} dirty={JSON.stringify(v) !== initialValues}>
       <h2 className="modal-title">{label}</h2>
       <form
         onSubmit={(e) => {
@@ -228,6 +230,7 @@ function AuthorDialog({ author, onClose }: { author: BlogAuthor | null; onClose:
             <ImageDrop
               round
               url={current.avatarUrl}
+              image={current.avatarImage}
               fileLabel={t('authors.photoFile')}
               drop={t('authors.upload')}
               alt={current.name}
@@ -272,7 +275,16 @@ function AuthorRow({
   return (
     <li className="wb-tax-row" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto' }} aria-label={a.name}>
       {a.avatarUrl ? (
-        <img className="wb-img wb-img--round" style={{ width: 40, height: 40 }} src={a.avatarUrl} alt="" />
+        <ResponsiveImage
+          className="wb-img wb-img--round"
+          style={{ width: 40, height: 40 }}
+          image={a.avatarImage}
+          url={a.avatarUrl}
+          alt=""
+          sizes="40px"
+          width={40}
+          height={40}
+        />
       ) : (
         <Avatar text={initials(a.name)} color={avatarColor(a.id)} size={40} round />
       )}
@@ -341,7 +353,12 @@ export default function AuthorsSection() {
       }
     >
       {list.isPending ? (
-        <SkeletonRows rows={4} />
+        <SkTableRows
+          template="28px minmax(0,1fr) 80px"
+          rows={4}
+          rowStyle={{ padding: '10px 0' }}
+          cells={[{ w: 28, h: 28, r: 14 }, 'two', 60]}
+        />
       ) : list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (

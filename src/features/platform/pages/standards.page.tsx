@@ -1,4 +1,4 @@
-import { Badge, Card, ErrorState, Pagination, Screen, SkeletonRows, Spinner, TRow, enterRowRef } from '@/components/ui';
+import { Badge, Card, ErrorState, Pagination, Screen, Spinner, TRow, enterRowRef, SkTableRows } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
 import type { Tone } from '@/lib/domain';
@@ -104,7 +104,17 @@ export default function StandardsPage() {
       >
         <SectionPanel active={section === 'support'}>
           <div className="card table-scroll" style={{ padding: '6px 18px 4px' }}>
-            <div role="table" aria-label={t('standards.table')}>
+            {!d && (
+              <SkTableRows
+                template={COLS}
+                min={720}
+                head
+                rows={6}
+                rowStyle={{ gap: 10, padding: '11px 0' }}
+                cells={['70%', '60%', '60%', '85%', { w: 80, h: 22, r: 11 }]}
+              />
+            )}
+            <div role="table" aria-label={t('standards.table')} hidden={!d}>
               <TRow cols={COLS} min={720} head style={{ gap: 10, fontSize: 10.5 }}>
                 <div role="columnheader">{t('standards.cols.standard')}</div>
                 <div role="columnheader">{t('standards.cols.direction')}</div>
@@ -112,7 +122,6 @@ export default function StandardsPage() {
                 <div role="columnheader">{t('standards.cols.notes')}</div>
                 <div role="columnheader">{t('standards.cols.support')}</div>
               </TRow>
-              {!d && <SkeletonRows rows={6} h={22} />}
               {d?.standards.map((s) => (
                 <TRow key={s.id} cols={COLS} min={720} style={{ gap: 10, padding: '11px 0', fontSize: 12.5 }}>
                   <div role="cell" style={{ fontWeight: 700 }}>
@@ -142,7 +151,7 @@ export default function StandardsPage() {
         <SectionPanel active={section === 'imports'}>
           <Card title={t('standards.failedTitle')} style={{ padding: '18px 20px' }}>
             {!d ? (
-              <SkeletonRows rows={2} h={22} />
+              <SkTableRows template="minmax(0,1fr) 100px" rows={2} rowStyle={{ gap: 10 }} cells={['two', { w: 90, h: 33, r: 8 }]} />
             ) : d.failedImports.length ? (
               <>
                 <ul className="plain-list" aria-busy={q.isPlaceholderData} style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
@@ -167,7 +176,7 @@ export default function StandardsPage() {
               {t('standards.a11yIntro')}
             </p>
             {!d ? (
-              <SkeletonRows rows={4} h={22} />
+              <SkTableRows template="minmax(0,1fr) 90px" rows={4} rowStyle={{ gap: 10 }} cells={['two', { w: 76, h: 22, r: 11 }]} />
             ) : (
               <ul className="plain-list">
                 {d.accessibility.map((a) => (

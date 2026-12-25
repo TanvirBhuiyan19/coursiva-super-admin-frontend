@@ -5,16 +5,21 @@ import type { Paginated, Resource } from '@/lib/api/types';
 import type { LimitKey, Plan } from '@/lib/domain';
 import type {
   BulkTenantAction,
+  EndTrialInput,
   ExtendTrialInput,
   Impersonation,
   ImpersonationInput,
   PlanKey,
+  ProvisionedTenant,
   ProvisionTenantInput,
+  ProvisionTenantResult,
   Tenant,
   TenantAction,
   TenantActivity,
   TenantDetail,
   TenantListParams,
+  TenantPaymentPolicy,
+  TenantPaymentPolicyInput,
   TenantSummary,
   TenantUpdate,
   TrialEndInput,
@@ -107,9 +112,14 @@ export function useProvisionTenant() {
   const qc = useQueryClient();
   return useMutation({
     // The form works with display names (`Launch`); the wire takes the lowercase plan key.
-    mutationFn: (input: Omit<ProvisionTenantInput, 'plan'> & { plan: Plan }) => {
-      const body: ProvisionTenantInput = { ...input, plan: input.plan.toLowerCase() as PlanKey };
-      return api.post<Resource<Tenant>>('/tenants', body).then((r) => r.data);
+    mutationFn: (input: Omit<ProvisionTenantInput, 'plan'> & { plan: Plan }): Promise<ProvisionTenantResult> => {
+      const promoCode = input.promoCode?.trim().toUpperCase();
+      const body: ProvisionTenantInput = { ...input, plan: input.plan.toLowerCase() as PlanKey, promoCode: promoCode || undefined };
+      // The promo outcome comes back inside the resource: `data.promo`.
+      return api.post<Resource<ProvisionedTenant>>('/tenants', body).then((r) => {
+        const { promo, ...tenant } = r.data;
+        return { tenant, promo: promo ?? null };
+      });
     },
     onSuccess: () => invalidateTenantData(qc),
     meta: { errorToast: false },
@@ -221,6 +231,34 @@ export function useTenantAction(id: string) {
   });
 }
 
+// ---------- Payments policy (docs/api/tenants.md → Payments policy) ----------
+export const tenantPaymentKeys = {
+  policy: (id: string) => [...tenantKeys.detail(id), 'payment-policy'] as const,
+};
+
+export const useTenantPaymentPolicy = (id: string) =>
+  useQuery({
+    queryKey: tenantPaymentKeys.policy(id),
+    enabled: !!id,
+    queryFn: ({ signal }) =>
+      api.get<Resource<TenantPaymentPolicy>>(`/tenants/${encodeURIComponent(id)}/payment-policy`, { signal }).then((r) => r.data),
+  });
+
+/** `PUT /tenants/{id}/payment-policy` (billing.manage + a recent password: a 423 is answered by the shell's prompt, then retried). */
+export function useUpdateTenantPaymentPolicy(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TenantPaymentPolicyInput) =>
+      api.put<Resource<TenantPaymentPolicy>>(`/tenants/${encodeURIComponent(id)}/payment-policy`, body).then((r) => r.data),
+    onSuccess: (policy) => {
+      qc.setQueryData(tenantPaymentKeys.policy(id), policy);
+      void qc.invalidateQueries({ queryKey: ['audit'] });
+      void qc.invalidateQueries({ queryKey: [...tenantKeys.detail(id), 'activity'] });
+    },
+    meta: { errorToast: false },
+  });
+}
+
 /** `DELETE /governance/tenants/{id}/checkout-freeze`: lifts the abuse queue's "Freeze checkout" (governance.manage). */
 export function useUnfreezeCheckout(id: string) {
   const qc = useQueryClient();
@@ -262,6 +300,24 @@ export function useChangeTrialEnd(id: string) {
       invalidateTenantData(qc, id);
     },
     // `ends_at` / `trial` 422s show inline.
+    meta: { errorToast: false },
+  });
+}
+
+/**
+ * `POST /tenants/{id}/end-trial` with `{ refund_trial_deposit }` (default true): ends a running trial now with no
+ * charge — the subscription is cancelled and the school closed (`canceled`); ticked, the trial deposit is refunded.
+ * 409 `not_trialing` / `billed_by_provider` show inline.
+ */
+export function useEndTrial(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (refundTrialDeposit: boolean) =>
+      api.post<Resource<TenantDetail>>(`/tenants/${id}/end-trial`, { refundTrialDeposit } satisfies EndTrialInput).then((r) => r.data),
+    onSuccess: (detail) => {
+      qc.setQueryData(tenantKeys.detail(id), detail);
+      invalidateTenantData(qc, id);
+    },
     meta: { errorToast: false },
   });
 }

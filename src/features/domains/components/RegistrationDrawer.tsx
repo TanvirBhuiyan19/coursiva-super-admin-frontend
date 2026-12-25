@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Drawer, ErrorState, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, Drawer, ErrorState, LoadingRegion, Skeleton, enterRowRef } from '@/components/ui';
 import { formatDate, timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useRegistration } from '../api';
@@ -18,7 +18,21 @@ export function RegistrationDrawer({ onClose }: { onClose: () => void }) {
   return (
     <Drawer onClose={onClose} width={480} label={q.data ? t('detail.label', { domain: q.data.domain }) : t('detail.fallbackLabel')}>
       {q.isPending ? (
-        <SkeletonRows rows={10} h={20} />
+        <LoadingRegion>
+          <Skeleton h={17} w="50%" />
+          <Skeleton h={13} w="35%" style={{ marginTop: 8 }} />
+          <div className="hstack" style={{ gap: 6, marginTop: 10 }}>
+            <Skeleton h={22} w={72} r={11} />
+          </div>
+          <div className="stack" style={{ gap: 12, marginTop: 20 }}>
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className="hstack" style={{ justifyContent: 'space-between' }}>
+                <Skeleton h={13} w={100} />
+                <Skeleton h={13} w={120} />
+              </div>
+            ))}
+          </div>
+        </LoadingRegion>
       ) : q.error ? (
         <>
           <div className="hstack" style={{ justifyContent: 'flex-end' }}>

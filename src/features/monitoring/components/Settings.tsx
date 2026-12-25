@@ -4,7 +4,7 @@
 // recent password (the client asks for it on 423) and is audited server-side.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, ErrorState, Select, SkeletonRows, Spinner, UnsavedChangesGuard } from '@/components/ui';
+import { Badge, Card, ErrorState, Select, Spinner, UnsavedChangesGuard } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { toCamel } from '@/lib/api/case';
 import { ApiError } from '@/lib/api/errors';
@@ -14,6 +14,7 @@ import { useMonitoringGeneral, useSaveTargets, useTargets } from '../api';
 import { useT } from '../i18n';
 import { CONNECTIONS_HREF } from '../lib';
 import type { MonitoringTarget, TargetKey } from '../types';
+import { SkFields } from './Sk';
 import { Advanced } from './Advanced';
 import { Health } from './Health';
 import { AlertHistory, Channels, NotificationRules } from './Notifications';
@@ -53,7 +54,7 @@ function General() {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !d ? (
-        <SkeletonRows rows={4} />
+        <SkFields fields={4} />
       ) : (
         <div className="grid-2" style={{ gap: 16 }}>
           <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, auto) minmax(0, 1fr)', gap: '8px 16px', margin: 0 }}>
@@ -262,7 +263,7 @@ function Targets({ canManage }: { canManage: boolean }) {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
-        <SkeletonRows rows={6} />
+        <SkFields fields={6} />
       ) : (
         // Re-mounted when the saved values change, so the draft starts from them.
         <TargetsForm key={q.data.map((x) => `${x.key}=${String(x.value)}`).join('&')} targets={q.data} canManage={canManage} />

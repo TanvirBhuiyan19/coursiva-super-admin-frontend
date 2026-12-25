@@ -69,3 +69,13 @@ export function splitLines(v: string) {
     ),
   ];
 }
+
+/** A public DNS name: not an IP literal, localhost or a local name; no scheme, port or path (Go ValidDeliveryHost). */
+/** A storage bucket's own address (R2's S3 API, r2.dev, S3): it serves objects but never resizes them. */
+export const isBucketEndpoint = (h: string) => /\.(r2\.cloudflarestorage\.com|r2\.dev|amazonaws\.com)$/i.test(h);
+
+export const isDeliveryHost = (h: string) =>
+  h.length <= 253 &&
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z][a-z0-9-]{0,61}[a-z0-9]$/i.test(h) &&
+  !/\.(localhost|local|internal|lan|home\.arpa)$/i.test(h) &&
+  h.toLowerCase() !== 'localhost';

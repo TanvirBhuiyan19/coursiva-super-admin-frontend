@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import { Badge, Card, ConfirmButton, Field, FormError, Input, Spinner, ToggleRow, enterRowRef } from '@/components/ui';
+import { Badge, Card, ConfirmButton, Field, FormError, Input, Spinner, ToggleRow, UnsavedChangesGuard, enterRowRef } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
 import { applyServerErrors, useZodForm } from '@/lib/useForm';
@@ -62,6 +62,7 @@ export function BackupPolicy({ settings, summary }: { settings: BackupSettings; 
 
   return (
     <Card title={t('policy.title')}>
+      <UnsavedChangesGuard when={isDirty} />
       <form onSubmit={(e) => void onSubmit(e)} noValidate aria-label={t('policy.formLabel')}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 14 }}>
           <Field label={t('policy.schedule')} error={errs.frequency?.message} style={{ gridColumn: '1 / -1' }}>

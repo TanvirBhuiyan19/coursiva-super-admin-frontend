@@ -9,7 +9,7 @@ import {
   FormError,
   Screen,
   Skeleton,
-  SkeletonRows,
+  LoadingRegion,
   Spinner,
   Textarea,
   UnsavedChangesGuard,
@@ -76,13 +76,21 @@ function EditorSkeleton() {
   const t = useT();
   return (
     <Screen label={t('editor.loading')}>
-      <div role="status" aria-label={t('editor.loading')} className="stack" style={{ gap: 16 }}>
-        <Skeleton h={34} w="40%" />
-        <div className="wb-ed-grid">
-          <SkeletonRows rows={8} />
-          <SkeletonRows rows={5} />
+      <LoadingRegion>
+        <div className="stack" style={{ gap: 16 }}>
+          <Skeleton h={34} w="40%" />
+          <div className="wb-ed-grid">
+            <div className="stack" style={{ gap: 14 }}>
+              <Skeleton h={44} r={8} />
+              <Skeleton h={320} r={8} />
+            </div>
+            <div className="stack" style={{ gap: 14 }}>
+              <Skeleton h={120} r={8} />
+              <Skeleton h={120} r={8} />
+            </div>
+          </div>
         </div>
-      </div>
+      </LoadingRegion>
     </Screen>
   );
 }

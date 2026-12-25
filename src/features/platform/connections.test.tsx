@@ -160,7 +160,7 @@ describe('connections', () => {
     expect(hasAudit('Connected Expo push')).toBe(true);
   });
 
-  it('lists Paddle and Lemon Squeezy under payments, verifies them and guards disconnecting the active provider', async () => {
+  it('lists Stripe and Paddle under payments, verifies them and guards disconnecting the active provider', async () => {
     signInAs('Owner');
     const { user } = renderApp('/platform/connections');
     const payments = (await screen.findByRole('heading', { name: 'Payments' })).closest('.card') as HTMLElement;
@@ -168,15 +168,8 @@ describe('connections', () => {
       within(payments)
         .getAllByRole('region')
         .map((r) => r.getAttribute('aria-label')),
-    ).toEqual(['Stripe', 'Paddle', 'Lemon Squeezy', 'PayPal Payouts']);
-    expect(within(payments).getByText('https://api.example.com/api/v1/webhooks/lemon-squeezy')).toBeInTheDocument();
-
-    const ls = within(payments).getByRole('region', { name: 'Lemon Squeezy' });
-    expect(within(ls).getByText('Not connected')).toBeInTheDocument();
-    await user.type(within(ls).getByLabelText('Lemon Squeezy Store ID'), 'store-1');
-    await user.click(within(ls).getByRole('button', { name: 'Connect & verify' }));
-    expect(await within(ls).findByText('The store ID is a number, e.g. 12345.')).toBeInTheDocument();
-    expect(within(ls).getByText('Enter the Growth monthly variant ID.')).toBeInTheDocument();
+    ).toEqual(['Stripe', 'Paddle', 'PayPal Payouts']);
+    expect(within(payments).queryByRole('region', { name: 'Lemon Squeezy' })).not.toBeInTheDocument();
 
     const paddle = within(payments).getByRole('region', { name: 'Paddle' });
     expect(within(paddle).getByText('Connected')).toBeInTheDocument();

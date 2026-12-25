@@ -2,6 +2,7 @@
 // The sidebar, router, command palette and document titles all read from here.
 // Titles and nav labels live in `./i18n` and are resolved when read (getters), so they follow the locale.
 import type { Permission } from '@/features/auth/permissions';
+import type { PageKind } from '@/components/ui';
 import { t, type source } from './i18n';
 
 export interface ScreenDef {
@@ -10,15 +11,18 @@ export interface ScreenDef {
   /** Localised title, resolved at read time. */
   readonly title: string;
   permission?: Permission;
+  /** Shape of the loading skeleton shown while the screen's code or data loads. */
+  skeleton: PageKind;
 }
 
 type ScreenKey = keyof (typeof source)['screens'];
 
 const titleOf = (id: ScreenKey) => t(`screens.${id}`);
 
-const S = <Id extends ScreenKey>(id: Id, permission?: Permission, path = '/' + id) => ({
+const S = <Id extends ScreenKey>(id: Id, permission?: Permission, path = '/' + id, skeleton: PageKind = 'table') => ({
   id,
   path,
+  skeleton,
   get title() {
     return titleOf(id);
   },
@@ -27,7 +31,7 @@ const S = <Id extends ScreenKey>(id: Id, permission?: Permission, path = '/' + i
 
 export const SCREENS = [
   // Tenant and revenue headline figures: the API requires tenants.view (every built-in role has it).
-  S('overview', 'tenants.view', '/'),
+  S('overview', 'tenants.view', '/', 'overview'),
   S('tenants', 'tenants.view'),
   S('support', 'support.view'),
   // The Coursiva Assistant (AI support chat in school dashboards): usage, content gaps, guide articles, settings
@@ -35,32 +39,32 @@ export const SCREENS = [
   S('assistant', 'support.view', '/support/assistant'),
   // Domain resale (docs/api/domains.md): registrations, /domains/tasks, /domains/orders, /domains/settings.
   S('domains', 'tenants.view'),
-  S('revenue', 'billing.view'),
-  S('plans', 'billing.view'),
-  S('ext', 'billing.view', '/extensions'),
+  S('revenue', 'billing.view', '/revenue', 'report'),
+  S('plans', 'billing.view', '/plans', 'cards'),
+  S('ext', 'billing.view', '/extensions', 'cards'),
   // Coursiva's own partner programme (docs/api/partners.md): partners, referrals, commissions, payouts, tax forms, terms.
   S('partners', 'partners.view'),
   // coursiva.com trust claims (docs/api/website.md): facts, rating, testimonials, review badges, customer results.
-  S('proof', 'website.view', '/website/proof'),
+  S('proof', 'website.view', '/website/proof', 'cards'),
   // coursiva.com's blog (backend-golang/docs/marketing-blog-spec.md): posts and the full-page editor, categories & tags,
   // author profiles and newsletter subscribers.
   S('blog', 'website.view', '/website/blog'),
   // coursiva.com's legal documents, the legal profile and signup acceptances (docs/api/legal.md); the API is governance.*.
-  S('sitelegal', 'governance.view', '/website/legal'),
-  S('growth', 'analytics.view', '/analytics/growth'),
-  S('usage', 'analytics.view', '/analytics/usage'),
-  S('liveusage', 'analytics.view', '/analytics/live'),
-  S('health', 'analytics.view', '/analytics/health'),
-  S('ai', 'analytics.view', '/analytics/ai'),
-  S('exp', 'analytics.view', '/analytics/experiments'),
+  S('sitelegal', 'governance.view', '/website/legal', 'form'),
+  S('growth', 'analytics.view', '/analytics/growth', 'report'),
+  S('usage', 'analytics.view', '/analytics/usage', 'report'),
+  S('liveusage', 'analytics.view', '/analytics/live', 'report'),
+  S('health', 'analytics.view', '/analytics/health', 'report'),
+  S('ai', 'analytics.view', '/analytics/ai', 'report'),
+  S('exp', 'analytics.view', '/analytics/experiments', 'report'),
   S('compliance', 'governance.view', '/governance/compliance'),
   S('moderation', 'governance.view', '/governance/moderation'),
-  S('policies', 'governance.view', '/governance/policies'),
+  S('policies', 'governance.view', '/governance/policies', 'form'),
   // The legal document editor (docs/api/legal.md): `/governance/legal/{scope}/{key}`; its list is Policies → Legal.
-  S('legal', 'governance.view', '/governance/legal'),
+  S('legal', 'governance.view', '/governance/legal', 'form'),
   S('regions', 'governance.view', '/governance/regions'),
   S('abuse', 'governance.view', '/governance/abuse'),
-  S('audit', 'audit.view'),
+  S('audit', 'audit.view', '/audit', 'list'),
   S('flags', 'platform.view', '/platform/flags'),
   S('connections', 'platform.view', '/platform/connections'),
   // Prometheus, Alertmanager, Loki and Tempo, read by the server (docs/api/monitoring.md).
@@ -74,17 +78,35 @@ export const SCREENS = [
   S('api', 'platform.view', '/platform/api'),
   S('entitlements', 'platform.view', '/platform/entitlements'),
   S('backup', 'platform.view', '/platform/backup'),
-  S('settings', 'platform.view', '/settings'),
-  S('announce', 'announcements.send', '/announcements'),
+  S('settings', 'platform.view', '/settings', 'form'),
+  S('announce', 'announcements.send', '/announcements', 'list'),
   S('staff', 'staff.view'),
   // Every signed-in member's own credentials (2FA, password); reached from the account menu, not the sidebar.
-  S('account'),
+  S('account', undefined, '/account', 'form'),
 ] as const;
 
 export type ScreenId = (typeof SCREENS)[number]['id'];
 
 export const screenById = Object.fromEntries(SCREENS.map((s) => [s.id, s])) as unknown as Record<ScreenId, ScreenDef>;
 export const pathOf = (id: ScreenId) => screenById[id].path;
+
+/** Detail routes that open inside a screen (a record drawer/page); their skeleton differs from the screen's own. */
+const DETAIL_ROUTES: readonly { pattern: RegExp; kind: PageKind }[] = [
+  { pattern: /^\/tenants\/[^/]+$/, kind: 'detail' },
+  // `/domains/tasks|orders|settings` are the screen's own sections (domains.page.tsx), not a registration.
+  { pattern: /^\/domains\/tasks$/, kind: 'table' },
+  { pattern: /^\/domains\/orders$/, kind: 'table' },
+  { pattern: /^\/domains\/settings$/, kind: 'form' },
+  { pattern: /^\/domains\/[^/]+$/, kind: 'detail' },
+  // The assistant's article editor (`/support/assistant/articles/new` and `/:id`) is a form.
+  { pattern: /^\/support\/assistant\/articles\/[^/]+$/, kind: 'form' },
+];
+
+/** Skeleton kind for `pathname`: a detail route's own, else its screen's (longest-prefix match), else 'table'. */
+export function skeletonFor(pathname: string): PageKind {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return DETAIL_ROUTES.find((r) => r.pattern.test(clean))?.kind ?? screenForPath(clean)?.skeleton ?? 'table';
+}
 
 /** Screen whose path is the longest prefix of `pathname` (so /tenants/tn_x → tenants). */
 export function screenForPath(pathname: string): ScreenDef | undefined {

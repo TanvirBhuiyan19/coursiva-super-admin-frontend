@@ -1,4 +1,4 @@
-import { Badge, Card, Empty, ErrorState, Screen, SkeletonRows, TRow, enterRowRef } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Screen, TRow, enterRowRef, SkTableRows } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
 import type { Tone } from '@/lib/domain';
@@ -192,7 +192,17 @@ export default function DeliverPage() {
       >
         <SectionPanel active={section === 'domains'}>
           <div id="deliver-domains" className="card table-scroll" style={{ padding: '6px 18px 4px' }}>
-            <div role="table" aria-label={t('deliver.table')}>
+            {q.isPending && (
+              <SkTableRows
+                template={COLS}
+                min={980}
+                head
+                rows={5}
+                rowStyle={{ gap: 10, padding: '11px 0' }}
+                cells={['two', 36, 36, 56, 48, 48, 48, { w: '70%', h: 22, r: 11 }]}
+              />
+            )}
+            <div role="table" aria-label={t('deliver.table')} hidden={q.isPending}>
               <TRow cols={COLS} min={980} head style={{ gap: 10, fontSize: 10.5 }}>
                 <div role="columnheader">{t('deliver.cols.domain')}</div>
                 <div role="columnheader">{t('deliver.cols.spf')}</div>
@@ -203,7 +213,6 @@ export default function DeliverPage() {
                 <div role="columnheader">{t('deliver.cols.complaint')}</div>
                 <div role="columnheader">{t('deliver.cols.status')}</div>
               </TRow>
-              {q.isPending && <SkeletonRows rows={5} h={22} />}
               {d?.domains.map((x) => (
                 <DomainRow key={x.id} d={x} canManage={canManage} />
               ))}
@@ -259,7 +268,7 @@ export default function DeliverPage() {
                 ))}
               </ul>
             ) : (
-              <SkeletonRows rows={4} h={20} />
+              <SkTableRows template="minmax(0,1fr) 50px" rows={4} rowStyle={{ gap: 10, padding: '10px 0' }} cells={['two', 40]} />
             )}
           </Card>
         </SectionPanel>

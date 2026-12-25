@@ -212,10 +212,10 @@ them in a "Webhook" section with copy buttons for the URL and the events (`Webho
 | --------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /platform/connections`             | `platform.view`                                    | `[{ key, name, description, role, kind, connected, verified_at, fields[], capabilities[] }]`. `capabilities`: `[{ key, label, on }]`, the [feature availability](#feature-availability) switches of the capabilities that need this connection (the card's "Available to schools" switches; same `PUT /platform/availability/{key}`). `kind`: `payments` · `cdn` · `push` · `email` · `ads` · `insights` · `ai` · `security` · `monitoring` · `video` · `oauth` (plus `storage` · `drm`, shown on Media). Field: `key, label, secret, configured, last4, value, options, default`. `last4` only for stored values of 12+ characters; `value` only for non-secret fields. `options` (`[{ value, label }]` or null): a fixed choice shown as a switch, not a text box (e.g. Cloudflare Registrar `mode`); `default`: the value in effect while none is stored. |
 | `PUT /platform/connections/{key}`       | `platform.manage` (payments also `billing.manage`) | Body `{ credentials: [{ field, value }] }`. Blank or omitted fields keep their stored value; after merging every required field must be set (422 `credentials.{field}`, e.g. `Enter the Secret key.`, `The secret key should start with sk_live_ or …`). The provider refuses → 422 `credentials` (`Stripe rejected these credentials: …`), shown on the card. Needs a password confirmed in the last 15 minutes: 423 `password_confirmation_required` (see [auth.md](auth.md)).                                                                                                                                                                                                                                                                                                                                                                             |
-| `DELETE /platform/connections/{key}`    | as above                                           | Deletes the stored credentials → the connection (`connected: false`). 409 for `paddle` / `lemon_squeezy` (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `DELETE /platform/connections/{key}`    | as above                                           | Deletes the stored credentials → the connection (`connected: false`). 409 for `paddle` (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `POST /platform/connections/{key}/test` | `platform.manage`                                  | Re-verifies → `{ ok, latency_ms, message }`; 409 when not connected. No audit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-Keys: `stripe` (secret key, publishable key, webhook signing secret, optional Connect webhook signing secret) · `paddle`, `lemon_squeezy` (below) · `paypal_payouts` (kind payments: client ID, client secret, optional webhook ID, mode `sandbox`|`live` default sandbox — Coursiva's partner payouts by PayPal, verified by issuing a token; webhook `/api/v1/webhooks/paypal-payouts?scope=platform`; `PAYPAL_PAYOUTS_*` only as the fallback; docs/payouts.md) · `cloudflare` (API token, zone ID) · `cloudflare_registrar` (below) · `expo` (access token; only
+Keys: `stripe` (secret key, publishable key, webhook signing secret, optional Connect webhook signing secret) · `paddle` (below) · `paypal_payouts` (kind payments: client ID, client secret, optional webhook ID, mode `sandbox`|`live` default sandbox — Coursiva's partner payouts by PayPal, verified by issuing a token; webhook `/api/v1/webhooks/paypal-payouts?scope=platform`; `PAYPAL_PAYOUTS_*` only as the fallback; docs/payouts.md) · `cloudflare` (API token, zone ID) · `cloudflare_registrar` (below) · `expo` (access token; only
 needed when the Expo project enables enhanced push security; Expo refuses → `Expo push rejected these credentials: the
 access token was refused`) · `postmark` (server token, optional message stream, optional secret `webhook_password` — 24+ characters without spaces or
 colons, else 422 `Use at least 24 characters without spaces or colons, e.g. from \`openssl rand -hex 24\`.`; the HTTP Basic
@@ -377,9 +377,9 @@ Audit (Security): `Connected {name}` · `Updated credentials for {name}` · `Dis
 
 ### Payment providers (`kind: payments`)
 
-Listed in this order: Stripe, Paddle, Lemon Squeezy. **Writing any of them (PUT, DELETE) needs `platform.manage` and
+Listed in this order: Stripe, Paddle. **Writing any of them (PUT, DELETE) needs `platform.manage` and
 `billing.manage`**; the screen shows them read-only otherwise. Which one bills new checkouts is the
-`billing_provider` setting ([settings.md](settings.md#billing_provider)); Paddle and Lemon Squeezy are merchants of record.
+`billing_provider` setting ([settings.md](settings.md#billing_provider)); Paddle is a merchant of record.
 
 **`paddle`** — `School subscriptions through Paddle Billing (merchant of record: Paddle collects, handles tax and issues the invoices)`
 
@@ -395,33 +395,18 @@ are checked against the token), then the product is read with the key on the tok
 `credentials`: `Paddle rejected these credentials: the API key and the client-side token are from different environments (sandbox and live)` ·
 `… there is no product pro_… in this sandbox account` · `… the product pro_… is archived` · the provider's own message for a refused key.
 
-**`lemon_squeezy`** — `School subscriptions through Lemon Squeezy (merchant of record) · plans only: one subscription variant per plan and cycle`
-
-| Field                                                                                        | Label                                                         | Secret | Check                                                             |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------ | ----------------------------------------------------------------- |
-| `api_key`                                                                                    | API key                                                       | yes    | ≥ 40 characters                                                   |
-| `store_id`                                                                                   | Store ID                                                      | no     | digits (`The store ID is a number, e.g. 12345.`)                  |
-| `webhook_secret`                                                                             | Webhook signing secret                                        | yes    | 6–40 characters                                                   |
-| `variant_{launch,growth,scale}_{monthly,annual}` (six fields, e.g. `variant_growth_monthly`) | `{Plan} {cycle} variant ID`, e.g. `Growth monthly variant ID` | no     | digits (`The Growth monthly variant ID is a number, e.g. 12345.`) |
-
-Verification: the key must read the store; each variant must exist, belong to that store, be a subscription billed
-every month (monthly) / year (annual), and cost exactly the console price book's price for that plan and cycle
-(annual = 12 × the discounted monthly price). Refusals → 422 `credentials`, e.g.
-`Lemon Squeezy rejected these credentials: variant 13 (Growth monthly) costs $299, but the price book says $399`.
-
-Disconnecting (`DELETE`) `paddle` or `lemon_squeezy` → **409**:
+Disconnecting (`DELETE`) `paddle` → **409**:
 
 - while it is the billing provider: `Paddle is the billing provider. Choose another one in Settings → Billing & dunning first.`
-- while schools are still billed through it: `1 school is still billed through Lemon Squeezy. Disconnecting would stop their renewals from being recorded.`
+- while schools are still billed through it: `1 school is still billed through Paddle. Disconnecting would stop their renewals from being recorded.`
   (`{n} schools are …`).
 
 Webhook endpoints to register with each provider (shown in the Payments card's subtitle):
 
-| Provider      | Endpoint                                   | Events                                                                  |
-| ------------- | ------------------------------------------ | ----------------------------------------------------------------------- |
-| Stripe        | `{API base}/api/v1/webhooks/stripe`        | as configured for Stripe                                                |
-| Paddle        | `{API base}/api/v1/webhooks/paddle`        | `subscription.*`, `transaction.completed`, `transaction.payment_failed` |
-| Lemon Squeezy | `{API base}/api/v1/webhooks/lemon-squeezy` | subscription and subscription payment events                            |
+| Provider | Endpoint                            | Events                                                                  |
+| -------- | ----------------------------------- | ----------------------------------------------------------------------- |
+| Stripe   | `{API base}/api/v1/webhooks/stripe` | as configured for Stripe                                                |
+| Paddle   | `{API base}/api/v1/webhooks/paddle` | `subscription.*`, `transaction.completed`, `transaction.payment_failed` |
 
 ## Feature availability
 

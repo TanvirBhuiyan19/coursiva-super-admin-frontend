@@ -1,7 +1,7 @@
 // Platform → Monitoring: Prometheus, Alertmanager, Loki and Tempo, read by the server (docs/api/monitoring.md). Every
 // section's panels come from the server's catalogue; the range and auto-refresh apply to all of them and live in the URL.
 import { Link } from 'react-router-dom';
-import { Badge, ChipGroup, Dot, Screen, Toggle } from '@/components/ui';
+import { Badge, ChipGroup, Dot, LoadingRegion, Screen, Skeleton, Toggle } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { SECTION_IDS } from '@/app/deepLinks';
 import { useCan } from '@/features/auth/useCan';
@@ -33,7 +33,17 @@ const pick = <T extends string>(list: readonly T[], v: string): T => ((list as r
 function SourcesStrip({ auto }: { auto: boolean }) {
   const t = useT();
   const q = useSources(auto);
-  if (!q.data) return null;
+  // While the sources load, a strip of badge shapes holds the row the real strip (or its callout) takes.
+  if (!q.data)
+    return q.isPending ? (
+      <LoadingRegion>
+        <div className="hstack wrap" style={{ gap: 6 }}>
+          {[96, 84, 92, 104, 88].map((w, i) => (
+            <Skeleton key={i} h={22} w={w} r={5} />
+          ))}
+        </div>
+      </LoadingRegion>
+    ) : null;
   const d = q.data;
   if (!d.sources.some((s) => s.configured))
     return (

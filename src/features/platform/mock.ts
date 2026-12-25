@@ -3,7 +3,6 @@
 // standards imports, API keys and webhooks, connections and feature availability.
 import { http } from 'msw';
 import { CONNECTIONS as MEDIA_CONNECTIONS, mediaStore } from '@/features/media/mock';
-import { PLANS } from '@/lib/domain';
 import { flags, invoices, platformSettings, platformStatus, tenants, type FlagRow, type TenantRow } from '@/mocks/collections';
 import { ago, collection, id, singleton } from '@/mocks/db';
 import { tenantModules } from '@/mocks/derive';
@@ -609,7 +608,6 @@ const hex = (label: string, n: number) => (v: string) =>
   new RegExp(`^[0-9a-f]{${n}}$`, 'i').test(v) ? undefined : `The ${label} is ${n} hexadecimal characters.`;
 const minLength = (label: string, n: number) => (v: string) =>
   v.length < n || /[ \t]/.test(v) ? `That ${label} looks too short.` : undefined;
-const digits = (label: string) => (v: string) => (/^[1-9]\d{0,18}$/.test(v) ? undefined : `The ${label} is a number, e.g. 12345.`);
 const oneOf =
   (label: string, ...options: string[]) =>
   (v: string) =>
@@ -731,27 +729,6 @@ export const CONNECTIONS: Def[] = [
         return 'the API key and the client-side token are from different environments (sandbox and live)';
       return undefined;
     },
-  },
-  {
-    key: 'lemon_squeezy',
-    kind: 'payments',
-    name: 'Lemon Squeezy',
-    description:
-      'School subscriptions through Lemon Squeezy (merchant of record) · plans only: one subscription variant per plan and cycle',
-    role: null,
-    // The backend checks each variant is a monthly/yearly subscription of the store priced like the price book.
-    fields: [
-      f('api_key', 'API key', true, minLength('API key', 40)),
-      f('store_id', 'Store ID', false, digits('store ID')),
-      f('webhook_secret', 'Webhook signing secret', true, (v) =>
-        v.length >= 6 && v.length <= 40 ? undefined : 'The webhook signing secret is 6–40 characters.',
-      ),
-      ...PLANS.flatMap((plan) =>
-        (['monthly', 'annual'] as const).map((cycle) =>
-          f(`variant_${plan.toLowerCase()}_${cycle}`, `${plan} ${cycle} variant ID`, false, digits(`${plan} ${cycle} variant ID`)),
-        ),
-      ),
-    ],
   },
   {
     key: 'cloudflare',
@@ -1214,7 +1191,7 @@ function find(key: string | readonly string[] | undefined) {
 
 /** A merchant of record can't be disconnected while it is the billing provider or still bills schools. */
 function assertDisconnectable(d: Def) {
-  if (d.key !== 'paddle' && d.key !== 'lemon_squeezy') return;
+  if (d.key !== 'paddle') return;
   if (platformSettings.get().billingProvider === d.key)
     throw new HttpError(409, `${d.name} is the billing provider. Choose another one in Settings → Billing & dunning first.`);
   // A real backend counts live subscriptions at the provider; the mock counts schools with its invoices.

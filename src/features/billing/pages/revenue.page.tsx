@@ -1,4 +1,4 @@
-import { Badge, Bar, Card, CountUp, ErrorState, Screen, Skeleton, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, Bar, Card, CountUp, Empty, ErrorState, LoadingRegion, Screen, Skeleton, enterRowRef } from '@/components/ui';
 import type { Tone } from '@/lib/domain';
 import { formatDate, money, moneyCompact, moneyExact, monthName, num, toneDot, toneFg } from '@/lib/format';
 import { useUrlState } from '@/lib/useUrlState';
@@ -12,18 +12,50 @@ import type { MovementKind, RevenueSummary } from '../types';
 
 const MOVEMENT_TONE: Record<MovementKind, Tone> = { new: 'good', expansion: 'good', contraction: 'warn', churn: 'bad' };
 
+/**
+ * Loading shape of a bar list: label + value over a bar, optionally a detail line (the movement and churn lists). Each
+ * item is the real one's size (16 px text line, 7 px `bar--md`, 14 px detail line).
+ */
+function SkBars({ rows, detail }: { rows: number; detail?: boolean }) {
+  return (
+    <LoadingRegion>
+      <div className="stack" style={{ gap: 12, marginTop: 6 }}>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i}>
+            <div className="hstack" style={{ justifyContent: 'space-between', marginBottom: 5 }}>
+              <Skeleton h={16} w={`${40 - ((i * 7) % 14)}%`} />
+              <Skeleton h={16} w={56} />
+            </div>
+            <Skeleton h={7} r={4} />
+            {detail && <Skeleton h={14} w="45%" style={{ marginTop: 3 }} />}
+          </div>
+        ))}
+      </div>
+    </LoadingRegion>
+  );
+}
+
 function Kpis({ r }: { r: RevenueSummary | undefined }) {
   const t = useT();
   if (!r)
     return (
-      <div className="grid-kpi">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="card card--tight">
-            <Skeleton h={12} w="45%" />
-            <Skeleton h={24} w="60%" style={{ marginTop: 8 }} />
-          </div>
-        ))}
-      </div>
+      <LoadingRegion>
+        {/* The real tiles: label + value, and a two-line note under the domain sales figure (the last tile). */}
+        <div className="grid-kpi">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="card card--tight">
+              <Skeleton h={12} w="50%" />
+              <Skeleton h={28} w="70%" style={{ marginTop: 6 }} />
+              {i === 4 && (
+                <>
+                  <Skeleton h={11} w="85%" style={{ marginTop: 5 }} />
+                  <Skeleton h={11} w="50%" style={{ marginTop: 3 }} />
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </LoadingRegion>
     );
   const items: [string, string, Tone?, string?][] = [
     [t('revenue.kpis.mrr'), money(r.mrr)],
@@ -117,7 +149,8 @@ export default function RevenuePage() {
           title={r ? t('revenue.movement.titleMonth', { month: monthName(r.movementMonth, 'long') }) : t('revenue.movement.title')}
           style={{ flex: '1 1 320px', minWidth: 0 }}
         >
-          {r ? <Movement r={r} /> : <SkeletonRows rows={4} h={22} />}
+          {/* The API sends up to 12 movements; 8 keeps the card near its usual height. */}
+          {r ? <Movement r={r} /> : <SkBars rows={8} detail />}
         </Card>
         <InvoicesCard
           focusId={f.invoice}
@@ -131,7 +164,9 @@ export default function RevenuePage() {
 
       <div className="grid-2">
         <Card title={t('revenue.churn.title')}>
-          {r ? (
+          {r && r.churnReasons.length === 0 ? (
+            <Empty>{t('revenue.churn.empty')}</Empty>
+          ) : r ? (
             <ul className="stack plain-list" style={{ gap: 12, marginTop: 6 }}>
               {r.churnReasons.map((c) => (
                 <li key={c.reason}>
@@ -144,7 +179,7 @@ export default function RevenuePage() {
               ))}
             </ul>
           ) : (
-            <SkeletonRows rows={4} h={20} />
+            <SkBars rows={4} />
           )}
         </Card>
         <Card id="revenue-payouts" title={t('revenue.payouts.title')}>
@@ -166,7 +201,15 @@ export default function RevenuePage() {
               </div>
             </>
           ) : (
-            <SkeletonRows rows={3} h={22} />
+            <LoadingRegion>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="row" style={{ padding: '12px 0', gap: 12 }}>
+                  <Skeleton h={14} w={64} style={{ flexShrink: 0 }} />
+                  <Skeleton h={14} w="30%" style={{ flex: 1 }} />
+                  <Skeleton h={22} w={56} r={11} />
+                </div>
+              ))}
+            </LoadingRegion>
           )}
         </Card>
       </div>

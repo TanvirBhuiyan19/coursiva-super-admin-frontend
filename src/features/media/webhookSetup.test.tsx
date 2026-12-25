@@ -11,7 +11,8 @@ describe('webhook setup on connection cards', () => {
     const { user } = renderApp('/platform/connections');
     const card = await screen.findByRole('region', { name: 'Stripe' });
     const setup = within(card).getByRole('group', { name: 'Stripe webhook setup' });
-    expect(within(setup).getByRole('heading', { name: 'Webhooks' })).toBeInTheDocument();
+    expect(within(setup).getByRole('heading', { name: /^Webhook setup · \d endpoints/ })).toBeInTheDocument();
+    await user.click(within(setup).getByRole('button', { name: /^Webhook setup · \d endpoints/ }));
 
     const platform = within(setup).getByRole('group', { name: 'Platform account' });
     const connect = within(setup).getByRole('group', { name: 'Connected accounts (schools’ sales, partner payouts)' });
@@ -49,6 +50,38 @@ describe('webhook setup on connection cards', () => {
     expect(events).toContain('account.updated');
     expect(events).toContain('payment_intent.payment_failed');
     expect(events).toHaveLength(16);
+  });
+
+  it('keeps the setup closed by default, with the missing-secret warning visible on its row', async () => {
+    signInAs('Owner');
+    const { user } = renderApp('/platform/connections');
+    const card = await screen.findByRole('region', { name: 'Stripe' });
+    const setup = within(card).getByRole('group', { name: 'Stripe webhook setup' });
+    const toggle = within(setup).getByRole('button', { name: /^Webhook setup · \d endpoints/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // Not connected: the row says deliveries are refused, visibly, while closed.
+    expect(toggle).toHaveAccessibleName(new RegExp(`^Webhook setup · \\d endpoints .*${MISSING}`));
+    expect(within(toggle).getByText(MISSING)).toBeVisible();
+    const panel = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    expect(panel).not.toBeVisible();
+    expect(within(setup).queryByRole('button', { name: 'Copy the Stripe Platform account webhook URL' })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).toBeVisible();
+    // The steps are a plain list inside (no disclosure inside the disclosure).
+    expect(within(panel).getAllByRole('heading', { name: 'Setup steps' }).length).toBeGreaterThan(1);
+    expect(panel.querySelector('details')).toBeNull();
+    // Opening one card leaves the others closed.
+    const paddle = screen.getByRole('group', { name: 'Paddle webhook setup' });
+    expect(within(paddle).getByRole('button', { name: /^Webhook setup/ })).toHaveAttribute('aria-expanded', 'false');
+
+    // Keyboard: Enter and Space toggle it.
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('says when the secret is set, and that an optional webhook can be skipped', async () => {

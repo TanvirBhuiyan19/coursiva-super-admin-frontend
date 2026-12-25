@@ -110,7 +110,7 @@ export default function Sidebar({ screen: current }: { screen: ScreenDef | undef
   return (
     <aside className="sidebar" ref={ref} aria-label={t('sidebar.label')}>
       <Link to="/" className="sb-brand" onClick={closeMobile} aria-label={t('sidebar.homeLabel', { name: brand.name })}>
-        <BrandMark logo={brand.logo} name={brand.name} />
+        <BrandMark logo={brand.logo} logoImage={brand.logoImage} name={brand.name} />
         <div className="min0">
           {!brand.logo && <div className="sb-name">{brand.name}</div>}
           <div className="sb-tag">{t('sidebar.tagline')}</div>

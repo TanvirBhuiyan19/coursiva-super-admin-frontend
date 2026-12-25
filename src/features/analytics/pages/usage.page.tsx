@@ -1,9 +1,8 @@
 import { Link } from 'react-router-dom';
-import { Badge, Bar, Card, CountUp, Empty, ErrorState, Screen, SkeletonRows, TRow } from '@/components/ui';
+import { Badge, Bar, Card, CountUp, Empty, ErrorState, Screen, LoadingRegion, SkKpis, SkTableRows, TRow } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { money, monthName, num, timeAgo } from '@/lib/format';
 import { useUsage } from '../api';
-import { KpiSkeletons } from '../components/charts';
 import { compactCount, formatGb } from '../format';
 import { t as tPlain, useT } from '../i18n';
 import type { Usage, UsageMeter } from '../types';
@@ -81,11 +80,24 @@ export default function UsagePage() {
 
   return (
     <Screen max={1150} label={t('usage.title')}>
-      {u ? <Capacity u={u} /> : <KpiSkeletons n={5} />}
+      {u ? (
+        <Capacity u={u} />
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={5} />
+        </LoadingRegion>
+      )}
 
       <Card title={month ? t('usage.topConsumersIn', { month }) : t('usage.topConsumers')} className="table-scroll">
         {!u ? (
-          <SkeletonRows rows={5} h={22} />
+          <SkTableRows
+            template={COLS}
+            min={860}
+            head
+            rows={5}
+            rowStyle={{ gap: 14, padding: '11px 0' }}
+            cells={['70%', 56, 56, 56, 56, 56, { w: 150, h: 10, r: 5 }]}
+          />
         ) : u.topConsumers.length === 0 ? (
           <Empty>{t('usage.empty')}</Empty>
         ) : (

@@ -68,5 +68,5 @@ AI and SMS credits are per-tenant limits only (tenant drawer), not shown here.
 Every limit can be overridden per tenant with `PUT /tenants/{id}/limits`.
 Plan values are the platform's code defaults (like `students`, `courses` or `storage_gb`), not edited here; the
 per-tenant override is the console's lever. `custom_domains` is how many custom addresses a school may connect
-(defaults Launch 1, Growth 3, Scale 10; `www` companions don't count; Launch still needs the `custom_domain`
-feature, Growth and up). Above the limit after a downgrade nothing is removed: new connects answer `plan_limit`.
+(defaults Launch 1, Growth 3, Scale 10; `www` companions don't count; connecting also needs the price
+book's `custom_domain` feature, on every plan by default). Above the limit after a downgrade nothing is removed: new connects answer `plan_limit`.

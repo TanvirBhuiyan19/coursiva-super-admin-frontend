@@ -1,4 +1,4 @@
-import { Card, ErrorState, Screen, SkeletonRows } from '@/components/ui';
+import { ErrorState, LoadingRegion, Screen, SkForm } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useSection } from '@/lib/useSection';
 import { LIST_OF, useWebsiteProof } from '../api';
@@ -49,9 +49,9 @@ export default function ProofPage() {
           href={sectionHref}
         >
           {!data ? (
-            <Card>
-              <SkeletonRows rows={6} />
-            </Card>
+            <LoadingRegion>
+              <SkForm groups={1} fields={4} />
+            </LoadingRegion>
           ) : (
             <>
               <SectionPanel active={section === 'facts'}>

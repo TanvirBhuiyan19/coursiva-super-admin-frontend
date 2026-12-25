@@ -35,7 +35,7 @@ export const formatMinor = (minor: number) =>
 /** The reason is shown to the school on the credit note; the API caps it at this many characters. */
 export const MAX_CREDIT_REASON = 500;
 
-/** "Account credit" · "Refund to card" · "Refunded by Paddle" / "Refunded by Lemon Squeezy". */
+/** "Account credit" · "Refund to card" · "Refunded by Paddle" (an old Lemon Squeezy refund reads "… (retired)"). */
 export function methodLabel(n: Pick<CreditNote, 'method' | 'source'>) {
   if (n.method === 'credit') return t('methods.credit');
   if (n.source === 'paddle') return t('methods.refundPaddle');

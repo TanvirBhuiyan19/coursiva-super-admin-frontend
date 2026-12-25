@@ -8,7 +8,7 @@ import {
   FormError,
   Input,
   Pagination,
-  SkeletonRows,
+  SkTableRows,
   Spinner,
   Toggle,
   TRow,
@@ -295,7 +295,8 @@ export function RestorePoints({ walDays, active }: { walDays: number; active: Re
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <div className="table-scroll" style={{ marginTop: 8, position: 'relative' }}>
-          <div role="table" aria-label={t('points.title')}>
+          {list.isPending && <SkTableRows template={COLS} min={600} head rows={5} cells={['two', { w: 80, h: 22, r: 11 }, 50, 70, 70]} />}
+          <div role="table" aria-label={t('points.title')} hidden={list.isPending}>
             <TRow cols={COLS} min={600} head>
               <div role="columnheader">{t('points.point')}</div>
               <div role="columnheader">{t('points.type')}</div>
@@ -305,7 +306,6 @@ export function RestorePoints({ walDays, active }: { walDays: number; active: Re
                 <span className="sr-only">{t('points.actions')}</span>
               </div>
             </TRow>
-            {list.isPending && <SkeletonRows rows={5} />}
             {list.data?.data.length === 0 && <Empty>{t('points.empty')}</Empty>}
             {list.data?.data.map((p) => (
               <TRow key={p.id} cols={COLS} min={600} selected={selected === p.id}>

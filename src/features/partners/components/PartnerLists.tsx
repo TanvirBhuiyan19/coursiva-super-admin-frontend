@@ -10,8 +10,8 @@ import {
   Pagination,
   QueryState,
   Select,
-  SkeletonRows,
   TRow,
+  SkTableRows,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { ApiError, errorMessage } from '@/lib/api/errors';
@@ -67,7 +67,21 @@ export function PartnerTable({ applications, onOpen }: { applications: boolean; 
           />
         </div>
       )}
-      <QueryState query={q} skeleton={<SkeletonRows rows={4} />}>
+      <QueryState
+        query={q}
+        skeleton={
+          <SkTableRows
+            template={cols}
+            min={640}
+            head
+            rows={4}
+            cells={
+              applications ? ['two', '80%', 64, { w: 140, h: 33, r: 8 }] : ['70%', '80%', { w: 56, h: 22 }, 36, 64, { w: 120, h: 33, r: 8 }]
+            }
+            rowStyle={{ padding: '10px 0' }}
+          />
+        }
+      >
         {(page) =>
           page.data.length === 0 ? (
             <Empty>{applications ? t('empty.applications') : t('empty.partners')}</Empty>
@@ -181,7 +195,19 @@ export function ReferralsSection() {
           />
         }
       >
-        <QueryState query={q} skeleton={<SkeletonRows rows={4} />}>
+        <QueryState
+          query={q}
+          skeleton={
+            <SkTableRows
+              template={cols}
+              min={720}
+              head
+              rows={4}
+              cells={['70%', '70%', 56, 64, { w: 80, h: 33, r: 8 }]}
+              rowStyle={{ padding: '10px 0' }}
+            />
+          }
+        >
           {(page) =>
             page.data.length === 0 ? (
               <Empty>{t('empty.referrals')}</Empty>
@@ -339,7 +365,19 @@ export function CommissionsSection() {
         />
       }
     >
-      <QueryState query={q} skeleton={<SkeletonRows rows={5} />}>
+      <QueryState
+        query={q}
+        skeleton={
+          <SkTableRows
+            template={cols}
+            min={900}
+            head
+            rows={5}
+            cells={['70%', '70%', '70%', 56, 64, { w: 56, h: 22 }, { w: 80, h: 33, r: 8 }]}
+            rowStyle={{ padding: '10px 0' }}
+          />
+        }
+      >
         {(page) =>
           page.data.length === 0 ? (
             <Empty>{t('empty.commissions')}</Empty>

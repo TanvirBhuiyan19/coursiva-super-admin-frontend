@@ -10,10 +10,11 @@ import {
   FormError,
   Input,
   Select,
-  SkeletonRows,
   Spinner,
   Toggle,
+  UnsavedChangesGuard,
   enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { useChangeFlash } from '@/components/ui/freshRows';
 import { LiveStatus } from '@/components/ui/LiveStatus';
@@ -76,7 +77,12 @@ export function FlagsCard() {
   return (
     <Card title={t('flags.title')} right={!canManage && <span className="card-sub">{t('flags.viewOnly')}</span>}>
       {flags.isPending ? (
-        <SkeletonRows rows={5} h={24} />
+        <SkTableRows
+          template="minmax(200px,1fr) auto 40px"
+          rows={5}
+          rowStyle={{ gap: 14, padding: '13px 0' }}
+          cells={['two', { w: 120, h: 30, r: 7 }, { w: 36, h: 20, r: 10 }]}
+        />
       ) : flags.error ? (
         <ErrorState compact error={flags.error} onRetry={() => void flags.refetch()} />
       ) : flags.data.length === 0 ? (
@@ -243,7 +249,7 @@ function ReadinessRows({ readiness: r }: { readiness: SystemStatus['readiness'] 
         >
           {unknown
             ? t('status.readiness.edgeRulesUnknown', { limit: r.edgeRulesLimit })
-            : t('status.readiness.edgeRulesValue', { used: r.edgeRulesUsed, limit: r.edgeRulesLimit })}
+            : t('status.readiness.edgeRulesValue', { used: r.edgeRulesUsed ?? 0, limit: r.edgeRulesLimit })}
         </span>
       </li>
     </ul>
@@ -298,7 +304,12 @@ export function SystemStatusCard({ visible = true }: { visible?: boolean }) {
       }
     >
       {status.isPending ? (
-        <SkeletonRows rows={4} h={20} />
+        <SkTableRows
+          template="auto minmax(170px,1fr) auto 76px"
+          rows={4}
+          rowStyle={{ gap: 12 }}
+          cells={[{ w: 9, h: 9, r: 5 }, '60%', 90, 64]}
+        />
       ) : status.error ? (
         <ErrorState compact error={status.error} onRetry={() => void status.refetch()} />
       ) : (
@@ -372,6 +383,7 @@ export function BroadcastPanel() {
       </h2>
       <p style={{ fontSize: 12.5, color: 'var(--sbTx2)', margin: '3px 0 0' }}>{t('broadcast.intro')}</p>
       <form onSubmit={(e) => void submit(e)} noValidate className="hstack wrap" style={{ marginTop: 12, alignItems: 'flex-start' }}>
+        <UnsavedChangesGuard when={form.formState.isDirty} />
         <div style={{ flex: 1, minWidth: 220 }}>
           <input
             className="input"

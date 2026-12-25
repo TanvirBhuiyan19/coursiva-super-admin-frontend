@@ -10,10 +10,11 @@ import {
   Modal,
   QueryState,
   Select,
-  SkeletonRows,
   Spinner,
   ToggleRow,
+  UnsavedChangesGuard,
   enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { errorMessage } from '@/lib/api/errors';
@@ -24,7 +25,7 @@ import { useAddTaxRegistration, useRemoveTaxRegion, useTaxSettings, useUpdateTax
 import { t as translate, useT } from '../i18n';
 import { TAX_REGISTRATION_TYPES, type TaxSettings } from '../types';
 
-const PROVIDER_LABEL: Record<string, string> = { paddle: 'Paddle', lemon_squeezy: 'Lemon Squeezy' };
+const PROVIDER_LABEL: Record<string, string> = { paddle: 'Paddle' };
 
 const numberingSchema = (min: number) =>
   z.object({
@@ -73,6 +74,7 @@ function Numbering({ tax, manage }: { tax: TaxSettings; manage: boolean }) {
 
   return (
     <form onSubmit={(e) => void onSubmit(e)} noValidate aria-label={t('tax.numbering')} style={{ marginTop: 14 }}>
+      <UnsavedChangesGuard when={isDirty} />
       <div className="hstack wrap" style={{ gap: 16, alignItems: 'flex-start' }}>
         <Field label={t('tax.prefix')} error={errors.invoicePrefix?.message} style={{ width: 130 }}>
           {(p) => <Input {...p} {...form.register('invoicePrefix')} disabled={!manage} autoComplete="off" />}
@@ -128,7 +130,7 @@ function AddRegistration({ onClose }: { onClose: () => void }) {
     );
   };
   return (
-    <Modal onClose={onClose} label={t('tax.addTitle')}>
+    <Modal onClose={onClose} label={t('tax.addTitle')} dirty={country !== '' || activeFrom !== ''}>
       <form
         noValidate
         style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
@@ -191,7 +193,13 @@ export function TaxCard() {
 
   return (
     <Card title={t('tax.title')}>
-      <QueryState query={q} compact skeleton={<SkeletonRows rows={6} />}>
+      <QueryState
+        query={q}
+        compact
+        skeleton={
+          <SkTableRows template="minmax(0,1fr) 40px" rows={4} rowStyle={{ padding: '12px 0' }} cells={['two', { w: 36, h: 20, r: 10 }]} />
+        }
+      >
         {(tax) => {
           const mor = tax.handledBy !== null;
           return (
@@ -208,6 +216,12 @@ export function TaxCard() {
                 disabled={!manage || mor}
                 onChange={(v) => toggle({ stripeTax: v }, t(v ? 'tax.stripeTaxOn' : 'tax.stripeTaxOff'))}
               />
+              {/* F8: the switch covers Stripe-billed schools; a merchant of record taxes regardless. */}
+              {!mor && (
+                <p className="t-xs muted" style={{ margin: '-4px 0 8px' }}>
+                  {t('tax.stripeTaxPaddle')}
+                </p>
+              )}
               <ToggleRow
                 label={t('tax.inclusive')}
                 sub={t('tax.inclusiveSub')}

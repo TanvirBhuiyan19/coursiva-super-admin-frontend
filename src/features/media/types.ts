@@ -200,8 +200,60 @@ export interface StorageSettings {
   archiveAfterDays: number;
   renditionLadder: RenditionLadder;
   directUploads: boolean;
-  /** Top tenants by media footprint. `tenantId` null for the "all others" row. */
-  footprint: { tenantId: string | null; name: string; storageTb: number; bandwidthTb: number }[];
+  /** Exact bytes in our buckets: every school's measured files + the platform's own. */
+  storedBytes: number;
+  /** Sum of the schools' last measures (`tenant_storage`), and how many schools have one. */
+  tenantsBytes: number;
+  tenantsMeasured: number;
+  /** The schools' bytes per category (`images`, `video_audio`, `documents`, `uploads`, `scorm`, `other`). */
+  breakdown: StorageCategory[];
+  /** The platform's own files (image masters, legacy images, backups), not billed to a school. */
+  platform: { bytes: number; breakdown: StorageCategory[] };
+  /** Oldest and newest school measure; null before the first measure. */
+  measuredAt: { oldest: string; newest: string } | null;
+  /** Edge bandwidth this month; `measured: false` (and nulls) when nothing records it — never a fake 0. */
+  bandwidth: StorageBandwidth;
+  /** Top tenants by stored bytes, then the "All other tenants" row (`tenantId` null). */
+  footprint: StorageFootprintRow[];
+}
+
+export interface StorageCategory {
+  key: string;
+  label: string;
+  bytes: number;
+}
+
+export interface StorageBandwidth {
+  measured: boolean;
+  /** Whole GB this month (Cloudflare daily snapshot); null when not measured. */
+  totalGb: number | null;
+  /** `YYYY-MM`. */
+  period: string;
+  schoolsMeasured: number;
+  /** Why it is not measured; null when measured. */
+  reason: string | null;
+}
+
+export interface StorageFootprintRow {
+  tenantId: string | null;
+  name: string;
+  storageBytes: number;
+  /** Bytes per category, in `StorageSettings.breakdown` order (null on the "All other tenants" row or before the first breakdown). */
+  breakdown: { key: string; bytes: number }[] | null;
+  measuredAt: string | null;
+  /** Whole GB this month; null when not measured. */
+  bandwidthGb: number | null;
+  /** Deprecated: decimal TB, kept for old clients. Use `storageBytes` / `bandwidthGb`. */
+  storageTb: number;
+  bandwidthTb: number | null;
+  /** Only on the "All other tenants" row: how many schools it aggregates. */
+  tenants?: number;
+}
+
+/** `POST /media/storage/measure` → how many schools were queued now (others already had a measure pending). */
+export interface StorageMeasureResult {
+  queued: number;
+  schools: number;
 }
 
 export type StorageUpdate = Partial<{ archiveAfterDays: number; renditionLadder: RenditionLadder; directUploads: boolean }>;

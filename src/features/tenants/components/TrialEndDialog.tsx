@@ -28,7 +28,7 @@ export function TrialEndAction({ t: tn }: { t: TenantDetail }) {
   if (!can('tenants.manage') || !canChangeTrialEnd(tn)) return null;
   return (
     <>
-      <button type="button" className="btn btn--block" style={{ marginTop: 8, padding: 9 }} onClick={() => setOpen(true)}>
+      <button type="button" className="btn" style={{ flex: 1, minHeight: 44 }} onClick={() => setOpen(true)}>
         {t('drawer.trialEnd.open')}
       </button>
       {open && <TrialEndDialog t={tn} onClose={() => setOpen(false)} />}

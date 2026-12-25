@@ -47,7 +47,8 @@ export const creditNotes = collection<CreditNoteRow>('creditNotes', () => [
 /** Mock-only: when on, a card refund answers 202 (Stripe hasn't confirmed it yet) and stays pending. */
 export const refundBehaviour = singleton<{ pending: boolean }>('creditRefundBehaviour', () => ({ pending: false }));
 
-const PROVIDER_NAMES = { paddle: 'Paddle', lemon_squeezy: 'Lemon Squeezy' } as const;
+// `lemon_squeezy` only labels old (retired) invoices.
+const PROVIDER_NAMES = { paddle: 'Paddle', lemon_squeezy: 'Lemon Squeezy (retired)' } as const;
 const MAX_REASON = 500;
 
 const cents = (dollars: number) => Math.round(dollars * 100);

@@ -1,4 +1,4 @@
-import { Card, ConfirmButton, ErrorState, Pagination, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Card, ConfirmButton, ErrorState, Pagination, enterRowRef, SkTableRows } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDate, formatDateTime, moneyExact } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -63,7 +63,13 @@ export function DunningCard({ page, onPage }: { page: number; onPage: (page: num
   return (
     <Card id="revenue-dunning" title={t('dunning.title')} sub={policyText(q)} className="table-scroll">
       {queue.isPending ? (
-        <SkeletonRows rows={2} h={24} />
+        <SkTableRows
+          template={cols}
+          min={MIN}
+          head
+          rows={3}
+          cells={canManage ? ['two', 56, 48, 64, { w: 200, h: 33, r: 8 }] : ['two', 56, 48, 64]}
+        />
       ) : queue.error ? (
         <ErrorState compact error={queue.error} onRetry={() => void queue.refetch()} />
       ) : !queue.data.data.items.length ? (
@@ -85,7 +91,7 @@ export function DunningCard({ page, onPage }: { page: number; onPage: (page: num
           </div>
           {queue.data.data.items.map((v) => {
             const busy = settle.isPending && settle.variables.id === v.id;
-            // Paddle / Lemon Squeezy retry their invoices on their own schedule (the API answers 422).
+            // Paddle retries its invoices on their own schedule (the API answers 422).
             const external = !!v.provider;
             return (
               <div ref={enterRowRef} key={v.id} role="row" className="trow" style={{ gridTemplateColumns: cols, minWidth: MIN }}>

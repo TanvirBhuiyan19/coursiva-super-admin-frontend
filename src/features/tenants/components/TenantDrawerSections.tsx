@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { pathOf } from '@/app/screens';
-import { Badge, Bar, ConfirmButton, CountUp, FormError, Toggle } from '@/components/ui';
+import { Badge, Bar, ConfirmButton, CountUp, FormError, Toggle, UnsavedChangesGuard } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { limitKeyOf, type LimitKey } from '@/lib/domain';
@@ -170,6 +170,7 @@ export function LimitsSection({ t: tn }: { t: TenantDetail }) {
 
   return (
     <Section title={t('limits.title')} right={<span className="t-xs faint">{t('limits.unlimitedHint')}</span>}>
+      <UnsavedChangesGuard when={dirty} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
         {tn.limits
           .map((row) => ({ ...row, key: limitKeyOf(row.key) }))

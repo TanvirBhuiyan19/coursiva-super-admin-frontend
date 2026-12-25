@@ -13,7 +13,11 @@ import {
   Modal,
   Screen,
   Select,
-  SkeletonRows,
+  LoadingRegion,
+  SkKpis,
+  SkTableRows,
+  SkText,
+  Skeleton,
   Spinner,
   TRow,
   Textarea,
@@ -26,7 +30,6 @@ import type { Tone } from '@/lib/domain';
 import { formatDate, num } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useCreateExperiment, useDeleteExperiment, useExperiment, useExperimentAction, useExperiments, useUpdateExperiment } from '../api';
-import { KpiSkeletons } from '../components/charts';
 import { signed } from '../format';
 import { t as tPlain, useT } from '../i18n';
 import { EXPERIMENT_METRICS, type Experiment, type ExperimentDetail, type ExperimentMetric } from '../types';
@@ -177,7 +180,12 @@ function NewExperimentModal({ onClose }: { onClose: () => void }) {
   const selected = flags.data?.find((f) => f.key === flagKey);
   const ineligible = selected ? (selected.gates ? liveReason(selected) : t('experiments.create.noEffect')) : null;
   return (
-    <Modal onClose={onClose} label={t('experiments.create.title')} width={520}>
+    <Modal
+      onClose={onClose}
+      label={t('experiments.create.title')}
+      width={520}
+      dirty={name.trim() !== '' || surface.trim() !== '' || flagKey !== '' || hypothesis.trim() !== ''}
+    >
       <form
         style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
         noValidate
@@ -259,6 +267,39 @@ function NewExperimentModal({ onClose }: { onClose: () => void }) {
         </div>
       </form>
     </Modal>
+  );
+}
+
+const ARM_COLS = 'minmax(0,1.6fr) 80px 80px 70px';
+
+/** Placeholder for `DetailBody`: three meta lines, the arms table (8 px-padded rows), the hypothesis field. */
+function SkDetail() {
+  const row = (key: number, head: boolean) => (
+    <div
+      key={key}
+      className={head ? 'trow trow--head' : 'trow'}
+      style={{ gridTemplateColumns: ARM_COLS, gap: 8, padding: head ? undefined : '8px 0' }}
+    >
+      <Skeleton h={head ? 12 : 18} w={head ? '50%' : '60%'} />
+      <Skeleton h={head ? 12 : 18} w="80%" />
+      <Skeleton h={head ? 12 : 18} w="80%" />
+      <Skeleton h={head ? 12 : 18} w="80%" />
+    </div>
+  );
+  return (
+    <LoadingRegion>
+      <div className="stack" style={{ gap: 14 }}>
+        <SkText lines={3} last="40%" />
+        <div>
+          {row(-1, true)}
+          {[0, 1, 2].map((i) => row(i, false))}
+        </div>
+        <div className="stack" style={{ gap: 6 }}>
+          <Skeleton h={12} w={90} />
+          <Skeleton h={74} r={8} />
+        </div>
+      </div>
+    </LoadingRegion>
   );
 }
 
@@ -357,7 +398,7 @@ function ExperimentDrawer({ id, onClose }: { id: string; onClose: () => void }) 
         {q.error ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
         ) : !d ? (
-          <SkeletonRows rows={4} h={20} />
+          <SkDetail />
         ) : (
           <DetailBody key={d.id} d={d} canEdit={can('platform.manage')} />
         )}
@@ -404,12 +445,21 @@ export default function ExperimentsPage() {
           ]}
         />
       ) : (
-        <KpiSkeletons n={4} />
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       )}
 
       <section className="card table-scroll" aria-label={t('experiments.title')} style={{ padding: '6px 18px 4px' }}>
         {!x ? (
-          <SkeletonRows rows={5} h={24} />
+          <SkTableRows
+            template={COLS}
+            min={980}
+            head
+            rows={5}
+            rowStyle={{ gap: 10, padding: '12px 0' }}
+            cells={['two', '70%', '50%', '50%', '50%', { w: 84, h: 22, r: 11 }, { w: '70%', h: 33, r: 8 }]}
+          />
         ) : x.experiments.length === 0 ? (
           <Empty>{t('experiments.empty')}</Empty>
         ) : (

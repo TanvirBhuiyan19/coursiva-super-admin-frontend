@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, ErrorState, Modal, SkeletonRows, Spinner } from '@/components/ui';
+import { Badge, ErrorState, LoadingRegion, Modal, SkTableRows, SkText, Spinner } from '@/components/ui';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useRestoreRevision, useRevision, useRevisions } from '../api';
@@ -15,7 +15,7 @@ export function RevisionsPanel({ post, manage, onRestored }: { post: BlogPost; m
   return (
     <Panel id="blog-panel-revisions" title={t('editor.panels.revisions')}>
       {list.isPending ? (
-        <SkeletonRows rows={3} />
+        <SkTableRows template="minmax(0,1fr) 60px" rows={3} rowStyle={{ padding: '10px 0' }} cells={['two', 50]} />
       ) : list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (
@@ -96,7 +96,9 @@ function RevisionDialog({
         </button>
       </div>
       {q.isPending ? (
-        <SkeletonRows rows={6} />
+        <LoadingRegion>
+          <SkText lines={6} />
+        </LoadingRegion>
       ) : q.error ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : (

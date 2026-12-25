@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChipGroup, CountUp, ErrorState, Screen, Skeleton } from '@/components/ui';
+import { ChipGroup, CountUp, ErrorState, LoadingRegion, Screen, SkKpis } from '@/components/ui';
 import { Can } from '@/features/auth/Can';
 import { useCan } from '@/features/auth/useCan';
 import { ROLES, type Role } from '@/features/auth/permissions';
@@ -32,26 +32,25 @@ function Kpis({ s }: { s: StaffSummary | undefined }) {
         [t('kpis.impersonations'), num(s.impersonations7d), t('kpis.impersonationsSub')],
       ]
     : null;
+  if (!items)
+    return (
+      <LoadingRegion>
+        <SkKpis count={4} />
+      </LoadingRegion>
+    );
   return (
     <div className="grid-kpi">
-      {items
-        ? items.map(([label, value, sub]) => (
-            <div key={label} className="card card--tight">
-              <div className="kpi-label">{label}</div>
-              <div className="kpi-value kpi-value--sm">
-                <CountUp value={value} />
-              </div>
-              <div className="kpi-sub" style={{ marginTop: 2 }}>
-                {sub}
-              </div>
-            </div>
-          ))
-        : Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="40%" />
-              <Skeleton h={22} w="60%" style={{ marginTop: 8 }} />
-            </div>
-          ))}
+      {items.map(([label, value, sub]) => (
+        <div key={label} className="card card--tight">
+          <div className="kpi-label">{label}</div>
+          <div className="kpi-value kpi-value--sm">
+            <CountUp value={value} />
+          </div>
+          <div className="kpi-sub" style={{ marginTop: 2 }}>
+            {sub}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

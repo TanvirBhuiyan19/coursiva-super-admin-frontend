@@ -94,3 +94,7 @@ Body `{ kind, ids: [...] }` — the full ordered list of that kind's ids (422 wh
 Platform DB. `marketing_proof_items` (id, kind, quote, name, role, rating, platform, label, url, who, amount, period,
 summary, locale, published, position, consent_at, created_at, updated_at; index (kind, published, position)) and the
 platform setting `marketing.proof_facts` (JSON `ProofFacts`).
+
+## Image masters
+
+Marketing blog images are platform masters (`platform/img/{id}.{ext}`): post cover → `cover_image` (WebP), social → `og_image` (JPEG 1200 × 630), author photo → `avatar_image` (WebP 512 × 512), inline `POST /website/blog/images` → `201 { url, width, height, image }`. Duplicating a post reuses the same URLs. (README → Image descriptors)

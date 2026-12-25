@@ -32,7 +32,7 @@ export const tenantDomainQueries = {
     }),
 };
 
-export const useTenantDomains = (id: string) => useQuery(tenantDomainQueries.overview(id));
+export const useTenantDomains = (id: string) => useQuery({ ...tenantDomainQueries.overview(id), enabled: !!id });
 
 export const useTenantDomainActivity = (id: string, domain: string, enabled: boolean) =>
   useInfiniteQuery({ ...tenantDomainQueries.activity(id, domain), enabled });

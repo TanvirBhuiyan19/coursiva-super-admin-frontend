@@ -129,8 +129,8 @@ export function ConnectionCard({
             // A fixed choice: a switch, never a text box. Picking the stored value again clears the draft.
             const stored = fd.value ?? fd.default ?? fd.options[0]?.value ?? '';
             return (
-              <div key={fd.key} className="hstack" style={{ gap: 9, alignItems: 'center' }}>
-                <span className="faint" style={{ fontSize: 11.5 }}>
+              <div key={fd.key} className="vstack" style={{ gap: 6 }}>
+                <span className="muted" style={{ fontSize: 12, fontWeight: 600 }}>
                   {fd.label}
                 </span>
                 <Seg
@@ -204,12 +204,17 @@ export function ConnectionCard({
           );
         })}
       </div>
-      {c.webhooks && c.webhooks.length > 0 && <WebhookSetup webhooks={c.webhooks} name={c.name} fieldKeys={c.fields.map((fd) => fd.key)} />}
+      {/* Webhook setup and the actions sit together at the card's foot, so they line up across a row of cards. */}
+      {c.webhooks && c.webhooks.length > 0 && (
+        <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+          <WebhookSetup webhooks={c.webhooks} name={c.name} fieldKeys={c.fields.map((fd) => fd.key)} />
+        </div>
+      )}
       {children}
       {rejected && <FormError>{rejected}</FormError>}
       {connect.error && !apiErr && <FormError>{errorMessage(connect.error)}</FormError>}
       {manage && (
-        <div className="hstack" style={{ gap: 8, marginTop: 'auto', paddingTop: 10 }}>
+        <div className="hstack" style={{ gap: 8, marginTop: c.webhooks?.length ? 0 : 'auto', paddingTop: 10 }}>
           {(!c.connected || typed) && (
             <button type="button" className="btn btn--sm" style={{ flex: 1 }} disabled={connect.isPending} onClick={save}>
               {connect.isPending ? t('connection.verifying') : c.connected ? t('connection.reverify') : t('connection.connect')}

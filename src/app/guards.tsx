@@ -3,26 +3,16 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useSession } from '@/features/auth/api';
 import type { Permission } from '@/features/auth/permissions';
 import { useCan } from '@/features/auth/useCan';
-import { SkeletonRows } from '@/components/ui/Misc';
+import { LoginCardSkeleton, ShellSkeleton } from '@/components/shell/ShellSkeleton';
 import { ErrorState } from '@/components/ui/States';
 import { useT } from './i18n';
 import { pathOf } from './screens';
-
-function FullPageLoading() {
-  return (
-    <div className="auth-page" aria-busy="true">
-      <div style={{ width: 280 }}>
-        <SkeletonRows rows={3} />
-      </div>
-    </div>
-  );
-}
 
 /** Signed-out users go to /login (remembering where they were headed). */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { data: user, isPending, error, refetch } = useSession();
   const location = useLocation();
-  if (isPending) return <FullPageLoading />;
+  if (isPending) return <ShellSkeleton />;
   if (error)
     return (
       <div className="auth-page">
@@ -42,7 +32,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 export function RedirectIfAuthed({ children }: { children: ReactNode }) {
   const { data: user, isPending } = useSession();
   const location = useLocation();
-  if (isPending) return <FullPageLoading />;
+  if (isPending) return <LoginCardSkeleton />;
   if (user) return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/'} replace />;
   return <>{children}</>;
 }

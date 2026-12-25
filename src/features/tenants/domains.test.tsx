@@ -110,7 +110,7 @@ describe('tenant drawer → Domains', () => {
     const { user } = renderApp('/tenants/tn_amplify');
     const section = await domainsSection();
     const toggles = within(section).getAllByRole('button', { name: 'View all activity' });
-    await user.click(toggles[0]);
+    await user.click(toggles[0]!);
     expect(await within(section).findByRole('list', { name: 'All activity for amplifycoaching.com' })).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: 'Hide activity' })).toHaveAttribute('aria-expanded', 'true');
   });

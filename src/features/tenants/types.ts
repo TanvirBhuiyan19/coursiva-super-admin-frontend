@@ -116,6 +116,11 @@ export interface TenantDetail extends Tenant {
   regionRequest: { region: Region; requestedAt: string; requestedBy?: string } | null;
   notes: string | null;
   storageUsedGb: number;
+  /**
+   * The image pipeline's progress: images that are pipeline masters out of every stored image, and the masters' bytes.
+   * Written by the daily image GC and the legacy backfill; null until either has run for the school.
+   */
+  images: { converted: number; total: number; bytes: number } | null;
   seatsUsed: number;
   healthScore: {
     score: number;
@@ -148,6 +153,35 @@ export interface TenantDetail extends Tenant {
    * `DELETE /governance/tenants/{id}/checkout-freeze` (governance.manage).
    */
   checkoutFrozenAt: string | null;
+  /**
+   * The $1 trial deposit taken at checkout (same shape as the dashboard billing `trial_deposit`); null when the school
+   * paid none (console-created, card-less trial, or a school from before the deposit). **Not yet sent by either
+   * backend's console tenant resource** — the console shows nothing while it is absent.
+   */
+  trialDeposit?: TrialDeposit | null;
+}
+
+/** `TenantDetail.trialDeposit`. */
+export interface TrialDeposit {
+  /** Minor units of `currency` (100 = $1.00). Once a refund exists, what it gives back. */
+  amount: number;
+  /**
+   * Minor units: what ending the trial now would refund — the unused remainder (with its tax share) of a held deposit,
+   * 0 once credited or a refund was requested. Absent from older APIs: read as `amount` while held.
+   */
+  refundable?: number;
+  /** ISO 4217, the price book currency (`USD`). */
+  currency: string;
+  /**
+   * `held` until the first payment; `credited` once applied to it (after tax); on a trial cancel / close / staff end:
+   * `refund_pending` (opened, the provider hasn't confirmed; retried automatically), `refunded` (confirmed) or
+   * `refund_failed` (the provider refused it: staff refund it by hand).
+   */
+  status: 'held' | 'credited' | 'refund_pending' | 'refunded' | 'refund_failed';
+  /** When the provider confirmed the refund; set only for `refunded`. */
+  refundedAt: string | null;
+  /** When a refund was requested (trial cancel, school deleted, console end, unpaid end); null unless one was. */
+  refundRequestedAt?: string | null;
 }
 
 /** Plan key on the provisioning wire (`launch|growth|scale`; the API also accepts the display names). */
@@ -160,6 +194,42 @@ export interface ProvisionTenantInput {
   plan: PlanKey;
   /** IANA time zone for the school (`site.timezone`); omitted → the console's default timezone. */
   timezone?: string;
+  /**
+   * Optional promo code (needs `billing.manage` as well: 403 on `promo_code` otherwise). Checked before the school is
+   * created (422 `promo_code` when it can't apply); applied once it exists — see `ProvisionedTenant.promo`.
+   */
+  promoCode?: string;
+}
+
+/** Outcome of the promo code sent to `POST /tenants` (absent when none was sent). */
+export interface ProvisionPromoOutcome {
+  applied: boolean;
+  /**
+   * Why it wasn't applied, only when `applied` is false: `promo_invalid` · `promo_not_started` · `promo_paused` ·
+   * `promo_expired` · `promo_plan` · `promo_cycle` · `promo_new_schools_only` · `promo_used` · `promo_already_applied` ·
+   * `promo_batch_used` · `promo_failed` (anything else). The owner is emailed.
+   */
+  reason?: string;
+  /** The server's sentence for it (e.g. “This promo code is paused.”), only when `applied` is false. */
+  message?: string;
+}
+
+/** `POST /tenants` 201 `data`: the new tenant plus, when a promo code was sent, its outcome. */
+export interface ProvisionedTenant extends Tenant {
+  /** Outcome of the sent `promo_code`; absent when none was sent. */
+  promo?: ProvisionPromoOutcome;
+}
+
+/** `POST /tenants` 201, as the console reads it: the tenant and `data.promo` (null when no code was sent). */
+export interface ProvisionTenantResult {
+  tenant: Tenant;
+  promo: ProvisionPromoOutcome | null;
+}
+
+/** `POST /tenants/{id}/end-trial` body. */
+export interface EndTrialInput {
+  /** Refund the trial deposit (default true). Untick only for abuse: the deposit is then kept. */
+  refundTrialDeposit?: boolean;
 }
 
 export type TenantUpdate = Partial<{ plan: Plan; region: Region; notes: string | null }>;
@@ -303,5 +373,49 @@ export interface TenantDomainActivity {
 /** `DELETE /tenants/{id}/domains/addresses/{address}` body. */
 export interface RemoveTenantDomainInput {
   /** 3–500 characters; emailed to the school's Owner(s) and recorded in the audit log. */
+  reason: string;
+}
+
+// ---------- Payments policy (GET/PUT /tenants/{id}/payment-policy) ----------
+/** Per-school override of one payment mode: follow the platform default, or force it on or off. */
+export const PAYMENT_POLICIES = ['inherit', 'allow', 'deny'] as const;
+export type PaymentPolicy = (typeof PAYMENT_POLICIES)[number];
+
+/** The two ways a school can take learner payments (Stripe Connect on Coursiva's platform, or the school's own keys). */
+export type PaymentMode = 'connect' | 'own_keys';
+
+/**
+ * `GET /tenants/{id}/payment-policy`. The wire's `own_keys` key means the override of the own-keys mode; the connected
+ * account is `own_keys_account` (one key can't be both an enum and an object once snake_case becomes camelCase).
+ */
+export interface TenantPaymentPolicy {
+  connect: PaymentPolicy;
+  ownKeys: PaymentPolicy;
+  /** Why the override was last changed; null while it never was. */
+  reason: string | null;
+  updatedAt: string | null;
+  /** Platform user id of whoever last changed it. */
+  updatedBy: string | null;
+  /** What the school may use now: the override, else the platform default (Settings → Payments). */
+  effective: { connect: boolean; ownKeys: boolean };
+  /** Where each effective value comes from. */
+  sources: { connect: 'default' | 'override'; ownKeys: 'default' | 'override' };
+  /** The mode the school charges on now; null when it takes no payments. Revoking a mode never ends the active one's renewals. */
+  activeMode: PaymentMode | null;
+  /** The school's own Stripe account (masked: `acct_…AbCd`); never the keys. Null when none is connected. */
+  ownKeysAccount: {
+    accountIdMasked: string;
+    keyLast4: string;
+    status: 'pending_publishable' | 'active' | 'retired';
+    connectedAt: string;
+  } | null;
+  /** What blocks the school switching its active mode (counts on the current account). */
+  switchBlockers: { paymentPlans: number; memberships: number; disputes: number; pendingPayments: number };
+}
+
+/** `PUT /tenants/{id}/payment-policy` body (billing.manage + a recent password). `reason` is 10–500 characters. */
+export interface TenantPaymentPolicyInput {
+  connect: PaymentPolicy;
+  ownKeys: PaymentPolicy;
   reason: string;
 }

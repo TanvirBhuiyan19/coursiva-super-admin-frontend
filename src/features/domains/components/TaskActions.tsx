@@ -105,7 +105,12 @@ function CompleteTaskModal({ task, onClose }: { task: RegistrarTask; onClose: ()
   };
 
   return (
-    <Modal onClose={onClose} label={t('complete.title', { kind, domain: task.domain })} width={520}>
+    <Modal
+      onClose={onClose}
+      label={t('complete.title', { kind, domain: task.domain })}
+      width={520}
+      dirty={note.trim() !== '' || authCode !== '' || expiresAt !== ''}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -200,7 +205,7 @@ function CancelTaskModal({ task, onClose }: { task: RegistrarTask; onClose: () =
   };
 
   return (
-    <Modal onClose={onClose} label={t('cancel.title', { kind, domain: task.domain })} width={480}>
+    <Modal onClose={onClose} label={t('cancel.title', { kind, domain: task.domain })} width={480} dirty={note.trim() !== ''}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

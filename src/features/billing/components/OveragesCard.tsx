@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, Empty, ErrorState, Pagination, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, Card, Empty, ErrorState, Pagination, enterRowRef, SkTableRows } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { useCan } from '@/features/auth/useCan';
 import { money, moneyExact, moneyFine, monthName, num } from '@/lib/format';
@@ -36,7 +36,14 @@ export function OveragesCard({ page, onPage }: { page: number; onPage: (page: nu
       }
     >
       {list.isPending ? (
-        <SkeletonRows rows={4} h={20} />
+        <SkTableRows
+          template={COLS}
+          min={MIN}
+          head
+          rows={4}
+          cells={['70%', 70, 80, 50, 48, { w: 90, h: 33, r: 8 }]}
+          rowStyle={{ gap: 10, padding: '11px 0' }}
+        />
       ) : list.error ? (
         <ErrorState compact error={list.error} onRetry={() => void list.refetch()} />
       ) : !list.data.data.items.length ? (

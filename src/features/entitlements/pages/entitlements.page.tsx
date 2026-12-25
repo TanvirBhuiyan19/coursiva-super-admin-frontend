@@ -1,6 +1,19 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bar, Card, ConfirmButton, ConfirmDialog, Dot, Empty, QueryState, Screen, SkeletonRows, Toggle, TRow } from '@/components/ui';
+import {
+  Bar,
+  Card,
+  ConfirmButton,
+  ConfirmDialog,
+  Dot,
+  Empty,
+  QueryState,
+  Screen,
+  Toggle,
+  TRow,
+  LoadingRegion,
+  Skeleton,
+} from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -26,6 +39,28 @@ function formatLimit(key: LimitKey, v: number) {
   if (v === 0) return common('states.unlimited');
   if (key === 'storageGb') return v >= 1000 ? msg('limits.tb', { value: v / 1000 }) : msg('limits.gb', { value: v });
   return num(v);
+}
+
+/** Placeholder rows for the plan grid (`COLS`): a head and `rows` body rows of `pad` px padding. No region of its own. */
+function SkPlanRows({ rows, pad }: { rows: number; pad: number }) {
+  const row = (key: number, head: boolean) => (
+    <div
+      key={key}
+      className={head ? 'trow trow--head' : 'trow'}
+      style={{ gridTemplateColumns: COLS, minWidth: MIN, gap: 10, padding: head ? '12px 0 8px' : `${pad}px 0` }}
+    >
+      <Skeleton h={head ? 12 : 18} w={head ? '40%' : '60%'} />
+      {PLANS.map((p) => (
+        <Skeleton key={p} h={head ? 12 : 20} w={head ? 40 : 36} r={head ? undefined : 10} style={{ justifySelf: 'center' }} />
+      ))}
+    </div>
+  );
+  return (
+    <>
+      {row(-1, true)}
+      {Array.from({ length: rows }, (_, i) => row(i, false))}
+    </>
+  );
 }
 
 function PlanHead({ first, sticky }: { first: string; sticky?: boolean }) {
@@ -302,9 +337,19 @@ export default function EntitlementsPage() {
           <QueryState
             query={matrix}
             skeleton={
-              <Card>
-                <SkeletonRows rows={12} h={20} />
-              </Card>
+              <LoadingRegion>
+                <div className="stack" style={{ gap: 16 }}>
+                  <Card>
+                    <div className="hstack" style={{ gap: 10 }}>
+                      <Skeleton h={18} w={180} />
+                      <Skeleton h={34} w={180} r={8} style={{ marginLeft: 'auto' }} />
+                    </div>
+                  </Card>
+                  <div className="card table-scroll" style={{ padding: '6px 20px 14px' }}>
+                    <SkPlanRows rows={10} pad={9} />
+                  </div>
+                </div>
+              </LoadingRegion>
             }
           >
             {(m) => (
@@ -319,9 +364,13 @@ export default function EntitlementsPage() {
           <QueryState
             query={limits}
             skeleton={
-              <Card>
-                <SkeletonRows rows={6} />
-              </Card>
+              <LoadingRegion>
+                <section className="card table-scroll">
+                  <Skeleton h={16} w="25%" />
+                  <Skeleton h={13} w="60%" style={{ marginTop: 8, marginBottom: 8 }} />
+                  <SkPlanRows rows={6} pad={10} />
+                </section>
+              </LoadingRegion>
             }
           >
             {(rows) => <Limits rows={rows} />}

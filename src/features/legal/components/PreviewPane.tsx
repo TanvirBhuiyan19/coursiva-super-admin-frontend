@@ -1,7 +1,7 @@
 // Live preview (debounced `POST /legal/preview`) in the public pages' look, and the checklist of variables that have
 // no value (with where to fix each) or aren't variables at all.
 import { Link } from 'react-router-dom';
-import { Badge, Card, ErrorState, SkeletonRows, Spinner } from '@/components/ui';
+import { Badge, Card, ErrorState, LoadingRegion, SkText, Spinner } from '@/components/ui';
 import { useDebounced } from '@/lib/useDebounced';
 import { useLegalPreview } from '../api';
 import { useT } from '../i18n';
@@ -65,7 +65,9 @@ export function PreviewPane({
         style={{ padding: '14px 18px' }}
       >
         {q.isPending ? (
-          <SkeletonRows rows={2} h={18} />
+          <LoadingRegion>
+            <SkText lines={2} />
+          </LoadingRegion>
         ) : missing.length + unknown.length === 0 ? (
           <p className="t-sm muted" style={{ margin: 0 }}>
             {t('checklist.none')}
@@ -104,7 +106,9 @@ export function PreviewPane({
         {q.error ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />
         ) : !q.data ? (
-          <SkeletonRows rows={10} h={16} />
+          <LoadingRegion>
+            <SkText lines={10} />
+          </LoadingRegion>
         ) : (
           <div aria-busy={q.isFetching} style={{ maxHeight: '75vh', overflowY: 'auto' }}>
             <LegalDocView title={q.data.title} sections={q.data.sections} label={label} />

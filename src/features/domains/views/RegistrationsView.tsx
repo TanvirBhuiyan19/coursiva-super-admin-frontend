@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Badge, ChipGroup, Empty, ErrorState, Pagination, SkeletonRows, TRow, enterRowRef } from '@/components/ui';
+import { Badge, ChipGroup, Empty, ErrorState, Pagination, TRow, enterRowRef, SkTableRows } from '@/components/ui';
 import { formatDate } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { warm } from '@/lib/queryClient';
@@ -101,7 +101,8 @@ export default function RegistrationsView() {
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <div className="card table-scroll" aria-busy={list.isFetching}>
-          <div role="table" aria-label={t('registrations.tableLabel')} aria-rowcount={list.data?.meta.total}>
+          {list.isPending && <SkTableRows template={COLS} min={MIN} head cells={['two', '70%', { w: 64, h: 22 }, 80, 40, 56, 32]} />}
+          <div role="table" hidden={list.isPending} aria-label={t('registrations.tableLabel')} aria-rowcount={list.data?.meta.total}>
             <TRow cols={COLS} min={MIN} head>
               <div role="columnheader">{t('registrations.domain')}</div>
               <div role="columnheader">{t('registrations.tenant')}</div>
@@ -111,7 +112,6 @@ export default function RegistrationsView() {
               <div role="columnheader">{t('registrations.renewal')}</div>
               <div role="columnheader">{t('registrations.tasks')}</div>
             </TRow>
-            {list.isPending && <SkeletonRows rows={8} h={22} />}
             {rows.map((r) => {
               const mismatch = r.providerAutoRenew != null && r.providerAutoRenew !== r.autoRenew;
               return (

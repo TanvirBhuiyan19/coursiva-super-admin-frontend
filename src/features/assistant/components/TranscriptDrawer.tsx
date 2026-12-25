@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Badge, Drawer, ErrorState, SkeletonRows } from '@/components/ui';
+import { Badge, Drawer, ErrorState, LoadingRegion, Skeleton } from '@/components/ui';
 import { useCan } from '@/features/auth/useCan';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
@@ -119,7 +119,19 @@ export function TranscriptDrawer({ conversationId, onClose }: { conversationId: 
   return (
     <Drawer onClose={onClose} width={520} label={t('transcript.label')}>
       {q.isPending ? (
-        <SkeletonRows rows={10} h={20} />
+        <LoadingRegion>
+          <div className="stack" style={{ gap: 14 }}>
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton
+                key={i}
+                h={i % 2 ? 44 : 60}
+                w={i % 2 ? '70%' : '85%'}
+                r={12}
+                style={i % 2 ? { alignSelf: 'flex-end' } : undefined}
+              />
+            ))}
+          </div>
+        </LoadingRegion>
       ) : q.error ? (
         <>
           <div className="hstack" style={{ justifyContent: 'flex-end' }}>

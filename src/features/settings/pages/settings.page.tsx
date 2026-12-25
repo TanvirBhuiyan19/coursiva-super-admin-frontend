@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Card, QueryState, Screen, SkeletonRows } from '@/components/ui';
+import { QueryState, Screen, LoadingRegion, SkForm } from '@/components/ui';
 import { SectionedPage } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
 import { useSection } from '@/lib/useSection';
@@ -9,6 +9,7 @@ import { BrandAssetsCard } from '../components/BrandAssetsCard';
 import { DocumentPreviewCard } from '../components/DocumentPreviewCard';
 import { GoogleOneTapCard } from '../components/GoogleOneTapCard';
 import { IntegrationsCard } from '../components/IntegrationsCard';
+import { PaymentsCard } from '../components/PaymentsCard';
 import { changedFromDefault, SCREEN_SECTIONS, SECTION_ICONS, type ScreenSection } from '../components/sectionConfig';
 import { SettingsSectionForm } from '../components/SettingsSectionForm';
 import { TaxCard } from '../components/TaxCard';
@@ -56,15 +57,17 @@ export default function SettingsPage() {
           <AppearanceCard />
         ) : active === 'tax' ? (
           <TaxCard />
+        ) : active === 'payments' ? (
+          <PaymentsCard />
         ) : active === 'integrations' ? (
           <IntegrationsCard />
         ) : (
           <QueryState
             query={settings}
             skeleton={
-              <Card>
-                <SkeletonRows rows={6} />
-              </Card>
+              <LoadingRegion>
+                <SkForm groups={1} fields={6} />
+              </LoadingRegion>
             }
           >
             {(s) => (

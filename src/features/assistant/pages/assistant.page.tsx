@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Screen, SkeletonRows } from '@/components/ui';
+import { Screen, LoadingRegion, SkTable } from '@/components/ui';
 import { SectionedPage } from '@/components/ui/Sectioned';
 import { useT } from '../i18n';
 
@@ -43,7 +43,13 @@ export default function AssistantPage() {
         label={t('areas.label')}
         href={pathOfArea}
       >
-        <Suspense fallback={<SkeletonRows rows={8} h={22} />}>
+        <Suspense
+          fallback={
+            <LoadingRegion>
+              <SkTable cols={['2fr', '1fr', '1fr', 90]} rows={6} />
+            </LoadingRegion>
+          }
+        >
           <Routes>
             <Route path="gaps" element={<GapsView />} />
             <Route path="articles" element={<ArticlesView />} />

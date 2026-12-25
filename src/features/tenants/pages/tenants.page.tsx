@@ -12,11 +12,12 @@ import {
   Empty,
   ErrorState,
   Pagination,
+  LoadingRegion,
   Screen,
-  Skeleton,
-  SkeletonRows,
+  SkKpis,
   TRow,
   enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { Can } from '@/features/auth/Can';
 import { useCan } from '@/features/auth/useCan';
@@ -143,26 +144,25 @@ export default function TenantsPage() {
 
   return (
     <Screen max={1250} label={t('directory.title')}>
-      <div className="grid-kpi">
-        {portfolio
-          ? portfolio.map(([label, val, sub]) => (
-              <div key={label} className="card card--tight">
-                <div className="kpi-label">{label}</div>
-                <div className="kpi-value kpi-value--sm">
-                  <CountUp value={val} />
-                </div>
-                <div className="kpi-sub" style={{ marginTop: 2 }}>
-                  {sub}
-                </div>
+      {portfolio ? (
+        <div className="grid-kpi">
+          {portfolio.map(([label, val, sub]) => (
+            <div key={label} className="card card--tight">
+              <div className="kpi-label">{label}</div>
+              <div className="kpi-value kpi-value--sm">
+                <CountUp value={val} />
               </div>
-            ))
-          : Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="card card--tight">
-                <Skeleton h={12} w="40%" />
-                <Skeleton h={24} w="60%" style={{ marginTop: 8 }} />
+              <div className="kpi-sub" style={{ marginTop: 2 }}>
+                {sub}
               </div>
-            ))}
-      </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
+      )}
 
       {/* One toolbar: segment, plan and status filters on the start side; search and export on the end side. */}
       <div className="toolbar">
@@ -247,7 +247,15 @@ export default function TenantsPage() {
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <div className="card table-scroll" aria-busy={list.isFetching}>
-          <div role="table" aria-label={t('directory.table.label')} aria-rowcount={list.data?.meta.total}>
+          {list.isPending && (
+            <SkTableRows
+              template={COLS}
+              min={900}
+              head
+              cells={['check', 'avatar', 'two', 56, 40, 56, '70%', 64, { w: 56, h: 22 }, { w: 56, h: 22 }]}
+            />
+          )}
+          <div role="table" hidden={list.isPending} aria-label={t('directory.table.label')} aria-rowcount={list.data?.meta.total}>
             <TRow cols={COLS} min={900} head>
               <div role="columnheader">
                 <input
@@ -278,7 +286,6 @@ export default function TenantsPage() {
               <div role="columnheader">{t('directory.table.health')}</div>
               <div role="columnheader">{t('directory.table.status')}</div>
             </TRow>
-            {list.isPending && <SkeletonRows rows={8} h={22} />}
             {rows.map((tn) => (
               // Row click is a mouse shortcut; the tenant name link is the keyboard/AT target.
               // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus

@@ -12,7 +12,6 @@ import {
   Input,
   Modal,
   Select,
-  SkeletonRows,
   Spinner,
   Textarea,
   Toggle,
@@ -29,6 +28,7 @@ import {
   useUptimeChecks,
 } from '../api';
 import { formatClock, formatValue } from '../format';
+import { SkDataTable, SkItems } from './Sk';
 import { useT } from '../i18n';
 import { U } from '../keys';
 import { localZone, zoneOptions } from '../lib';
@@ -59,6 +59,8 @@ function CheckModal({ check, onClose }: { check: MonitoringUptimeCheck | null; o
   const [interval, setInterval] = useState<CheckInterval>(check?.interval ?? '1m');
   const [component, setComponent] = useState(check?.component ?? 'probe');
   const [enabled, setEnabled] = useState(check?.enabled ?? true);
+  const snapshot = JSON.stringify([name, url, module, interval, component, enabled]);
+  const [initialSnapshot] = useState(snapshot);
   const err = errorsOf(save.error);
   const general = generalOf(save.error);
   const title = check ? t('settings.checks.titleEdit', { name: check.name }) : t('settings.checks.titleNew');
@@ -73,7 +75,7 @@ function CheckModal({ check, onClose }: { check: MonitoringUptimeCheck | null; o
       },
     );
   return (
-    <Modal onClose={onClose} label={title} width={560}>
+    <Modal onClose={onClose} label={title} width={560} dirty={snapshot !== initialSnapshot}>
       <form
         className="stack"
         style={{ gap: 12 }}
@@ -209,7 +211,12 @@ export function UptimeChecks({ canManage }: { canManage: boolean }) {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !d ? (
-        <SkeletonRows rows={3} />
+        <SkDataTable
+          widths={['minmax(0, 1.1fr)', 'minmax(0, 2fr)', 'minmax(0, 1.1fr)', '80px', 'minmax(0, 1.4fr)', ...(canManage ? ['150px'] : [])]}
+          min={720}
+          rows={3}
+          cells={['two', '85%', '70%', 40, '70%', ...(canManage ? [{ w: 130, h: 33, r: 8 }] : [])]}
+        />
       ) : d.checks.length === 0 ? (
         <Empty>{t('settings.checks.none')}</Empty>
       ) : (
@@ -326,7 +333,12 @@ function MaintenanceModal({ checks, onClose }: { checks: MonitoringUptimeCheck[]
       },
     );
   return (
-    <Modal onClose={onClose} label={t('settings.maintenance.schedule')} width={560}>
+    <Modal
+      onClose={onClose}
+      label={t('settings.maintenance.schedule')}
+      width={560}
+      dirty={comment.trim() !== '' || components.trim() !== '' || scope !== 'all' || checkIds.length > 0 || weekly || days.length > 0}
+    >
       <form
         className="stack"
         style={{ gap: 12 }}
@@ -541,7 +553,7 @@ export function Maintenance({ canManage }: { canManage: boolean }) {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
-        <SkeletonRows rows={2} />
+        <SkItems rows={2} />
       ) : q.data.length === 0 ? (
         <Empty>{t('settings.maintenance.none')}</Empty>
       ) : (

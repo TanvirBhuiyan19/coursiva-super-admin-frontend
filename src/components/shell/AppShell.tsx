@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { screenForPath } from '@/app/screens';
+import { screenForPath, skeletonFor } from '@/app/screens';
 import { useSession } from '@/features/auth/api';
 import { IdleLock } from '@/features/auth/IdleLock';
 import { isIdleLocked } from '@/features/auth/useIdleLock';
@@ -10,7 +10,7 @@ import { ProvisionTenantModal } from '@/features/tenants';
 import { lazyWithPreload, whenIdle } from '@/lib/lazy';
 import { configureSounds, installClickSounds } from '@/lib/sounds';
 import { useUi } from '@/store/ui';
-import { SkeletonRows } from '../ui/Misc';
+import { PageSkeleton } from '../ui';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import Toasts from './Toasts';
@@ -116,7 +116,7 @@ export default function AppShell() {
             <Suspense
               fallback={
                 <div className="screen">
-                  <SkeletonRows rows={8} h={22} />
+                  <PageSkeleton kind={skeletonFor(pathname)} />
                 </div>
               }
             >

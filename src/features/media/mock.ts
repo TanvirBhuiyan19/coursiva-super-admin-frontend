@@ -221,12 +221,28 @@ const PIPELINE: StorageSettings['pipeline'] = [
   { step: 'Archive', description: 'Masters → Glacier Deep Archive after lifecycle window', healthy: true },
 ];
 
-const STORAGE_STATS = [
-  { label: 'Video stored', value: '38.4 TB' },
-  { label: 'Delivered · 30d', value: '182 TB' },
-  { label: 'Egress cost · 30d', value: '$0 (R2)' },
-  { label: 'Est. monthly savings vs S3+CloudFront', value: '$14,890' },
+/** The API's fixed category order and labels (Go quota.Categories / Laravel TenantQuota::STORAGE_CATEGORIES). */
+const STORAGE_CATEGORIES: [key: string, label: string][] = [
+  ['images', 'Images'],
+  ['video_audio', 'Video & audio'],
+  ['documents', 'Documents & files'],
+  ['uploads', 'Uploads (forms & assignments)'],
+  ['scorm', 'SCORM & xAPI'],
+  ['other', 'Other (exports & imports)'],
 ];
+const FOOTPRINT_TOP = 5;
+/** Server-side twin of Go `HumanBytes` (decimal units, en-US): the "Stored" stat is server text. */
+function humanBytes(b: number) {
+  if (b < 1000) return `${b} B`;
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+  let v = b / 1000;
+  let i = 0;
+  while (i < units.length - 1 && Math.round(v * (v < 100 ? 10 : 1)) / (v < 100 ? 10 : 1) >= 1000) {
+    v /= 1000;
+    i++;
+  }
+  return `${v < 100 ? v.toFixed(1) : Math.round(v)} ${units[i]!}`;
+}
 
 // ---------- Media-only settings ----------
 interface MediaStore {
@@ -246,13 +262,18 @@ interface MediaStore {
   archiveAfterDays: number;
   renditionLadder: RenditionLadder;
   directUploads: boolean;
-  footprint: { tenantId: string; storageTb: number; bandwidthTb: number }[];
-  othersFootprint: { storageTb: number; bandwidthTb: number };
+  /** Last storage measure per school (tenant_storage): bytes per category in STORAGE_CATEGORIES order. */
+  storageMeasures: { tenantId: string; breakdown: number[]; measuredAt: string; bandwidthGb: number | null }[];
+  /** The platform's own files: image masters + legacy images, and backups. */
+  platformImagesBytes: number;
+  platformBackupsBytes: number;
+  /** When "Recalculate now" last queued measures (a second click within a minute finds them already queued). */
+  storageMeasureQueuedAt?: string | null;
 }
 
 const cred = (connection: string, values: Record<string, string>, verifiedAt: string) => ({ connection, values, verifiedAt });
 
-export const mediaStore = singleton<MediaStore>('mediaSettings', () => ({
+export const mediaStore = singleton<MediaStore>('mediaSettings.v2', () => ({
   liveRoomPoliciesOff: [],
   liveRoomUsage: [
     { tenantId: 'tn_amplify', usedMinutes: 1840 },
@@ -298,12 +319,47 @@ export const mediaStore = singleton<MediaStore>('mediaSettings', () => ({
   archiveAfterDays: 90,
   renditionLadder: 'standard',
   directUploads: true,
-  footprint: [
-    { tenantId: 'tn_devpath', storageTb: 9.8, bandwidthTb: 41 },
-    { tenantId: 'tn_peak', storageTb: 7.2, bandwidthTb: 38 },
-    { tenantId: 'tn_nordic', storageTb: 6.4, bandwidthTb: 31 },
+  storageMeasures: [
+    {
+      tenantId: 'tn_devpath',
+      breakdown: [41_230_118_402, 1_812_400_551_210, 9_880_201_337, 412_009_118, 2_100_448_090, 88_120_004],
+      measuredAt: ago({ m: 2 }),
+      bandwidthGb: 4100,
+    },
+    {
+      tenantId: 'tn_peak',
+      breakdown: [12_004_551_920, 702_118_400_200, 3_220_118_002, 90_412_337, 0, 12_004_118],
+      measuredAt: ago({ m: 4 }),
+      bandwidthGb: 3800,
+    },
+    {
+      tenantId: 'tn_nordic',
+      breakdown: [8_442_100_337, 411_920_330_118, 1_200_400_118, 1_118_402_220, 840_120_337, 0],
+      measuredAt: ago({ m: 9 }),
+      bandwidthGb: null,
+    },
+    {
+      tenantId: 'tn_amplify',
+      breakdown: [2_118_400_337, 96_420_118_002, 640_220_118, 22_118_402, 0, 4_118_220],
+      measuredAt: ago({ m: 12 }),
+      bandwidthGb: 620,
+    },
+    {
+      tenantId: 'tn_bloom',
+      breakdown: [1_004_220_118, 12_400_118_337, 220_118_402, 0, 0, 0],
+      measuredAt: ago({ m: 31 }),
+      bandwidthGb: 140,
+    },
+    {
+      tenantId: 'tn_kodo',
+      breakdown: [402_118_220, 1_220_402_118, 88_402_337, 4_220_118, 0, 0],
+      measuredAt: ago({ h: 1 }),
+      bandwidthGb: null,
+    },
   ],
-  othersFootprint: { storageTb: 15, bandwidthTb: 72 },
+  platformImagesBytes: 1_842_118_402,
+  platformBackupsBytes: 64_220_118_337,
+  storageMeasureQueuedAt: null,
 }));
 
 // ---------- Resources ----------
@@ -394,21 +450,84 @@ function drm(): DrmSettings {
   };
 }
 
+const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+const tb = (b: number) => Math.round(b / 1e9) / 1000;
+
 function storage(): StorageSettings {
   const s = mediaStore.get();
-  const named = s.footprint.flatMap((row) => {
-    const t = tenants.find(row.tenantId);
-    return t ? [{ tenantId: t.id, name: t.name, storageTb: row.storageTb, bandwidthTb: row.bandwidthTb }] : [];
-  });
-  const others = Math.max(0, tenants.all().length - named.length);
+  const measures = s.storageMeasures
+    .flatMap((m) => {
+      const t = tenants.find(m.tenantId);
+      return t ? [{ ...m, name: t.name, bytes: sum(m.breakdown) }] : [];
+    })
+    .sort((a, b) => b.bytes - a.bytes || a.tenantId.localeCompare(b.tenantId));
+  const tenantsBytes = sum(measures.map((m) => m.bytes));
+  const breakdown = STORAGE_CATEGORIES.map(([key, label], i) => ({ key, label, bytes: sum(measures.map((m) => m.breakdown[i] ?? 0)) }));
+  const platformBytes = s.platformImagesBytes + s.platformBackupsBytes;
+  const storedBytes = tenantsBytes + platformBytes;
+  const bw = measures.filter((m) => m.bandwidthGb !== null);
+  const totalGb = sum(bw.map((m) => m.bandwidthGb ?? 0));
+  const top = measures.slice(0, FOOTPRINT_TOP);
+  const rest = measures.slice(FOOTPRINT_TOP);
+  const times = measures.map((m) => m.measuredAt).sort();
+  const footprint: StorageSettings['footprint'] = top.map((m) => ({
+    tenantId: m.tenantId,
+    name: m.name,
+    storageBytes: m.bytes,
+    breakdown: STORAGE_CATEGORIES.map(([key], i) => ({ key, bytes: m.breakdown[i] ?? 0 })),
+    measuredAt: m.measuredAt,
+    bandwidthGb: m.bandwidthGb,
+    storageTb: tb(m.bytes),
+    bandwidthTb: m.bandwidthGb === null ? null : m.bandwidthGb / 1000,
+  }));
+  if (rest.length) {
+    const restBw = rest.filter((m) => m.bandwidthGb !== null);
+    const restGb = restBw.length ? sum(restBw.map((m) => m.bandwidthGb ?? 0)) : null;
+    const restBytes = sum(rest.map((m) => m.bytes));
+    footprint.push({
+      tenantId: null,
+      name: 'All other tenants',
+      storageBytes: restBytes,
+      breakdown: null,
+      measuredAt: null,
+      bandwidthGb: restGb,
+      storageTb: tb(restBytes),
+      bandwidthTb: restGb === null ? null : restGb / 1000,
+      tenants: rest.length,
+    });
+  }
   return {
-    stats: STORAGE_STATS,
+    stats: [
+      { label: 'Stored', value: humanBytes(storedBytes) },
+      { label: 'Backends connected', value: String(CONNECTIONS.filter((c) => c.kind === 'storage' && toConnection(c).connected).length) },
+    ],
+    storedBytes,
+    tenantsBytes,
+    tenantsMeasured: measures.length,
+    breakdown,
+    platform: {
+      bytes: platformBytes,
+      breakdown: [
+        { key: 'images', label: 'Images', bytes: s.platformImagesBytes },
+        { key: 'backups', label: 'Backups', bytes: s.platformBackupsBytes },
+      ],
+    },
+    measuredAt: times.length ? { oldest: times[0]!, newest: times.at(-1)! } : null,
+    bandwidth: bw.length
+      ? { measured: true, totalGb, period: new Date().toISOString().slice(0, 7), schoolsMeasured: bw.length, reason: null }
+      : {
+          measured: false,
+          totalGb: null,
+          period: new Date().toISOString().slice(0, 7),
+          schoolsMeasured: 0,
+          reason: 'No bandwidth snapshot this month: connect Cloudflare (DNS zone) so the daily usage snapshot can read edge traffic.',
+        },
     backends: CONNECTIONS.filter((c) => c.kind === 'storage').map(toConnection),
     pipeline: PIPELINE,
     archiveAfterDays: s.archiveAfterDays,
     renditionLadder: s.renditionLadder,
     directUploads: s.directUploads,
-    footprint: [...named, { tenantId: null, name: `All others (${others})`, ...s.othersFootprint }],
+    footprint,
   };
 }
 
@@ -631,6 +750,26 @@ export const handlers = [
         recordAudit(`${body.directUploads ? 'Enabled' : 'Disabled'} direct-to-bucket uploads`, 'Security');
       }
       return ok(storage());
+    }),
+  ),
+
+  // Recalculate now: queues a measure for every school; one already queued (within the minute) is not queued twice.
+  // The mock completes the measure at once (the real one lands within seconds).
+  http.post(
+    route('/media/storage/measure'),
+    handle(() => {
+      authorize('platform.manage');
+      const s = mediaStore.get();
+      const schools = tenants.all().length;
+      const pending = s.storageMeasureQueuedAt != null && Date.now() - new Date(s.storageMeasureQueuedAt).getTime() < 60_000;
+      const queued = pending ? 0 : schools;
+      const now = new Date().toISOString();
+      mediaStore.patch({
+        storageMeasureQueuedAt: pending ? s.storageMeasureQueuedAt : now,
+        storageMeasures: s.storageMeasures.map((m) => ({ ...m, measuredAt: now })),
+      });
+      recordAudit(`Recalculated storage usage (${queued} of ${schools} schools queued)`, 'Security');
+      return ok({ queued, schools }, 202);
     }),
   ),
 

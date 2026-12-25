@@ -1,5 +1,6 @@
 // API resources for /settings — platform-wide configuration shared by every staff member.
 // Personal appearance (brand colour, light/dark) is client-only and never sent to the API.
+import type { ImageDescriptor } from '@/lib/api/types';
 import type { Plan } from '@/lib/domain';
 
 export const SESSION_HOURS = [4, 8, 12, 24] as const;
@@ -25,8 +26,12 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 export const DATA_REGIONS = ['US', 'EU', 'APAC'] as const;
 export type DataRegion = (typeof DATA_REGIONS)[number];
 
-/** Who bills schools' subscriptions for new checkouts. Paddle and Lemon Squeezy are merchants of record. */
-export const BILLING_PROVIDERS = ['stripe', 'paddle', 'lemon_squeezy'] as const;
+/** What the marketing site's header, mobile menu, footer and checkout show (the same four choices as a school's header Brand). */
+export const MARKETING_BRANDS = ['auto', 'logo', 'name', 'logo_name'] as const;
+export type MarketingBrand = (typeof MARKETING_BRANDS)[number];
+
+/** Who bills schools' subscriptions for new checkouts. Paddle is a merchant of record. */
+export const BILLING_PROVIDERS = ['stripe', 'paddle'] as const;
 /** Paper size of invoice and credit note PDFs: `auto` = Letter for schools in North America, else A4. */
 export const PAPER_SIZES = ['auto', 'a4', 'letter'] as const;
 export type PaperSize = (typeof PAPER_SIZES)[number];
@@ -40,6 +45,8 @@ export interface BrandAsset {
   slot: BrandAssetSlot;
   /** Public URL, or null when not uploaded. */
   url: string | null;
+  /** The master's descriptor (README → Image descriptors); null for none or a legacy file. */
+  image?: ImageDescriptor | null;
   updatedAt: string | null;
 }
 
@@ -72,6 +79,11 @@ export interface PlatformSettings {
   footerText: string;
   /** Accent colour of the platform's invoice and credit note PDFs (#RRGGBB); the logo is the Logo brand asset. */
   documentAccentColor: string;
+  /**
+   * The marketing site's brand (`GET /marketing/branding` → `brand`): `auto` (default) the logo when uploaded, else the
+   * platform name · `logo` the logo alone · `name` the platform name alone · `logo_name` both. No logo = the name.
+   */
+  marketingBrand: MarketingBrand;
   brandAssets: BrandAsset[];
 
   // Legal
@@ -101,13 +113,16 @@ export interface PlatformSettings {
    */
   trialDays: number;
   /**
-   * Sign-up needs a verified card before the trial starts (a refunded card check). Off restores card-less trials,
+   * Checkout needs a card before the trial starts (the trial deposit is charged to it). Off restores card-less trials,
    * which pause at the trial's end until a card is added. Section `signup`.
    */
   trialRequiresCard: boolean;
   /**
-   * The card check's amount in minor units of `billingCurrency`, 50–500 (Stripe's minimum is 50 = $0.50 in USD);
-   * always refunded. Shown as `amount / 100` in that currency.
+   * The trial deposit ("Trial deposit" in the UI; key unchanged) in minor units of `billingCurrency`: 0 (no deposit: the
+   * card is checked, not charged) or 50–10000, default 100 (Stripe's minimum is 50 = $0.50 in USD; Paddle adds tax on top).
+   * New sign-ups only. Charged at checkout, credited to the first payment after tax, refunded when
+   * the trial is cancelled / the school is closed in its trial / staff end the trial with a refund. Shown as
+   * `amount / 100` in that currency.
    */
   cardCheckAmount: number;
   /** Read-only ISO 4217 code Coursiva bills schools in (`USD` today; backend config). Ignored by `PATCH`. */
@@ -231,9 +246,12 @@ export interface GoogleOneTapSetup {
   schoolsEnabled: boolean;
   /** Learners are offered One Tap on at least one listed school site now. */
   offeredToLearners: boolean;
-  /** The marketing site's origin (always eligible), or null when not configured. */
+  /**
+   * Always null: One Tap is for school sites only (the marketing site has no sign-in). Kept so older clients don't
+   * break.
+   */
   marketingOrigin: string | null;
-  /** The marketing origin, then each listed host's origin — the Google client's Authorized JavaScript origins. */
+  /** Each listed school host's origin — the Google client's Authorized JavaScript origins. */
   javascriptOrigins: string[];
   /** The Google client's Authorized redirect URI. */
   redirectUri: string;
@@ -293,6 +311,54 @@ export interface TaxRegion {
   expiresAt: string | null;
 }
 
+/** `GET /settings/payments`: which ways schools may take learner payments, by default (a school can be overridden). */
+export interface PaymentsSettings {
+  schoolModes: { connect: boolean; ownKeys: boolean };
+}
+
+/** `PUT /settings/payments`: both modes and why (10–500 characters, audited). */
+export interface PaymentsSettingsUpdate extends PaymentsSettings {
+  reason: string;
+}
+
+/** The image CDN that resizes stored masters for srcsets: Cloudflare Image Transformations (default) or Bunny Optimizer. */
+export type ImageDeliveryProvider = 'cloudflare' | 'bunny';
+
+/** `GET /settings/image-delivery` (Video & storage → Storage → Image delivery). */
+export interface ImageDelivery {
+  provider: ImageDeliveryProvider;
+  /** The public host name serving the public assets bucket (no scheme, port or path); null when unset. */
+  host: string | null;
+  enabled: boolean;
+  /** WebP quality of every edge-resized image, 60–90 (default 80). */
+  quality: number;
+  /** The API runs in production: delivery off there means full-size masters everywhere (the card warns). */
+  production: boolean;
+  /** The probe URL Verify requests (null without a host). */
+  probeUrl: string | null;
+  /** A Bunny API key (for cache purges) is stored. The key itself is write-only and never returned. */
+  hasBunnyApiKey: boolean;
+}
+
+/** `PUT /settings/image-delivery` (platform.manage + a recent password). */
+export interface ImageDeliveryUpdate {
+  provider?: ImageDeliveryProvider;
+  host?: string | null;
+  enabled?: boolean;
+  /** 60–90; applies on the next page load. */
+  quality?: number;
+  /** Write-only: replaces the stored Bunny API key used for cache purges (absent → kept). Never read back. */
+  bunnyApiKey?: string;
+}
+
+/** `POST /settings/image-delivery/verify`: the probe requested through the CDN. */
+export interface ImageDeliveryVerify {
+  ok: boolean;
+  resized: boolean;
+  reason: string | null;
+  url: string;
+}
+
 /** POST /settings/tax/regions. `activeFrom` is an ISO date (default: now). */
 export interface TaxRegistrationInput {
   country: string;
@@ -313,7 +379,7 @@ export interface TaxSettings {
   regions: TaxRegion[];
   /** Stripe answered (false: not connected or unreachable). */
   registrationsAvailable: boolean;
-  /** `paddle` or `lemon_squeezy` when a merchant of record collects tax itself (the toggles don't apply), else null. */
+  /** `paddle` when a merchant of record collects tax itself (the toggles don't apply), else null. */
   handledBy: string | null;
 }
 

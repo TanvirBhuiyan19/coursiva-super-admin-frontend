@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Badge, Card, ChipGroup, Dot, Empty, QueryState, Screen, SkeletonRows, enterRowRef } from '@/components/ui';
+import { Badge, Card, ChipGroup, Dot, Empty, QueryState, Screen, enterRowRef, LoadingRegion, Skeleton } from '@/components/ui';
 import { pathOf } from '@/app/screens';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { hasBrandLogo } from '@/components/ui/brandMarks';
@@ -117,6 +117,37 @@ function Group({
   );
 }
 
+/** Placeholder for `Catalogue`: the finder card, then two groups of three-line capability rows (about 80 px each). */
+function SkCatalogue() {
+  return (
+    <LoadingRegion>
+      <div className="stack" style={{ gap: 16 }}>
+        <Card tight>
+          <div className="hstack" style={{ gap: 10 }}>
+            <Skeleton h={34} w={300} r={8} />
+            <Skeleton h={34} w={280} r={8} style={{ marginLeft: 'auto' }} />
+          </div>
+        </Card>
+        {[0, 1].map((g) => (
+          <Card key={g}>
+            <Skeleton h={16} w="25%" style={{ marginBottom: 6 }} />
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="row" style={{ alignItems: 'flex-start', gap: 14, padding: '12px 0' }}>
+                <div className="stack" style={{ flex: 1, gap: 0, minWidth: 0 }}>
+                  <Skeleton h={16} w="35%" />
+                  <Skeleton h={13} w="70%" style={{ marginTop: 3 }} />
+                  <Skeleton h={11} w="30%" style={{ marginTop: 5 }} />
+                </div>
+                <Skeleton h={20} w={36} r={10} />
+              </div>
+            ))}
+          </Card>
+        ))}
+      </div>
+    </LoadingRegion>
+  );
+}
+
 function Catalogue({ a }: { a: Availability }) {
   const t = useT();
   const tc = useCommonT();
@@ -191,7 +222,7 @@ export default function AvailabilityPage() {
           </Link>
         </p>
       </Card>
-      <QueryState query={query} skeleton={<SkeletonRows rows={8} />}>
+      <QueryState query={query} skeleton={<SkCatalogue />}>
         {(a) => <Catalogue a={a} />}
       </QueryState>
     </Screen>

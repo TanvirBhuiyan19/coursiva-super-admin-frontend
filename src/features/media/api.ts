@@ -10,6 +10,7 @@ import type {
   LiveRoomSettings,
   LiveRoomUsage,
   LiveRoomUpdate,
+  StorageMeasureResult,
   StorageSettings,
   StorageUpdate,
 } from './types';
@@ -48,10 +49,14 @@ export const useDrm = () =>
     queryFn: ({ signal }) => api.get<Resource<DrmSettings>>('/media/drm', { signal }).then((r) => r.data),
   });
 
+/** Usage is measured within seconds of each upload or delete, so the card polls while the tab is visible. */
+export const STORAGE_REFRESH_MS = 30_000;
 export const useStorage = () =>
   useQuery({
     queryKey: mediaKeys.storage(),
     queryFn: ({ signal }) => api.get<Resource<StorageSettings>>('/media/storage', { signal }).then((r) => r.data),
+    refetchInterval: STORAGE_REFRESH_MS,
+    refetchIntervalInBackground: false,
   });
 
 // ---------- Mutations ----------
@@ -117,6 +122,18 @@ export function useRotateDrmKeys() {
       api.post<Resource<DrmSettings>>('/media/drm/rotate-keys', immediate ? { immediate: true } : undefined).then((r) => r.data),
     onSuccess: (s) => {
       qc.setQueryData(mediaKeys.drm(), s);
+      void qc.invalidateQueries({ queryKey: ['audit'] });
+    },
+  });
+}
+
+/** Recalculate now: queues a storage measure for every active school (rate-limited, audited). */
+export function useMeasureStorage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<Resource<StorageMeasureResult>>('/media/storage/measure').then((r) => r.data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: mediaKeys.storage() });
       void qc.invalidateQueries({ queryKey: ['audit'] });
     },
   });

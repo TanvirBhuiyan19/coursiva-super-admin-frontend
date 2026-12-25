@@ -1,17 +1,5 @@
 import { useState } from 'react';
-import {
-  Badge,
-  Bar,
-  Card,
-  ConfirmButton,
-  Empty,
-  ErrorState,
-  Pagination,
-  Screen,
-  SkeletonRows,
-  Spinner,
-  enterRowRef,
-} from '@/components/ui';
+import { Badge, Bar, Card, ConfirmButton, Empty, ErrorState, Pagination, Screen, Spinner, enterRowRef, SkTableRows } from '@/components/ui';
 import { useUrlState } from '@/lib/useUrlState';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -159,7 +147,15 @@ export default function ApiPage() {
             }
           >
             {keys.isPending ? (
-              <SkeletonRows rows={3} h={24} />
+              <div className="table-scroll">
+                <SkTableRows
+                  template="200px minmax(60px,90px) minmax(0,1fr) 110px 120px"
+                  min={640}
+                  rows={3}
+                  rowStyle={{ gap: 14, padding: '12px 0' }}
+                  cells={['two', { w: 60, h: 22, r: 11 }, '60%', 90, { w: 90, h: 33, r: 8 }]}
+                />
+              </div>
             ) : keys.error ? (
               <ErrorState compact error={keys.error} onRetry={() => void keys.refetch()} />
             ) : keys.data.data.length === 0 ? (
@@ -183,7 +179,15 @@ export default function ApiPage() {
         <SectionPanel active={section === 'webhooks'}>
           <Card title={t('webhooks.title')}>
             {hooks.isPending ? (
-              <SkeletonRows rows={3} h={24} />
+              <div className="table-scroll">
+                <SkTableRows
+                  template="minmax(0,1fr) 110px 120px"
+                  min={560}
+                  rows={3}
+                  rowStyle={{ gap: 14, padding: '12px 0' }}
+                  cells={['two', 80, { w: 90, h: 33, r: 8 }]}
+                />
+              </div>
             ) : hooks.error ? (
               <ErrorState compact error={hooks.error} onRetry={() => void hooks.refetch()} />
             ) : hooks.data.data.endpoints.length === 0 ? (
@@ -234,7 +238,15 @@ export default function ApiPage() {
         <SectionPanel active={section === 'failed'}>
           <Card title={t('webhooks.failedTitle')}>
             {hooks.isPending ? (
-              <SkeletonRows rows={3} h={24} />
+              <div className="table-scroll">
+                <SkTableRows
+                  template="minmax(0,1fr) 120px 120px 120px"
+                  min={700}
+                  rows={3}
+                  rowStyle={{ gap: 14, padding: '12px 0' }}
+                  cells={['two', 80, 80, { w: 90, h: 33, r: 8 }]}
+                />
+              </div>
             ) : hooks.error ? (
               <ErrorState compact error={hooks.error} onRetry={() => void hooks.refetch()} />
             ) : hooks.data.data.failedDeliveries.length ? (

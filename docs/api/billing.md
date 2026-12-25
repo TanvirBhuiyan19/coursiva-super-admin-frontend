@@ -37,7 +37,7 @@ Paginated `Invoice[]`, newest first.
 | `tenant`           | Tenant id: only that school's invoices (the tenant drawer's "View all invoices" opens `/revenue?tenant={id}`). Unknown id → empty page. |
 | `page`, `per_page` | Standard                                                                                                                                |
 
-`Invoice`: `id, number, tenant_id, tenant_name, plan, amount, issued_at, status, attempts, next_retry_at (null when paused or settled), dunning_paused, provider, credited, creditable`.
+`Invoice`: `id, number, tenant_id, tenant_name, plan, amount, issued_at, status, attempts, next_retry_at (null when paused or settled), dunning_paused, provider, credited, creditable, purpose`. `purpose`: `standard` · `deposit` (a checkout's trial deposit receipt, never revenue).
 
 `status`: `Paid` · `Past due` · `Waived` · `Void` (cancelled) · `Open` (issued, not charged yet) · and, for a paid invoice
 with issued credit notes, `Partially credited` · `Credited` · `Partially refunded` · `Refunded` (`Refunded` = every note
@@ -45,10 +45,10 @@ was a refund and the invoice is fully credited; `Partially refunded` = only refu
 issued credit notes; `creditable` = dollars that can still be credited or refunded (`0` unless paid; a pending refund
 holds its amount). The same `Invoice` shape comes back from retry / waive / dunning.
 
-`provider`: `paddle` · `lemon_squeezy` · `null`. Non-null when a merchant of record billed the invoice (schools that
+`provider`: `paddle` · `null` (an old invoice may still say `lemon_squeezy`: Lemon Squeezy is retired, shown as "Lemon Squeezy (retired)", history only). Non-null when a merchant of record billed the invoice (schools that
 checked out while `billing_provider` pointed at it — see [settings.md](settings.md#billing_provider)); `null` for
 Coursiva's own Stripe invoices. The provider retries its invoices on its own schedule, so the console can't act on them
-(below): the Revenue screen shows a "Billed by Paddle" / "Billed by Lemon Squeezy" tag on those rows and disables
+(below): the Revenue screen shows a "Billed by Paddle" tag on those rows and disables
 Retry, Pause and Waive.
 
 ### `GET /billing/dunning`
@@ -68,7 +68,6 @@ failure first, one page at a time: `page`, `per_page` (max 100, default 25); `me
 
 All three return `{ data: Invoice }`, 404 for an unknown id, and `422 { status }` unless the invoice is `Past due`.
 For a provider invoice they answer `422 { status }`: `{number} is billed by Paddle, which retries it on its own schedule. Manage it in Paddle.`
-(`Lemon Squeezy` likewise).
 
 ### Credit notes and refunds
 
@@ -89,17 +88,17 @@ request's `amount` / `lines[].amount` and the response's `creditable_minor`.
 | `credit_notes`               | `CreditNote[]`, oldest first, pending and failed included                                                                                    |
 | `credit_options`             | `{ credit: { available, reason }, refund: { available, reason } }` — `reason` is `""` when available, otherwise a sentence the console shows |
 
-`credit_options` reasons: a merchant-of-record school — refund `Lemon Squeezy billed INV-1003: refund it in the Lemon
-Squeezy dashboard. The refund is recorded here when Lemon Squeezy reports it.`, credit `Lemon Squeezy bills this school,
-so account credit wouldn’t be used. Refund it in Lemon Squeezy instead.` (Paddle likewise); paid with account credit
+`credit_options` reasons: a merchant-of-record school — refund `Paddle billed INV-1003: refund it in the Paddle
+dashboard. The refund is recorded here when Paddle reports it.`, credit `Paddle bills this school,
+so account credit wouldn’t be used. Refund it in Paddle instead.`; paid with account credit
 only — refund unavailable; not paid or nothing left — both unavailable. 404 for an unknown id.
 
 `CreditNote`: `{ id: "icn_…", number: "CN-1001" | null (null while a refund is pending or when it failed), invoice_id,
-status: issued | pending | failed, method: credit | refund, source: staff | stripe | paddle | lemon_squeezy, amount
+status: issued | pending | failed, method: credit | refund, source: staff | stripe | paddle (old: lemon_squeezy, retired), amount
 (dollars, includes tax), tax, currency, reason (shown to the school on the credit note), lines: [{ label, amount }]
 (sum = amount), issued_at | null, created_at, has_pdf (true only when issued), issued_by?, failure_reason? }`.
 `source: stripe` = recorded from a refund made in Stripe's dashboard. The console labels the method `Account credit`,
-`Refund to card` (source staff/stripe) or `Refunded by Paddle` / `Refunded by Lemon Squeezy`.
+`Refund to card` (source staff/stripe) or `Refunded by Paddle` (an old Lemon Squeezy refund: `Refunded by Lemon Squeezy (retired)`).
 
 #### `POST /billing/invoices/{id}/credit` (`billing.manage`, password confirmed in the last 15 min)
 
@@ -159,9 +158,7 @@ Largest first, one page at a time: `page`, `per_page` (max 100, default 25); `me
 ### `POST /billing/overages/{id}/bill`
 
 Adds the overage to the tenant's next invoice (sets `billed_at`) → `{ data: Overage }`. 422 `overage` if already billed.
-For a school billed through **Lemon Squeezy** (plans only) → `409` with `reason: provider_unsupported`:
-`Overage charges aren’t available while billing goes through Lemon Squeezy, which bills plans only. Contact support to arrange them.`
-(the screen shows it as an error toast). For a **Paddle** school the overage becomes a one-off charge on its next Paddle renewal.
+For a **Paddle** school the overage becomes a one-off charge on its next Paddle renewal.
 Audit: `Added ${amount} {meter} overage to {tenant}’s next invoice`.
 
 ## Plans & pricing
@@ -230,18 +227,69 @@ Schools enter a card before any plan starts (backend `docs/billing.md` → Free 
 
 ## Promo codes
 
-### `GET /billing/promos`
+Platform promotions (Plans → Promo codes). Reads need `billing.view`, writes `billing.manage`. Amounts are US dollars.
+Same rules and messages as Go `internal/modules/billing/promos.go` and Laravel `PromoCodesController` /
+`PromoBatchesController`.
 
-Active codes, oldest first: `[{ id, code, percent_off, duration, audience, redemptions, created_at }]`.
+`PromoCode`: `{ id, code, discount_type (percent|amount), percent_off, amount_off, duration, summary, starts_at,
+expires_at, max_redemptions, redemptions, plans[], cycle (monthly|annual|null), new_schools_only, note, status,
+batch_id, discount_given, active_discounts, terms_locked, created_at, updated_at }`. Exactly one of `percent_off` /
+`amount_off` is set; `amount_off` is per billed month (`Once` = flat, next invoice only). `duration`: `Once` ·
+`1 month` · `2 months` · `3 months` · `12 months` · `Forever`. `summary` is the server's wording ("20% off for 3
+months", "$20 off / month for 3 months", "$50 off once"). `terms_locked` = redeemed at least once.
+
+Status is derived, never stored: `archived` > `paused` > `scheduled` (before `starts_at`) > `expired` (`expires_at` ≤ now
+or `redemptions` ≥ `max_redemptions`) > `active`. Pause blocks new redemptions only; running discounts continue.
+
+### `GET /billing/promos?status=&search=&batch=&page=&per_page=`
+
+One status tab (default `active`; unknown → 422 `status`), newest first, page pagination.
+`meta.counts: [{ status, count }]` for every tab over the same search and batch. Batch codes are left out unless
+`batch=<id>`.
 
 ### `POST /billing/promos`
 
-Body `{ code, percent_off, duration }` → `201 { data: PromoCode }` (audience `All tenants`).
-422: `code` (3–20 letters/digits, upper-cased; unique among active codes), `percent_off` (integer 1–100),
-`duration` (`1 month` · `2 months` · `3 months` · `12 months` · `Forever`).
-Audit: `Created promo code {code} ({pct}% off · {duration})`.
+Body `{ code, percent_off | amount_off, duration, starts_at?, expires_at?, max_redemptions?, plans?, cycle?,
+new_schools_only?, note? }` → `201 { data: PromoCode }`. 422 messages:
+`code` "The code field is required." / "Use 3–20 letters or digits." / "That code already exists." (unique among
+codes not archived; trimmed + upper-cased); `percent_off` "Enter a whole percent from 1 to 100." / "Enter a percent
+off or an amount off."; `amount_off` "Enter an amount from $1 to $1,000,000." / "Use a percent off or an amount off,
+not both."; `duration` "The selected duration is invalid."; `expires_at` "The expiry must be after the start.";
+`max_redemptions` "Enter a whole number from 1 to 1,000,000."; `plans`, `cycle`, `note` (≤ 500).
+Audit: `Created promo code {code} ({summary})`.
 
-### `DELETE /billing/promos/{id}`
+### `GET /billing/promos/{id}` · `PATCH /billing/promos/{id}`
 
-Deactivates the code (kept for reporting; existing redemptions keep their discount) → `204`. 404 if unknown or already inactive.
-Audit: `Deactivated promo code {code}`.
+PATCH changes only the keys sent: `note`, `expires_at`, `max_redemptions` (never below the redemptions so far: "The
+limit can’t be below the {n} redemptions so far.") any time; `starts_at` only while scheduled ("The start can only
+change before the code starts."); terms (`percent_off`, `amount_off`, `duration`, `plans`, `cycle`,
+`new_schools_only`) only until the first redemption — then 422 on that field with `reason: "terms_locked"`
+("This code has been redeemed, so its discount can’t change. Duplicate it to offer different terms."). 404 when
+archived. Audit: `Updated promo code {code} ({changed fields})`.
+
+### `POST /billing/promos/{id}/pause` · `POST /billing/promos/{id}/resume` · `DELETE /billing/promos/{id}`
+
+Pause/resume → `200 { data: PromoCode }`, 409 when already in that state. DELETE archives (final, `204`; the string
+may be reused by a new code; existing redemptions keep their discount). Audit: `Paused|Resumed|Deactivated promo code
+{code}`.
+
+### `GET /billing/promos/{id}/redemptions?page=`
+
+Newest first: `[{ tenant_id, tenant_name, redeemed_at, plan, cycle, source (dashboard|signup|console|api),
+discount_given, active }]` (`active` = the school's subscription still runs this discount).
+
+### Batches
+
+- `GET /billing/promo-batches?page=` → `PromoBatch[]`: `{ id, prefix, count, used, summary, note, status
+(active|paused|expired|archived), expires_at, discount_given, created_at }`.
+- `POST /billing/promo-batches` `{ prefix?, count, …terms }` → `201`. `count` 1–500 ("Enter a whole number from 1 to
+  500."), `prefix` ≤ 12 letters or digits ("Use up to 12 letters or digits."). Each code = PREFIX + 8 crypto-random
+  characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, single-use (`max_redemptions = 1`). Audit: `Created {n}
+single-use promo codes ({summary})`.
+- `GET /billing/promo-batches/{id}`; its codes: `GET /billing/promos?batch={id}`.
+- `GET /billing/promo-batches/{id}/export` → CSV `code,status,redeemed_by,redeemed_at` (formula-guarded). Audited.
+- `POST …/{id}/pause|resume`, `DELETE …/{id}`: the batch and all its live codes. Audit: `Paused|Resumed|Deactivated a
+batch of {n} promo codes`.
+
+Console UI: filters, tab, search, page and the open drawer (`drawer=new|edit|duplicate|detail|batch`, `id`) are in the
+URL (`/plans?section=promos&view=codes|batches&status=&q=&page=`).

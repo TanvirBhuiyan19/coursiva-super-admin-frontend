@@ -31,6 +31,16 @@ export interface TenantRow {
   checkoutFrozenAt?: string | null;
   /** A card saved with Coursiva (absent: paying tenants have one, trials don't). */
   cardVerified?: boolean;
+  /** The checkout's trial deposit (TenantDetail.trialDeposit); absent/null = none paid. */
+  trialDeposit?: {
+    amount: number;
+    /** Scenario knob: a held deposit's refundable remainder (default all of it). */
+    refundable?: number;
+    currency: string;
+    status: 'held' | 'credited' | 'refund_pending' | 'refunded' | 'refund_failed';
+    refundedAt: string | null;
+    refundRequestedAt?: string | null;
+  } | null;
   region: Region;
   /** Pending data-residency move (Laravel `tenants.region_request`); `region` stays put until the data is migrated. */
   regionRequest?: { region: Region; requestedAt: string; requestedBy: string } | null;
@@ -460,7 +470,7 @@ export interface InvoiceRow {
   attempts: number;
   nextRetryAt: string | null;
   dunningPaused: boolean;
-  /** Merchant of record that billed it (it retries on its own schedule); absent/null = Coursiva's own Stripe invoice. */
+  /** Merchant of record that billed it (it retries on its own schedule); absent/null = Coursiva's own Stripe invoice. `lemon_squeezy` is retired (old invoices only). */
   provider?: 'paddle' | 'lemon_squeezy' | null;
   /** Mock only: the card on file keeps declining, so a manual retry fails (Laravel: "declined again"). */
   cardDeclines?: boolean;
@@ -681,7 +691,7 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   defaultPlan: 'Launch',
   trialDays: 14,
   trialRequiresCard: true,
-  cardCheckAmount: 50,
+  cardCheckAmount: 100,
   billingCurrency: 'USD',
   reservedSubdomains: ['careers', 'press'],
   minSubdomainLength: 3,
@@ -690,6 +700,7 @@ export const platformSettings = singleton<PlatformSettings>('platformSettings', 
   defaultDataRegion: 'US',
   footerText: '',
   documentAccentColor: '#4F46E5',
+  marketingBrand: 'auto',
   brandAssets: (['logo', 'logo_dark', 'favicon', 'og_image'] as const).map((slot) => ({ slot, url: null, updatedAt: null })),
   // Legal
   legalCompanyName: 'Coursiva Inc.',
@@ -774,6 +785,12 @@ export const extensionSettings = singleton<ExtensionSettings>('extensionSettings
   trialDays: 14,
   rulesOff: [],
 }));
+
+/**
+ * The platform default of which payment modes schools may use (`payments.school_modes`). Owned by Settings → Payments;
+ * the tenant drawer's Payments section derives each school's effective modes from it plus the per-school override.
+ */
+export const paymentModes = singleton<{ connect: boolean; ownKeys: boolean }>('paymentModes', () => ({ connect: true, ownKeys: false }));
 
 /** Platform-hosted live-room minutes per plan (owned by Video & storage). */
 export const liveRoomAllowance = singleton<Record<Plan, number>>('liveRoomAllowance', () => ({ ...LIVE_ROOM_DEFAULTS }));

@@ -2,7 +2,7 @@
 // acceptance records; Governance → Policies → Legal (`?section=legal`) has the school templates.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, ChipGroup, Empty, ErrorState, Pagination, SkeletonRows, TRow } from '@/components/ui';
+import { Badge, Card, ChipGroup, Empty, ErrorState, Pagination, SkTableRows, TRow } from '@/components/ui';
 import { formatDate, formatDateTime, timeAgo } from '@/lib/format';
 import { useDebounced } from '@/lib/useDebounced';
 import { useUrlState } from '@/lib/useUrlState';
@@ -118,24 +118,33 @@ export function DocumentsCard({ scope }: { scope: LegalScope }) {
       {q.error ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />
       ) : (
-        <div role="table" aria-label={title} aria-busy={q.isFetching}>
-          <TRow cols={DOC_COLS} min={780} head>
-            <div role="columnheader">{t('list.document')}</div>
-            <div role="columnheader">{t('list.live')}</div>
-            <div role="columnheader">{t('list.status')}</div>
-            <div role="columnheader">{t('list.variables')}</div>
-            <div role="columnheader">
-              <span className="sr-only">{t('list.actions')}</span>
-            </div>
-          </TRow>
-          {q.isPending ? (
-            <SkeletonRows rows={5} h={26} />
-          ) : docs.length === 0 ? (
-            <Empty>{t('list.empty')}</Empty>
-          ) : (
-            docs.map((d) => <DocumentRow key={d.key} d={d} publicUrl={publicUrl} />)
+        <>
+          {q.isPending && (
+            <SkTableRows
+              template={DOC_COLS}
+              min={780}
+              head
+              rows={4}
+              cells={['two', 70, { w: 70, h: 22, r: 11 }, 50, { w: 120, h: 30, r: 7 }]}
+            />
           )}
-        </div>
+          <div role="table" aria-label={title} aria-busy={q.isFetching} hidden={q.isPending}>
+            <TRow cols={DOC_COLS} min={780} head>
+              <div role="columnheader">{t('list.document')}</div>
+              <div role="columnheader">{t('list.live')}</div>
+              <div role="columnheader">{t('list.status')}</div>
+              <div role="columnheader">{t('list.variables')}</div>
+              <div role="columnheader">
+                <span className="sr-only">{t('list.actions')}</span>
+              </div>
+            </TRow>
+            {q.isPending ? null : docs.length === 0 ? (
+              <Empty>{t('list.empty')}</Empty>
+            ) : (
+              docs.map((d) => <DocumentRow key={d.key} d={d} publicUrl={publicUrl} />)
+            )}
+          </div>
+        </>
       )}
     </Card>
   );
@@ -187,46 +196,53 @@ export function AcceptancesCard() {
       {q.error ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />
       ) : (
-        <div role="table" aria-label={title} aria-busy={q.isFetching} style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}>
-          <TRow cols={ACC_COLS} min={760} head>
-            <div role="columnheader">{t('acceptances.account')}</div>
-            <div role="columnheader">{t('acceptances.document')}</div>
-            <div role="columnheader">{t('acceptances.version')}</div>
-            <div role="columnheader">{t('acceptances.context')}</div>
-            <div role="columnheader">{t('acceptances.ip')}</div>
-            <div role="columnheader">{t('acceptances.accepted')}</div>
-          </TRow>
-          {q.isPending ? (
-            <SkeletonRows rows={6} h={22} />
-          ) : q.data.data.length === 0 ? (
-            <Empty>{f.legalQ || f.legalDoc !== 'all' ? t('acceptances.noMatch') : t('acceptances.empty')}</Empty>
-          ) : (
-            q.data.data.map((a) => (
-              <TRow key={a.id} cols={ACC_COLS} min={760}>
-                <div role="cell" className="ellipsis t-strong">
-                  {a.accountEmail ?? t('acceptances.deletedAccount')}
-                </div>
-                <div role="cell" className="ellipsis muted">
-                  {titleOf(a.docKey)}
-                </div>
-                <div role="cell" className="mono t-sm">
-                  {t('list.version', { n: a.versionNumber })}
-                </div>
-                <div role="cell">
-                  <Badge tone={a.context === 'signup' ? 'flat' : 'info'}>{t(`acceptances.contexts.${a.context}`)}</Badge>
-                </div>
-                <div role="cell" className="t-xs muted">
-                  {a.ipRecorded ? t('acceptances.ipHashed') : '—'}
-                </div>
-                <div role="cell" className="muted t-sm">
-                  <time dateTime={a.acceptedAt} title={formatDateTime(a.acceptedAt)}>
-                    {timeAgo(a.acceptedAt)}
-                  </time>
-                </div>
-              </TRow>
-            ))
-          )}
-        </div>
+        <>
+          {q.isPending && <SkTableRows template={ACC_COLS} min={760} head rows={6} cells={['two', '70%', 40, 60, 60, '60%']} />}
+          <div
+            role="table"
+            aria-label={title}
+            aria-busy={q.isFetching}
+            hidden={q.isPending}
+            style={{ opacity: q.isPlaceholderData ? 0.6 : 1 }}
+          >
+            <TRow cols={ACC_COLS} min={760} head>
+              <div role="columnheader">{t('acceptances.account')}</div>
+              <div role="columnheader">{t('acceptances.document')}</div>
+              <div role="columnheader">{t('acceptances.version')}</div>
+              <div role="columnheader">{t('acceptances.context')}</div>
+              <div role="columnheader">{t('acceptances.ip')}</div>
+              <div role="columnheader">{t('acceptances.accepted')}</div>
+            </TRow>
+            {q.isPending ? null : q.data.data.length === 0 ? (
+              <Empty>{f.legalQ || f.legalDoc !== 'all' ? t('acceptances.noMatch') : t('acceptances.empty')}</Empty>
+            ) : (
+              q.data.data.map((a) => (
+                <TRow key={a.id} cols={ACC_COLS} min={760}>
+                  <div role="cell" className="ellipsis t-strong">
+                    {a.accountEmail ?? t('acceptances.deletedAccount')}
+                  </div>
+                  <div role="cell" className="ellipsis muted">
+                    {titleOf(a.docKey)}
+                  </div>
+                  <div role="cell" className="mono t-sm">
+                    {t('list.version', { n: a.versionNumber })}
+                  </div>
+                  <div role="cell">
+                    <Badge tone={a.context === 'signup' ? 'flat' : 'info'}>{t(`acceptances.contexts.${a.context}`)}</Badge>
+                  </div>
+                  <div role="cell" className="t-xs muted">
+                    {a.ipRecorded ? t('acceptances.ipHashed') : '—'}
+                  </div>
+                  <div role="cell" className="muted t-sm">
+                    <time dateTime={a.acceptedAt} title={formatDateTime(a.acceptedAt)}>
+                      {timeAgo(a.acceptedAt)}
+                    </time>
+                  </div>
+                </TRow>
+              ))
+            )}
+          </div>
+        </>
       )}
       {q.data && q.data.meta.lastPage > 1 && (
         <Pagination meta={q.data.meta} onPage={(p) => setF({ legalPage: String(p) })} noun={t('acceptances.noun')} />

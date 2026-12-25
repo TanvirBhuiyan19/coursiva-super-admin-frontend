@@ -54,6 +54,8 @@ export const { t, useT, source } = defineMessages('common', {
     justNow: 'just now',
     vsPreviousPeriod: 'vs previous period',
   },
+  /** Decimal byte units (`bytes()` in lib/format): {n} is the locale-formatted number. */
+  bytes: { B: '{n} B', KB: '{n} KB', MB: '{n} MB', GB: '{n} GB', TB: '{n} TB', PB: '{n} PB' },
   /** Short visible captions in front of toolbar filters (`ChipGroup caption`); the group's full name is its aria-label. */
   filters: {
     status: 'Status',
@@ -101,6 +103,9 @@ export const { t, useT, source } = defineMessages('common', {
     body: 'You have changes on this page that haven’t been saved. They’ll be lost if you leave.',
     keepEditing: 'Keep editing',
     discard: 'Discard and leave',
+    closeTitle: 'Discard changes?',
+    closeBody: 'What you entered here hasn’t been saved. It’ll be lost if you close this.',
+    discardClose: 'Discard',
     switchTitle: 'Switch without saving?',
     switchBody: 'This section has changes that haven’t been saved. They’ll be lost if you switch.',
     discardSwitch: 'Discard and switch',

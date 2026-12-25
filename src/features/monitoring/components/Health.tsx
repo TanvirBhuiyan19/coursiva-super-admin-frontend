@@ -1,10 +1,11 @@
 // Settings → "Monitoring health" (docs/api/monitoring.md → Settings → Health): is monitoring itself working? Each stack
 // component, the ops endpoint tokens, the uptime targets served now, the last alert received, each channel's last
 // delivery, the master switch and each app process's heartbeat. Read-only (platform.view).
-import { Badge, Card, Dot, Empty, ErrorState, SkeletonRows, Spinner } from '@/components/ui';
+import { Badge, Card, Dot, Empty, ErrorState, Spinner } from '@/components/ui';
 import type { Tone } from '@/lib/domain';
 import { formatDateTime, timeAgo } from '@/lib/format';
 import { useMonitoringHealth } from '../api';
+import { SkDataTable } from './Sk';
 import { useT } from '../i18n';
 import type { MonitoringHealthComponent, MonitoringTokenState } from '../types';
 import { DataTable } from './Table';
@@ -57,7 +58,7 @@ export function Health() {
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !d ? (
-        <SkeletonRows rows={5} />
+        <SkDataTable widths={['minmax(0, 1fr)', 'minmax(0, 1.6fr)', 'minmax(0, 0.8fr)', '90px']} min={560} rows={5} />
       ) : (
         <div className="stack" style={{ gap: 16 }}>
           <div className="hstack wrap" style={{ gap: 12 }}>

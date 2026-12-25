@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChipGroup, ErrorState, KpiRow, Screen, Skeleton, SkeletonRows } from '@/components/ui';
+import { ChipGroup, ErrorState, KpiRow, LoadingRegion, Screen, SkKpis, SkText, Skeleton } from '@/components/ui';
 import { num, shortDuration, timeAgo } from '@/lib/format';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useDebounced } from '@/lib/useDebounced';
@@ -17,12 +17,24 @@ function DetailSkeleton() {
   return (
     <>
       <div className="card" style={{ flex: '2.2 1 440px', minWidth: 0, minHeight: 560 }}>
-        <Skeleton h={18} w="55%" />
-        <Skeleton h={12} w="35%" style={{ marginTop: 8 }} />
-        <SkeletonRows rows={4} h={36} />
+        <LoadingRegion>
+          <Skeleton h={18} w="55%" />
+          <Skeleton h={12} w="35%" style={{ marginTop: 8 }} />
+          <div className="stack" style={{ gap: 18, marginTop: 24 }}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="stack" style={{ gap: 8, alignItems: i % 2 ? 'flex-end' : 'flex-start' }}>
+                <Skeleton h={12} w={90} />
+                <Skeleton h={64} w="70%" r={10} />
+              </div>
+            ))}
+          </div>
+        </LoadingRegion>
       </div>
       <div className="card" style={{ flex: '1 1 260px', minWidth: 0 }}>
-        <SkeletonRows rows={5} />
+        <LoadingRegion>
+          <Skeleton h={16} w="45%" style={{ marginBottom: 14 }} />
+          <SkText lines={5} />
+        </LoadingRegion>
       </div>
     </>
   );
@@ -81,14 +93,9 @@ export default function SupportPage() {
       ) : kpis ? (
         <KpiRow items={kpis} />
       ) : (
-        <div className="grid-kpi">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="card card--tight">
-              <Skeleton h={12} w="40%" />
-              <Skeleton h={24} w="60%" style={{ marginTop: 8 }} />
-            </div>
-          ))}
-        </div>
+        <LoadingRegion>
+          <SkKpis count={4} />
+        </LoadingRegion>
       )}
 
       {/* One toolbar: the queue view (and a school filter) on the start side; search on the end side. */}

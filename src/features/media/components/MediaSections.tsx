@@ -12,19 +12,19 @@ import {
   Field,
   Pagination,
   Select,
-  SkeletonRows,
   Toggle,
   ToggleRow,
   enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { useSession } from '@/features/auth/api';
 import { useCan } from '@/features/auth/useCan';
 import { CommitNumberInput } from '@/components/ui';
-import { formatDateTime, money, num, timeAgo } from '@/lib/format';
+import { bytes, formatDateTime, money, num, timeAgo } from '@/lib/format';
 import { toast } from '@/store/ui';
 import { useDebounced } from '@/lib/useDebounced';
 import { useUrlState } from '@/lib/useUrlState';
-import { useLiveRoomUsage, useRotateDrmKeys, useUpdateDrm, useUpdateLiveRooms, useUpdateStorage } from '../api';
+import { useLiveRoomUsage, useMeasureStorage, useRotateDrmKeys, useUpdateDrm, useUpdateLiveRooms, useUpdateStorage } from '../api';
 import { useT as useCommonT } from '@/lib/i18n/common';
 import { useT } from '../i18n';
 import {
@@ -34,6 +34,7 @@ import {
   type LiveRoomSettings,
   type LiveRoomUsage,
   type Stat,
+  type StorageCategory,
   type StorageSettings,
 } from '../types';
 import { MediaConnectionCard } from './ConnectionCard';
@@ -182,7 +183,7 @@ function LiveRoomUsageList() {
         style={{ fontSize: 12.5, padding: '7px 10px', marginTop: 6, maxWidth: 280 }}
       />
       {q.isPending ? (
-        <SkeletonRows rows={4} h={22} />
+        <SkTableRows template="minmax(0,1fr) 120px 80px" rows={4} rowStyle={{ gap: 12 }} cells={['two', { w: '100%', h: 8, r: 4 }, 60]} />
       ) : q.isError ? (
         <ErrorState compact error={q.error} onRetry={() => void q.refetch()} />
       ) : q.data.data.length === 0 ? (
@@ -418,6 +419,151 @@ export function DrmCard({ s }: { s: DrmSettings }) {
 }
 
 // ---------- Storage ----------
+/** Category colours: the categorical viz tokens, in the API's fixed category order. */
+const CATEGORY_VIZ = ['--viz1', '--viz2', '--viz3', '--viz4', '--viz5', '--viz6'] as const;
+const share = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
+const shareLabel = (part: number, whole: number) => {
+  const p = share(part, whole);
+  return p > 0 && p < 1 ? '<1%' : `${num(Math.round(p))}%`;
+};
+
+/** Exact usage: total, freshness, Recalculate now, the category breakdown (stacked bar + legend + sr-only table),
+ * the platform's own files and bandwidth ("Not measured" when nothing records it). */
+function StorageUsage({ s, manage }: { s: StorageSettings; manage: boolean }) {
+  const t = useT();
+  const measure = useMeasureStorage();
+  const whole = s.breakdown.reduce((n, c) => n + c.bytes, 0);
+  const shown: (StorageCategory & { color: string })[] = s.breakdown.map((c, i) => ({
+    ...c,
+    color: `var(${CATEGORY_VIZ[i % CATEGORY_VIZ.length]!})`,
+  }));
+  return (
+    <section aria-labelledby="storage-usage" style={{ ...DIVIDER, paddingTop: 12, display: 'grid', gap: 12 }}>
+      <div className="hstack" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h3 id="storage-usage" style={{ fontWeight: 600, fontSize: 13 }}>
+            {t('storage.usage')}
+          </h3>
+          <div className="display" style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>
+            {t('storage.usageTotal', { size: bytes(s.storedBytes) })}
+          </div>
+          <div className="faint t-xs" style={{ marginTop: 2 }} aria-live="polite">
+            {s.measuredAt
+              ? `${t('storage.schoolsMeasured', { count: s.tenantsMeasured })} · ${t('storage.updated', { ago: timeAgo(s.measuredAt.newest) })}`
+              : t('storage.notMeasuredYet')}
+          </div>
+        </div>
+        {manage && (
+          <div style={{ maxWidth: 320, textAlign: 'end' }}>
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={measure.isPending}
+              aria-busy={measure.isPending}
+              onClick={() =>
+                measure.mutate(undefined, {
+                  onSuccess: (r) => toast(r.queued > 0 ? t('storage.recalculated', { count: r.queued }) : t('storage.recalculateNone')),
+                })
+              }
+            >
+              {measure.isPending ? t('storage.measuring') : t('storage.recalculate')}
+            </button>
+            <div className="faint t-xs" style={{ marginTop: 4 }}>
+              {t('storage.recalculateHint')}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div className="field-label" style={{ margin: 0 }}>
+          {t('storage.breakdown')}
+        </div>
+        {whole === 0 ? (
+          <p className="muted t-sm" style={{ marginTop: 6 }}>
+            {t('storage.breakdownEmpty')}
+          </p>
+        ) : (
+          <>
+            {/* The bar is a picture of the table below (sr-only); the legend repeats every value as text. */}
+            <div aria-hidden="true" className="bar bar--lg" style={{ display: 'flex', gap: 2, background: 'var(--track)', marginTop: 8 }}>
+              {shown
+                .filter((c) => c.bytes > 0)
+                .map((c) => (
+                  <span
+                    key={c.key}
+                    title={t('storage.categoryRow', { label: c.label, size: bytes(c.bytes), share: shareLabel(c.bytes, whole) })}
+                    style={{ width: `${share(c.bytes, whole)}%`, minWidth: 3, background: c.color, borderRadius: 0 }}
+                  />
+                ))}
+            </div>
+            <ul aria-hidden="true" className="plain-list" style={{ ...AUTO_GRID(190), gap: '6px 14px', marginTop: 10 }}>
+              {shown.map((c) => (
+                <li key={c.key} className="hstack t-xs" style={{ gap: 6, minWidth: 0 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 3, background: c.color, flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0 }}>{c.label}</span>
+                  <b>{bytes(c.bytes)}</b>
+                  <span className="faint" style={{ minWidth: 34, textAlign: 'end' }}>
+                    {shareLabel(c.bytes, whole)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <table className="sr-only">
+              <caption>{t('storage.breakdown')}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t('storage.categoryCol')}</th>
+                  <th scope="col">{t('storage.sizeCol')}</th>
+                  <th scope="col">{t('storage.shareCol')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => (
+                  <tr key={c.key}>
+                    <th scope="row">{c.label}</th>
+                    <td>{bytes(c.bytes)}</td>
+                    <td>{shareLabel(c.bytes, whole)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
+
+      <dl style={{ ...AUTO_GRID(240), gap: 10, margin: 0 }}>
+        <div>
+          <dt className="muted t-xs">{t('storage.platformFiles')}</dt>
+          <dd className="t-sm" style={{ marginLeft: 0, marginTop: 2 }}>
+            <b>{t('storage.platformFilesValue', { size: bytes(s.platform.bytes) })}</b>
+            <span className="faint t-xs" style={{ display: 'block' }}>
+              {s.platform.breakdown.map((c) => `${c.label} ${bytes(c.bytes)}`).join(' · ')}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt className="muted t-xs">{t('storage.bandwidth', { period: s.bandwidth.period })}</dt>
+          <dd className="t-sm" style={{ marginLeft: 0, marginTop: 2 }}>
+            {s.bandwidth.measured && s.bandwidth.totalGb !== null ? (
+              <b>{t('storage.bandwidthValue', { size: bytes(s.bandwidth.totalGb * 1e9), count: s.bandwidth.schoolsMeasured })}</b>
+            ) : (
+              <>
+                <b>{t('storage.notMeasured')}</b>
+                {s.bandwidth.reason && (
+                  <span className="faint t-xs" style={{ display: 'block' }}>
+                    {s.bandwidth.reason}
+                  </span>
+                )}
+              </>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export function StorageCard({ s }: { s: StorageSettings }) {
   const t = useT();
   const can = useCan();
@@ -435,7 +581,8 @@ export function StorageCard({ s }: { s: StorageSettings }) {
     >
       <p className="muted t-sm">{t('storage.intro')}</p>
       <Stats items={s.stats} />
-      <div style={AUTO_GRID(300)}>
+      <StorageUsage s={s} manage={manage} />
+      <div style={{ ...AUTO_GRID(300), alignItems: 'start' }}>
         {s.backends.map((b) => (
           <MediaConnectionCard
             key={b.key}
@@ -458,7 +605,7 @@ export function StorageCard({ s }: { s: StorageSettings }) {
               <Dot tone={p.healthy ? 'good' : 'warn'} label={p.healthy ? t('storage.stepHealthy') : t('storage.stepDegraded')} />
               <b style={{ fontSize: 12 }}>{p.step}</b>
             </div>
-            <div className="faint" style={{ fontSize: 10.5, marginTop: 3, lineHeight: 1.4 }}>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4, lineHeight: 1.45 }}>
               {p.description}
             </div>
           </li>
@@ -562,13 +709,22 @@ export function StorageCard({ s }: { s: StorageSettings }) {
                   <Link className="row-link" to={`/tenants/${r.tenantId}`}>
                     {r.name}
                   </Link>
+                ) : r.tenants !== undefined ? (
+                  t('storage.othersName', { count: r.tenants })
                 ) : (
                   r.name
                 )}
               </div>
-              <div role="cell">{t('storage.terabytes', { value: r.storageTb })}</div>
+              <div role="cell">
+                {bytes(r.storageBytes)}
+                {r.measuredAt && (
+                  <span className="faint t-xs" style={{ display: 'block' }}>
+                    {t('storage.measuredAgo', { ago: timeAgo(r.measuredAt) })}
+                  </span>
+                )}
+              </div>
               <div role="cell" className="muted">
-                {t('storage.terabytes', { value: r.bandwidthTb })}
+                {r.bandwidthGb === null ? t('storage.notMeasured') : bytes(r.bandwidthGb * 1e9)}
               </div>
             </div>
           ))}

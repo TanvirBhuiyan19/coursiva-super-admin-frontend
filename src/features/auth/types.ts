@@ -1,3 +1,4 @@
+import type { ImageDescriptor } from '@/lib/api/types';
 import type { Permission, Role } from './permissions';
 
 export interface User {
@@ -96,4 +97,8 @@ export interface Branding {
   logoUrl: string | null;
   logoDarkUrl: string | null;
   faviconUrl: string | null;
+  /** Image descriptors of the three (docs/api/README.md → Image descriptors); null for none or a legacy file. */
+  logoImage?: ImageDescriptor | null;
+  logoDarkImage?: ImageDescriptor | null;
+  faviconImage?: ImageDescriptor | null;
 }

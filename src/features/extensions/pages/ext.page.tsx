@@ -6,13 +6,16 @@ import {
   Empty,
   ErrorState,
   KpiRow,
+  LoadingRegion,
   QueryState,
   Screen,
   Select,
+  SkForm,
+  SkKpis,
   Skeleton,
-  SkeletonRows,
   ToggleRow,
   enterRowRef,
+  SkTableRows,
 } from '@/components/ui';
 import { SectionedPage, SectionPanel } from '@/components/ui/Sectioned';
 import { useCan } from '@/features/auth/useCan';
@@ -23,7 +26,7 @@ import { useSection } from '@/lib/useSection';
 import { toast } from '@/store/ui';
 import { useExtensionSettings, useExtensionSummary, useExtensions, useUpdateExtensionSettings } from '../api';
 import { CommitNumberInput } from '@/components/ui';
-import { ExtensionCatalogueTable } from '../components/ExtensionCatalogue';
+import { COLS, MIN, ExtensionCatalogueTable } from '../components/ExtensionCatalogue';
 import { t, useT } from '../i18n';
 import { EXTENSION_TRIAL_DAYS, type ExtensionSettings, type ExtensionTrialDays } from '../types';
 import { SECTION_IDS } from '@/app/deepLinks';
@@ -39,14 +42,9 @@ function Kpis() {
   if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (!q.data)
     return (
-      <div className="grid-kpi">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="card card--tight">
-            <Skeleton h={12} w="40%" />
-            <Skeleton h={24} w="60%" style={{ marginTop: 8 }} />
-          </div>
-        ))}
-      </div>
+      <LoadingRegion>
+        <SkKpis count={4} />
+      </LoadingRegion>
     );
   const s = q.data;
   return (
@@ -280,7 +278,13 @@ export default function ExtensionsPage() {
                 </button>
               </div>
               {list.isPending ? (
-                <SkeletonRows rows={8} h={26} />
+                <SkTableRows
+                  template={COLS}
+                  min={MIN}
+                  head
+                  cells={['two', 56, { w: '80%', h: 30 }, 48, 40, 56, { w: 48, h: 22 }]}
+                  rowStyle={{ gap: 10, padding: '12px 0' }}
+                />
               ) : rows.length === 0 ? (
                 <Empty>{t('page.empty')}</Empty>
               ) : (
@@ -291,7 +295,18 @@ export default function ExtensionsPage() {
 
           <Card title={t('page.mostInstalled')} style={{ padding: '18px 20px' }}>
             {list.isPending ? (
-              <SkeletonRows rows={5} />
+              <LoadingRegion>
+                {Array.from({ length: 5 }, (_, i) => (
+                  <div key={i} style={{ padding: '10px 0', borderBottom: '1px solid var(--bd2)' }}>
+                    <div className="hstack" style={{ justifyContent: 'space-between', gap: 10 }}>
+                      <Skeleton h={14} w={`${55 - ((i * 9) % 20)}%`} />
+                      <Skeleton h={14} w={48} />
+                    </div>
+                    <Skeleton h={6} r={3} style={{ marginTop: 6 }} />
+                    <Skeleton h={11} w="50%" style={{ marginTop: 4 }} />
+                  </div>
+                ))}
+              </LoadingRegion>
             ) : top.length === 0 ? (
               <Empty>{t('page.noInstalls')}</Empty>
             ) : (
@@ -316,13 +331,27 @@ export default function ExtensionsPage() {
         </SectionPanel>
 
         <SectionPanel active={section === 'bundle'}>
-          <QueryState query={settings} skeleton={<Card>{<SkeletonRows rows={4} />}</Card>}>
+          <QueryState
+            query={settings}
+            skeleton={
+              <LoadingRegion>
+                <SkForm groups={1} fields={3} />
+              </LoadingRegion>
+            }
+          >
             {(s) => <BundleCard s={s} />}
           </QueryState>
         </SectionPanel>
 
         <SectionPanel active={section === 'rules'}>
-          <QueryState query={settings} skeleton={<Card>{<SkeletonRows rows={4} />}</Card>}>
+          <QueryState
+            query={settings}
+            skeleton={
+              <LoadingRegion>
+                <SkForm groups={1} fields={3} />
+              </LoadingRegion>
+            }
+          >
             {(s) => <RulesCard s={s} />}
           </QueryState>
         </SectionPanel>

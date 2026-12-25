@@ -1,4 +1,5 @@
 import { keepPreviousData, type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { auditQueries } from '@/features/audit/api';
 import { invalidateTenantData } from '@/features/tenants/api';
 import { api } from '@/lib/api/client';
 import type { Paginated, PaginationMeta, Resource } from '@/lib/api/types';
@@ -15,8 +16,14 @@ import type {
   PricingConfig,
   PricingUpdate,
   PricingUpdateResult,
+  PromoBatch,
+  PromoBatchInput,
   PromoCode,
   PromoInput,
+  PromoListMeta,
+  PromoListParams,
+  PromoPatch,
+  PromoRedemption,
   RevenueSummary,
 } from './types';
 
@@ -32,6 +39,11 @@ export const billingKeys = {
   overagesPage: (page: number) => [...billingKeys.overages(), page] as const,
   pricing: () => [...billingKeys.all, 'pricing'] as const,
   promos: () => [...billingKeys.all, 'promos'] as const,
+  promoList: (params: PromoListParams) => [...billingKeys.promos(), 'list', params] as const,
+  promoDetail: (id: string) => [...billingKeys.promos(), 'detail', id] as const,
+  promoRedemptions: (id: string, page: number) => [...billingKeys.promos(), 'redemptions', id, page] as const,
+  promoBatches: (page: number) => [...billingKeys.promos(), 'batches', page] as const,
+  promoBatch: (id: string) => [...billingKeys.promos(), 'batch', id] as const,
 };
 
 /** Everything a billing change can affect: billing views, overview counts, the audit log. */
@@ -222,31 +234,114 @@ export function useSetPlanFeature() {
   });
 }
 
-export const usePromos = () =>
-  useQuery({
-    queryKey: billingKeys.promos(),
-    queryFn: ({ signal }) => api.get<Resource<PromoCode[]>>('/billing/promos', { signal }).then((r) => r.data),
-  });
+// ---------- Promo codes ----------
+/** GET /billing/promos page: `meta.counts` gives every status tab's count. */
+export type PromoPage = Paginated<PromoCode> & { meta: PaginationMeta & PromoListMeta };
+export const PROMO_PER_PAGE = 25;
 
-export function useCreatePromo() {
+export const promoQueries = {
+  list: (params: PromoListParams) =>
+    queryOptions({
+      queryKey: billingKeys.promoList(params),
+      queryFn: ({ signal }) => api.get<PromoPage>('/billing/promos', { query: { ...params }, signal }),
+    }),
+  detail: (id: string) =>
+    queryOptions({
+      queryKey: billingKeys.promoDetail(id),
+      queryFn: ({ signal }) => api.get<Resource<PromoCode>>(`/billing/promos/${id}`, { signal }).then((r) => r.data),
+    }),
+  redemptions: (id: string, page: number) =>
+    queryOptions({
+      queryKey: billingKeys.promoRedemptions(id, page),
+      queryFn: ({ signal }) =>
+        api.get<Paginated<PromoRedemption>>(`/billing/promos/${id}/redemptions`, { query: { page, perPage: 10 }, signal }),
+    }),
+  batches: (page: number) =>
+    queryOptions({
+      queryKey: billingKeys.promoBatches(page),
+      queryFn: ({ signal }) =>
+        api.get<Paginated<PromoBatch>>('/billing/promo-batches', { query: { page, perPage: PROMO_PER_PAGE }, signal }),
+    }),
+  batch: (id: string) =>
+    queryOptions({
+      queryKey: billingKeys.promoBatch(id),
+      queryFn: ({ signal }) => api.get<Resource<PromoBatch>>(`/billing/promo-batches/${id}`, { signal }).then((r) => r.data),
+    }),
+};
+
+export const usePromos = (params: PromoListParams, enabled = true) =>
+  useQuery({ ...promoQueries.list(params), placeholderData: keepPreviousData, enabled });
+export const usePromo = (id: string | null) => useQuery({ ...promoQueries.detail(id ?? ''), enabled: !!id });
+export const usePromoRedemptions = (id: string, page: number) =>
+  useQuery({ ...promoQueries.redemptions(id, page), placeholderData: keepPreviousData });
+export const usePromoBatches = (page: number) => useQuery({ ...promoQueries.batches(page), placeholderData: keepPreviousData });
+export const usePromoBatch = (id: string | null) => useQuery({ ...promoQueries.batch(id ?? ''), enabled: !!id });
+
+/** Every promo view (lists, counts, details, batches) and the audit log. */
+function invalidatePromos(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: billingKeys.promos() });
+  void qc.invalidateQueries({ queryKey: ['audit'] });
+}
+
+/** Create or edit a code. 422s come back to the drawer, which shows them on their fields. */
+export function useSavePromo() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: PromoInput) => api.post<Resource<PromoCode>>('/billing/promos', input).then((r) => r.data),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: billingKeys.promos() });
-      void qc.invalidateQueries({ queryKey: ['audit'] });
+    mutationFn: (v: { id: null; input: PromoInput } | { id: string; input: PromoPatch }) =>
+      (v.id === null
+        ? api.post<Resource<PromoCode>>('/billing/promos', v.input)
+        : api.patch<Resource<PromoCode>>(`/billing/promos/${v.id}`, v.input)
+      ).then((r) => r.data),
+    onSuccess: (p) => {
+      qc.setQueryData(billingKeys.promoDetail(p.id), p);
+      invalidatePromos(qc);
     },
     meta: { errorToast: false },
   });
 }
 
-export function useDeactivatePromo() {
+export type PromoAction = 'pause' | 'resume' | 'archive';
+
+/** Pause (no new redemptions; running discounts continue), resume, or archive (final) a code. */
+export function useSetPromoState() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.delete(`/billing/promos/${id}`),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: billingKeys.promos() });
-      void qc.invalidateQueries({ queryKey: ['audit'] });
-    },
+    mutationFn: ({ id, action }: { id: string; action: PromoAction }) =>
+      action === 'archive' ? api.delete(`/billing/promos/${id}`) : api.post(`/billing/promos/${id}/${action}`),
+    onSuccess: () => invalidatePromos(qc),
   });
 }
+
+export function useCreatePromoBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PromoBatchInput) => api.post<Resource<PromoBatch>>('/billing/promo-batches', input).then((r) => r.data),
+    onSuccess: (b) => {
+      qc.setQueryData(billingKeys.promoBatch(b.id), b);
+      invalidatePromos(qc);
+    },
+    meta: { errorToast: false },
+  });
+}
+
+/** Pause, resume or archive a batch and all its codes. */
+export function useSetPromoBatchState() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: PromoAction }) =>
+      action === 'archive' ? api.delete(`/billing/promo-batches/${id}`) : api.post(`/billing/promo-batches/${id}/${action}`),
+    onSuccess: () => invalidatePromos(qc),
+  });
+}
+
+/** Saves a batch's codes with their status and who redeemed them as CSV (the export is audited). */
+export const downloadPromoBatch = (batch: { id: string; prefix: string | null }) =>
+  api.download(
+    `/billing/promo-batches/${batch.id}/export`,
+    undefined,
+    batch.prefix ? `promo-codes-${batch.prefix}.csv` : 'promo-codes.csv',
+  );
+
+/** The code's recent audit entries (Billing entries naming it), for staff who can read the audit log. */
+export const usePromoAudit = (code: string | undefined, enabled: boolean) =>
+  useQuery({ ...auditQueries.list({ search: code ?? '', category: 'Billing', page: 1, perPage: 5 }), enabled: enabled && !!code });

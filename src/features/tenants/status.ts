@@ -1,5 +1,9 @@
 // Tenant status rules the console reads from the API (billing.md → Card-first trials).
-import type { Tenant } from './types';
+import { moneyMinor } from '@/lib/format';
+import type { Tenant, TrialDeposit } from './types';
+
+/** The trial deposit for display, from its minor units in its own currency: 100 USD → "$1.00", 250 EUR → "€2.50". */
+export const depositAmount = (d: Pick<TrialDeposit, 'amount' | 'currency'>) => moneyMinor(d.amount, d.currency);
 
 /** `suspension_reason` of a school whose card-less trial ended: paused until a card is added. */
 export const PAUSED_FOR_CARD = 'payment_method_required';

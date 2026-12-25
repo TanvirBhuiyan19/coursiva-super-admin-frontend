@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ErrorState, Field, FormError, Input, Modal, SkeletonRows, Spinner, Textarea } from '@/components/ui';
+import { ErrorState, Field, FormError, Input, LoadingRegion, Modal, Skeleton, Spinner, Textarea } from '@/components/ui';
 import { ApiError, errorMessage } from '@/lib/api/errors';
 import { moneyExact } from '@/lib/format';
 import { toast } from '@/store/ui';
@@ -25,7 +25,26 @@ export function CreditInvoiceDialog({ invoiceId, onClose }: { invoiceId: string;
       {q.isPending ? (
         <>
           <h2 className="modal-title">{t('dialog.title')}</h2>
-          <SkeletonRows rows={5} h={20} />
+          <LoadingRegion>
+            <div className="stack" style={{ gap: 16 }}>
+              <div className="stack" style={{ gap: 6 }}>
+                <Skeleton h={12} w={90} />
+                <Skeleton h={36} r={8} />
+              </div>
+              <div className="stack" style={{ gap: 10 }}>
+                <Skeleton h={14} w="60%" />
+                <Skeleton h={14} w="55%" />
+              </div>
+              <div className="stack" style={{ gap: 6 }}>
+                <Skeleton h={12} w={70} />
+                <Skeleton h={84} r={8} />
+              </div>
+              <div className="hstack" style={{ gap: 8, justifyContent: 'flex-end' }}>
+                <Skeleton h={34} w={80} r={8} />
+                <Skeleton h={34} w={140} r={8} />
+              </div>
+            </div>
+          </LoadingRegion>
         </>
       ) : q.error ? (
         <>

@@ -66,7 +66,7 @@ export function CreateApiKeyModal({ onClose }: { onClose: () => void }) {
 
   if (created)
     return (
-      <Modal onClose={onClose} label={t('createKey.secretTitle')} width={500}>
+      <Modal onClose={onClose} label={t('createKey.secretTitle')} width={500} dirty={!copied}>
         <h2 className="modal-title">{t('createKey.secretTitle')}</h2>
         <p className="t-sm muted" style={{ marginTop: 3 }}>
           {t('createKey.secretIntroBefore')} <span className="mono">{created.prefix}</span> {t('createKey.secretIntroAfter')}
@@ -100,7 +100,7 @@ export function CreateApiKeyModal({ onClose }: { onClose: () => void }) {
     );
 
   return (
-    <Modal onClose={onClose} label={t('createKey.title')}>
+    <Modal onClose={onClose} label={t('createKey.title')} dirty={form.watch('name').trim() !== ''}>
       <form onSubmit={(e) => void submit(e)} noValidate>
         <h2 className="modal-title">{t('createKey.title')}</h2>
         <p className="t-sm muted" style={{ marginTop: 3, marginBottom: 0 }}>

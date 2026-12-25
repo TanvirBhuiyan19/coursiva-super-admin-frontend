@@ -33,7 +33,7 @@ export interface RevenueSummary {
 export type InvoiceStatus =
   'Paid' | 'Past due' | 'Waived' | 'Void' | 'Open' | 'Partially credited' | 'Credited' | 'Partially refunded' | 'Refunded';
 
-/** Merchants of record that bill schools themselves (the console's `billing_provider` setting picks one for new checkouts). */
+/** Merchants of record that bill schools themselves (the console's `billing_provider` setting picks one for new checkouts). `lemon_squeezy` is retired: it only appears on old invoices. */
 export type InvoiceProvider = 'paddle' | 'lemon_squeezy';
 
 export interface Invoice {
@@ -176,23 +176,142 @@ export interface PricingUpdateResult {
   migratedTenants: number;
 }
 
-export const PROMO_DURATIONS = ['1 month', '2 months', '3 months', '12 months', 'Forever'] as const;
+// ---------- Promo codes (platform promotions: Plans → Promo codes) ----------
+/** `Once` = the next invoice only; a number of billed months; `Forever`. */
+export const PROMO_DURATIONS = ['Once', '1 month', '2 months', '3 months', '12 months', 'Forever'] as const;
 export type PromoDuration = (typeof PROMO_DURATIONS)[number];
 
+/** Derived server-side, never stored: archived > paused > scheduled (before `starts_at`) > expired (past `expires_at` or limit reached) > active. */
+export const PROMO_STATUSES = ['active', 'scheduled', 'paused', 'expired', 'archived'] as const;
+export type PromoStatus = (typeof PROMO_STATUSES)[number];
+
+export type PromoDiscountType = 'percent' | 'amount';
+/** Billing-cycle restriction: `annual` = yearly billing only. */
+export const PROMO_CYCLES = ['monthly', 'annual'] as const;
+export type PromoCycle = (typeof PROMO_CYCLES)[number];
+/** Where a school redeemed the code. */
+export type PromoSource = 'dashboard' | 'signup' | 'console' | 'api';
+
+/**
+ * A platform promo code. Exactly one of `percentOff` / `amountOff` (US dollars, per billed month; once for `Once`) is set.
+ * `termsLocked`: redeemed at least once, so the discount terms (type, value, duration, plans, cycle, new schools only)
+ * can no longer change — duplicate the code instead.
+ */
 export interface PromoCode {
   id: string;
+  /** Upper-case, 3–20 letters or digits. */
   code: string;
-  percentOff: number;
+  discountType: PromoDiscountType;
+  percentOff: number | null;
+  amountOff: number | null;
   duration: PromoDuration;
-  audience: string;
+  /** The terms in words, from the server: "20% off for 3 months", "$20 off / month for 3 months", "$50 off once". */
+  summary: string;
+  startsAt: string | null;
+  expiresAt: string | null;
+  /** Null = unlimited. */
+  maxRedemptions: number | null;
   redemptions: number;
+  /** Plan restriction; empty = every plan. */
+  plans: Plan[];
+  cycle: PromoCycle | null;
+  /** Only schools that never paid a subscription invoice above $0. */
+  newSchoolsOnly: boolean;
+  /** Internal note (staff only). */
+  note: string | null;
+  status: PromoStatus;
+  /** The batch it belongs to (batch codes are single-use). */
+  batchId: string | null;
+  /** Dollars its redemptions have discounted so far. */
+  discountGiven: number;
+  /** Schools whose subscription still runs this code's discount. */
+  activeDiscounts: number;
+  termsLocked: boolean;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+/** A code's discount terms and window, as the create / edit / batch forms send them. */
+export interface PromoTermsInput {
+  /** 1–100; send `amountOff` instead for a fixed amount. */
+  percentOff?: number | null;
+  /** US dollars, 1–1,000,000. */
+  amountOff?: number | null;
+  duration: PromoDuration;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  /** At least 1; never below the redemptions so far. */
+  maxRedemptions?: number | null;
+  plans?: Plan[] | null;
+  cycle?: PromoCycle | null;
+  newSchoolsOnly?: boolean;
+  /** At most 500 characters. */
+  note?: string | null;
+}
+
+/** POST /billing/promos */
+export interface PromoInput extends PromoTermsInput {
+  /** 3–20 letters or digits; trimmed and upper-cased. Unique among codes not archived. */
+  code: string;
+}
+
+/** PATCH /billing/promos/{id}: only the keys sent change. Terms after the first redemption → 422 `terms_locked`. */
+export type PromoPatch = Partial<PromoTermsInput>;
+
+/** GET /billing/promos query. */
+export interface PromoListParams {
+  status?: PromoStatus;
+  /** Code or note contains. */
+  search?: string;
+  /** A batch id: lists that batch's codes (batch codes are left out otherwise). */
+  batch?: string;
+  page?: number;
+  perPage?: number;
+}
+
+/** `meta.counts` of GET /billing/promos: every status tab's count over the same search and batch. */
+export interface PromoListMeta {
+  counts: { status: PromoStatus; count: number }[];
+}
+
+/** GET /billing/promos/{id}/redemptions: one school's redemption. */
+export interface PromoRedemption {
+  tenantId: string;
+  tenantName: string;
+  redeemedAt: string;
+  /** Plan and cycle at redemption. */
+  plan: Plan | null;
+  cycle: PromoCycle | null;
+  source: PromoSource;
+  /** Dollars discounted so far. */
+  discountGiven: number;
+  /** The school's subscription still runs this discount. */
+  active: boolean;
+}
+
+export type PromoBatchStatus = 'active' | 'paused' | 'expired' | 'archived';
+
+/** A batch of single-use codes sharing their terms. Its codes: GET /billing/promos?batch={id}. */
+export interface PromoBatch {
+  id: string;
+  prefix: string | null;
+  count: number;
+  /** Codes redeemed so far. */
+  used: number;
+  summary: string;
+  note: string | null;
+  status: PromoBatchStatus;
+  expiresAt: string | null;
+  discountGiven: number;
   createdAt: string;
 }
 
-export interface PromoInput {
-  code: string;
-  percentOff: number;
-  duration: PromoDuration;
+/** POST /billing/promo-batches: `count` codes = prefix + 8 random characters without 0/O/1/I/L, each redeemable once. */
+export interface PromoBatchInput extends Omit<PromoTermsInput, 'maxRedemptions'> {
+  /** Up to 12 letters or digits; upper-cased. */
+  prefix?: string | null;
+  /** 1–500. */
+  count: number;
 }
 
 /** PUT /billing/pricing request body: every key is optional; only actual changes are applied and audited. */

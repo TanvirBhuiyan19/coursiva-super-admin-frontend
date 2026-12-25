@@ -133,3 +133,7 @@ Changing the password ends every other session of the member; this one stays sig
 ## `POST /auth/logout`
 
 `204`. Audit: `Signed out` (Auth).
+
+## Image masters
+
+`GET /platform/branding` adds `logo_image`, `logo_dark_image`, `favicon_image`. (README → Image descriptors)
